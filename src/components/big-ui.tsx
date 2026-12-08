@@ -1,0 +1,101 @@
+import type { ReactNode, ButtonHTMLAttributes } from "react";
+import { Link } from "@tanstack/react-router";
+import { CheckCircle2, AlertTriangle, ArrowLeft, Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type Variant = "primary" | "secondary" | "outline" | "danger";
+const variants: Record<Variant, string> = {
+  primary: "bg-primary text-primary-foreground hover:bg-primary/90",
+  secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/90",
+  outline: "border-2 border-primary bg-card text-primary hover:bg-muted",
+  danger: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+};
+export const bigBtn = (v: Variant = "primary") =>
+  cn(
+    "inline-flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl px-5 py-3 text-lg font-bold transition-colors disabled:opacity-60 [&_svg]:size-7 [&_svg]:shrink-0",
+    variants[v],
+  );
+
+export function BigButton({
+  variant = "primary",
+  loading,
+  children,
+  className,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
+  return (
+    <button {...rest} disabled={loading || rest.disabled} className={cn(bigBtn(variant), className)}>
+      {loading ? <Loader2 className="animate-spin" aria-hidden /> : null}
+      {children}
+    </button>
+  );
+}
+
+export function Screen({ title, children, back }: { title: string; children: ReactNode; back?: boolean }) {
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 py-6">
+      {back ? (
+        <Link to="/app" className="mb-4 inline-flex min-h-14 items-center gap-2 text-lg font-bold text-primary">
+          <ArrowLeft className="size-7" aria-hidden /> Voltar ao início
+        </Link>
+      ) : null}
+      <h1 className="mb-6 text-3xl font-bold leading-tight">{title}</h1>
+      {children}
+    </div>
+  );
+}
+
+export function Success({ children }: { children: ReactNode }) {
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-2xl border-2 border-success bg-success-soft p-5 text-xl font-bold text-foreground">
+      <CheckCircle2 className="size-9 shrink-0 text-success" aria-hidden />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function ErrorBox({ children }: { children: ReactNode }) {
+  return (
+    <div role="alert" className="flex items-start gap-3 rounded-2xl border-2 border-destructive bg-card p-4 text-lg font-semibold">
+      <AlertTriangle className="size-8 shrink-0 text-destructive" aria-hidden />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function Field({
+  id,
+  label,
+  error,
+  hint,
+  ...rest
+}: React.InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; error?: string | undefined; hint?: string | undefined }) {
+  return (
+    <div className="space-y-2">
+      <label htmlFor={id} className="block text-lg font-bold">
+        {label}
+      </label>
+      {hint ? <p id={`${id}-hint`} className="text-base text-muted-foreground">{hint}</p> : null}
+      <input
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-err` : hint ? `${id}-hint` : undefined}
+        className="min-h-14 w-full rounded-xl border-2 border-input bg-card px-4 text-lg"
+        {...rest}
+      />
+      {error ? (
+        <p id={`${id}-err`} className="font-semibold text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function Loading({ label = "Carregando..." }: { label?: string }) {
+  return (
+    <div role="status" className="flex min-h-[50vh] items-center justify-center gap-3 text-xl font-bold">
+      <Loader2 className="size-8 animate-spin text-primary" aria-hidden /> {label}
+    </div>
+  );
+}
