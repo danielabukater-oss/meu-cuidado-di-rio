@@ -1,0 +1,110 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { reportBackendError } from "@/lib/logger";
+
+// Acesso às tabelas das etapas 2–7 (docs/schema-etapas-2-a-7.sql).
+// Elas ainda não estão nos tipos gerados do Supabase; quando o Lovable aplicar a
+// migration, os tipos são regenerados e este arquivo continua funcionando.
+
+type Row = Record<string, unknown> & { id: string };
+type Filter = { col: string; op: "eq" | "gte" | "lte"; val: unknown };
+type Q = {
+  select: (c?: string) => Q;
+  insert: (v: unknown) => Q;
+  upsert: (v: unknown, o?: { onConflict?: string; ignoreDuplicates?: boolean }) => Q;
+  update: (v: unknown) => Q;
+  delete: () => Q;
+  eq: (c: string, v: unknown) => Q;
+  gte: (c: string, v: unknown) => Q;
+  lte: (c: string, v: unknown) => Q;
+  order: (c: string, o?: { ascending?: boolean }) => Q;
+  limit: (n: number) => Q;
+  then: Promise<{ data: unknown; error: { code?: string; message: string } | null }>["then"];
+};
+const from = (t: string) => (supabase as unknown as { from: (t: string) => Q }).from(t);
+
+export class TableMissing extends Error {}
+
+function check(error: { code?: string; message: string } | null, what: string) {
+  if (!error) return;
+  if (
+    error.code === "42P01" ||
+    error.code === "PGRST205" ||
+    /does not exist|schema cache/i.test(error.message)
+  ) {
+    throw new TableMissing(what);
+  }
+  reportBackendError(what, error as never);
+  throw new Error(error.message);
+}
+
+export async function myId(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const id = data.session?.user.id;
+  if (!id) throw new Error("sem sessão");
+  return id;
+}
+
+export type ListOpts = { order?: string; ascending?: boolean; limit?: number; filters?: Filter[] };
+
+/** Lista registros do idoso logado. */
+export function useList<T extends Row>(table: string, opts: ListOpts = {}) {
+  return useQuery({
+    queryKey: [table, opts],
+    retry: (n, e) => !(e instanceof TableMissing) && n < 2,
+    queryFn: async () => {
+      const owner = await myId();
+      let q = from(table).select("*").eq("owner_id", owner);
+      for (const f of opts.filters ?? []) q = q[f.op](f.col, f.val);
+      if (opts.order) q = q.order(opts.order, { ascending: opts.ascending ?? false });
+      if (opts.limit) q = q.limit(opts.limit);
+      const { data, error } = await q;
+      check(error, `carregar ${table}`);
+      return (data ?? []) as T[];
+    },
+  });
+}
+
+/** Salvar (inserir ou atualizar pelo id), apagar e "upsert" com chave de conflito. */
+export function useSave(table: string) {
+  const qc = useQueryClient();
+  const done = () => void qc.invalidateQueries({ queryKey: [table] });
+  const save = useMutation({
+    mutationFn: async (v: Record<string, unknown>) => {
+      const owner = await myId();
+      const row = { owner_id: owner, ...v };
+      const { error } = v["id"]
+        ? await from(table).update(row).eq("id", v["id"])
+        : await from(table).insert(row);
+      check(error, `salvar ${table}`);
+    },
+    onSuccess: done,
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await from(table).delete().eq("id", id);
+      check(error, `apagar ${table}`);
+    },
+    onSuccess: done,
+  });
+  const upsert = useMutation({
+    mutationFn: async ({
+      rows,
+      onConflict,
+    }: {
+      rows: Record<string, unknown>[];
+      onConflict: string;
+    }) => {
+      const owner = await myId();
+      const { error } = await from(table).upsert(
+        rows.map((r) => ({ owner_id: owner, ...r })),
+        { onConflict, ignoreDuplicates: false },
+      );
+      check(error, `salvar ${table}`);
+    },
+    onSuccess: done,
+  });
+  return { save, remove, upsert };
+}
+
+export const isMissing = (e: unknown) => e instanceof TableMissing;

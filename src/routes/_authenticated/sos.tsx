@@ -8,6 +8,8 @@ import { profileQuery } from "@/lib/profile";
 import { mapsLink, telLink, whatsappLink } from "@/lib/phone-links";
 import { speak } from "@/lib/use-speech";
 import { logEvent } from "@/lib/logger";
+import { useList } from "@/lib/db";
+import type { Contact } from "./familia";
 import type { VoiceIntent } from "@/lib/voice-parser";
 
 export const Route = createFileRoute("/_authenticated/sos")({
@@ -26,6 +28,7 @@ const levelText: Record<Level, string> = {
 
 function Sos() {
   const { data: p, isLoading } = useQuery(profileQuery);
+  const family = useList<Contact>("emergency_contacts", { order: "priority", ascending: true });
   const [count, setCount] = useState<number | null>(null);
   const [fired, setFired] = useState<{ level: Level; said?: string } | null>(null);
   const [where, setWhere] = useState<string | null>(null);
@@ -78,9 +81,13 @@ function Sos() {
   if (isLoading) return <Loading />;
 
   const nome = p?.full_name?.split(" ")[0] ?? "Seu familiar";
-  const contato = p?.emergency_phone
-    ? { name: p.emergency_name ?? "Contato de emergência", phone: p.emergency_phone }
-    : null;
+  // Ordem do SOS: lista da família (Minha família); se vazia, o contato de Ajustes.
+  const contatos: { name: string; phone: string }[] = family.data?.length
+    ? family.data.map((c) => ({ name: c.name, phone: c.phone }))
+    : p?.emergency_phone
+      ? [{ name: p.emergency_name ?? "Contato de emergência", phone: p.emergency_phone }]
+      : [];
+  const contato = contatos[0] ?? null;
 
   const onVoice = (i: VoiceIntent) => {
     if (i.kind === "emergency") {
@@ -110,20 +117,25 @@ function Sos() {
               <Ambulance aria-hidden /> Ligar 192 (SAMU)
             </a>
           ) : null}
-          {contato ? (
-            <>
-              <a href={telLink(contato.phone)} className={bigBtn("primary") + " min-h-20 text-2xl"}>
-                <Phone aria-hidden /> Ligar para {contato.name}
-              </a>
-              <a
-                href={whatsappLink(contato.phone, msg)}
-                target="_blank"
-                rel="noreferrer"
-                className={bigBtn("secondary") + " min-h-20 text-2xl"}
-              >
-                <MessageCircle aria-hidden /> Avisar {contato.name} no WhatsApp
-              </a>
-            </>
+          {contatos.length ? (
+            contatos.map((c, i) => (
+              <div key={c.phone + i} className="grid grid-cols-2 gap-2">
+                <a
+                  href={telLink(c.phone)}
+                  className={bigBtn(i === 0 ? "primary" : "outline") + " min-h-20 text-xl"}
+                >
+                  <Phone aria-hidden /> Ligar {c.name}
+                </a>
+                <a
+                  href={whatsappLink(c.phone, msg)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={bigBtn(i === 0 ? "secondary" : "outline") + " min-h-20 text-xl"}
+                >
+                  <MessageCircle aria-hidden /> WhatsApp {c.name}
+                </a>
+              </div>
+            ))
           ) : (
             <a
               href={whatsappLink(null, msg)}
@@ -192,7 +204,8 @@ function Sos() {
         </a>
         {!contato ? (
           <p className="rounded-2xl border-2 p-4 text-lg">
-            Nenhum contato de emergência cadastrado. Peça a um familiar para cadastrar em Ajustes.
+            Nenhum contato de emergência cadastrado. Peça a um familiar para cadastrar em Minha
+            família.
           </p>
         ) : null}
         <p className="text-center text-lg font-bold">Em perigo de vida, ligue 192.</p>

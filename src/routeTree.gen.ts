@@ -18,8 +18,12 @@ import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
 import { Route as AuthenticatedAtividadesRouteImport } from './routes/_authenticated/atividades'
 import { Route as AuthenticatedBoasVindasRouteImport } from './routes/_authenticated/boas-vindas'
+import { Route as AuthenticatedComoEstouRouteImport } from './routes/_authenticated/como-estou'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
+import { Route as AuthenticatedConsultasRouteImport } from './routes/_authenticated/consultas'
 import { Route as AuthenticatedEmBreveRouteImport } from './routes/_authenticated/em-breve'
+import { Route as AuthenticatedFamiliaRouteImport } from './routes/_authenticated/familia'
+import { Route as AuthenticatedRemediosRouteImport } from './routes/_authenticated/remedios'
 import { Route as AuthenticatedSosRouteImport } from './routes/_authenticated/sos'
 
 const IndexRoute = IndexRouteImport.update({
@@ -66,15 +70,35 @@ const AuthenticatedBoasVindasRoute = AuthenticatedBoasVindasRouteImport.update({
   path: '/boas-vindas',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedComoEstouRoute = AuthenticatedComoEstouRouteImport.update({
+  id: '/como-estou',
+  path: '/como-estou',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedConfiguracoesRoute =
   AuthenticatedConfiguracoesRouteImport.update({
     id: '/configuracoes',
     path: '/configuracoes',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedConsultasRoute = AuthenticatedConsultasRouteImport.update({
+  id: '/consultas',
+  path: '/consultas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedEmBreveRoute = AuthenticatedEmBreveRouteImport.update({
   id: '/em-breve',
   path: '/em-breve',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedFamiliaRoute = AuthenticatedFamiliaRouteImport.update({
+  id: '/familia',
+  path: '/familia',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedRemediosRoute = AuthenticatedRemediosRouteImport.update({
+  id: '/remedios',
+  path: '/remedios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedSosRoute = AuthenticatedSosRouteImport.update({
@@ -92,8 +116,12 @@ export interface FileRoutesByFullPath {
   '/app': typeof AuthenticatedAppRoute
   '/atividades': typeof AuthenticatedAtividadesRoute
   '/boas-vindas': typeof AuthenticatedBoasVindasRoute
+  '/como-estou': typeof AuthenticatedComoEstouRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/consultas': typeof AuthenticatedConsultasRoute
   '/em-breve': typeof AuthenticatedEmBreveRoute
+  '/familia': typeof AuthenticatedFamiliaRoute
+  '/remedios': typeof AuthenticatedRemediosRoute
   '/sos': typeof AuthenticatedSosRoute
 }
 export interface FileRoutesByTo {
@@ -105,8 +133,12 @@ export interface FileRoutesByTo {
   '/app': typeof AuthenticatedAppRoute
   '/atividades': typeof AuthenticatedAtividadesRoute
   '/boas-vindas': typeof AuthenticatedBoasVindasRoute
+  '/como-estou': typeof AuthenticatedComoEstouRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/consultas': typeof AuthenticatedConsultasRoute
   '/em-breve': typeof AuthenticatedEmBreveRoute
+  '/familia': typeof AuthenticatedFamiliaRoute
+  '/remedios': typeof AuthenticatedRemediosRoute
   '/sos': typeof AuthenticatedSosRoute
 }
 export interface FileRoutesById {
@@ -120,8 +152,12 @@ export interface FileRoutesById {
   '/_authenticated/app': typeof AuthenticatedAppRoute
   '/_authenticated/atividades': typeof AuthenticatedAtividadesRoute
   '/_authenticated/boas-vindas': typeof AuthenticatedBoasVindasRoute
+  '/_authenticated/como-estou': typeof AuthenticatedComoEstouRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/_authenticated/consultas': typeof AuthenticatedConsultasRoute
   '/_authenticated/em-breve': typeof AuthenticatedEmBreveRoute
+  '/_authenticated/familia': typeof AuthenticatedFamiliaRoute
+  '/_authenticated/remedios': typeof AuthenticatedRemediosRoute
   '/_authenticated/sos': typeof AuthenticatedSosRoute
 }
 export interface FileRouteTypes {
@@ -135,8 +171,12 @@ export interface FileRouteTypes {
     | '/app'
     | '/atividades'
     | '/boas-vindas'
+    | '/como-estou'
     | '/configuracoes'
+    | '/consultas'
     | '/em-breve'
+    | '/familia'
+    | '/remedios'
     | '/sos'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -148,8 +188,12 @@ export interface FileRouteTypes {
     | '/app'
     | '/atividades'
     | '/boas-vindas'
+    | '/como-estou'
     | '/configuracoes'
+    | '/consultas'
     | '/em-breve'
+    | '/familia'
+    | '/remedios'
     | '/sos'
   id:
     | '__root__'
@@ -162,8 +206,12 @@ export interface FileRouteTypes {
     | '/_authenticated/app'
     | '/_authenticated/atividades'
     | '/_authenticated/boas-vindas'
+    | '/_authenticated/como-estou'
     | '/_authenticated/configuracoes'
+    | '/_authenticated/consultas'
     | '/_authenticated/em-breve'
+    | '/_authenticated/familia'
+    | '/_authenticated/remedios'
     | '/_authenticated/sos'
   fileRoutesById: FileRoutesById
 }
@@ -240,6 +288,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBoasVindasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/como-estou': {
+      id: '/_authenticated/como-estou'
+      path: '/como-estou'
+      fullPath: '/como-estou'
+      preLoaderRoute: typeof AuthenticatedComoEstouRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/configuracoes': {
       id: '/_authenticated/configuracoes'
       path: '/configuracoes'
@@ -247,11 +302,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/consultas': {
+      id: '/_authenticated/consultas'
+      path: '/consultas'
+      fullPath: '/consultas'
+      preLoaderRoute: typeof AuthenticatedConsultasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/em-breve': {
       id: '/_authenticated/em-breve'
       path: '/em-breve'
       fullPath: '/em-breve'
       preLoaderRoute: typeof AuthenticatedEmBreveRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/familia': {
+      id: '/_authenticated/familia'
+      path: '/familia'
+      fullPath: '/familia'
+      preLoaderRoute: typeof AuthenticatedFamiliaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/remedios': {
+      id: '/_authenticated/remedios'
+      path: '/remedios'
+      fullPath: '/remedios'
+      preLoaderRoute: typeof AuthenticatedRemediosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/sos': {
@@ -269,8 +345,12 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAppRoute: typeof AuthenticatedAppRoute
   AuthenticatedAtividadesRoute: typeof AuthenticatedAtividadesRoute
   AuthenticatedBoasVindasRoute: typeof AuthenticatedBoasVindasRoute
+  AuthenticatedComoEstouRoute: typeof AuthenticatedComoEstouRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
+  AuthenticatedConsultasRoute: typeof AuthenticatedConsultasRoute
   AuthenticatedEmBreveRoute: typeof AuthenticatedEmBreveRoute
+  AuthenticatedFamiliaRoute: typeof AuthenticatedFamiliaRoute
+  AuthenticatedRemediosRoute: typeof AuthenticatedRemediosRoute
   AuthenticatedSosRoute: typeof AuthenticatedSosRoute
 }
 
@@ -279,8 +359,12 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAppRoute: AuthenticatedAppRoute,
   AuthenticatedAtividadesRoute: AuthenticatedAtividadesRoute,
   AuthenticatedBoasVindasRoute: AuthenticatedBoasVindasRoute,
+  AuthenticatedComoEstouRoute: AuthenticatedComoEstouRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
+  AuthenticatedConsultasRoute: AuthenticatedConsultasRoute,
   AuthenticatedEmBreveRoute: AuthenticatedEmBreveRoute,
+  AuthenticatedFamiliaRoute: AuthenticatedFamiliaRoute,
+  AuthenticatedRemediosRoute: AuthenticatedRemediosRoute,
   AuthenticatedSosRoute: AuthenticatedSosRoute,
 }
 

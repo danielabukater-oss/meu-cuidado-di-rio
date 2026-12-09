@@ -16,6 +16,7 @@ import { profileQuery } from "@/lib/profile";
 import { buildIcs, downloadIcs, whatsappLink } from "@/lib/phone-links";
 import type { VoiceIntent } from "@/lib/voice-parser";
 import { logEvent } from "@/lib/logger";
+import { useSave } from "@/lib/db";
 
 export const Route = createFileRoute("/_authenticated/atividades")({
   head: () => ({ meta: [{ title: "Atividades e amigos — Cuidar+" }] }),
@@ -48,6 +49,7 @@ function Atividades() {
   const [friend, setFriend] = useState({ name: "", phone: "" });
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [saved, setSaved] = useState(false);
+  const { save } = useSave("activities");
 
   const a = ACTS.find((x) => x.k === act);
   const when = new Date();
@@ -190,6 +192,12 @@ function Atividades() {
               ]),
             );
             setSaved(true);
+            save.mutate({
+              kind: a?.k ?? "passeio",
+              starts_at: when.toISOString(),
+              friend_name: friend.name || null,
+              friend_phone: friend.phone || null,
+            });
             void logEvent("info", "Ação: atividade marcada", { extra: { atividade: a?.t ?? "" } });
           }}
         >

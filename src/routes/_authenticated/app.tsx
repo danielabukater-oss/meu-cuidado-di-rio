@@ -3,6 +3,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Siren, Settings, ChevronRight } from "lucide-react";
 import { MODS } from "@/lib/modules";
+import { useMeds } from "@/lib/meds-data";
+import { groupDone, minutesLate, nextGroup } from "@/lib/med-schedule";
+import { Pill } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { ShieldCheck } from "lucide-react";
 import { adminOverview, ensureOwnerAdmin } from "@/lib/admin.functions";
@@ -46,10 +49,9 @@ function Home() {
       setDone("Pronto! Toque em Adicionar no calendário do celular.");
       return;
     }
-    const t =
-      i.kind === "took_medicine" ? "Meus remédios" : i.kind === "symptom" ? "Como estou" : null;
-    if (!t) void navigate({ to: "/sos" });
-    else void navigate({ to: "/em-breve", search: { t } });
+    if (i.kind === "took_medicine") void navigate({ to: "/remedios" });
+    else if (i.kind === "symptom") void navigate({ to: "/como-estou" });
+    else void navigate({ to: "/sos" });
   };
   if (isLoading) return <Loading />;
   const first = p?.full_name?.split(" ")[0];
@@ -85,6 +87,8 @@ function Home() {
         </span>
       </Link>
       <p className="mt-2 text-center text-base font-semibold">Em perigo de vida, ligue 192.</p>
+
+      <NextDose />
 
       <nav aria-label="Partes do Cuidar+" className="mt-6">
         <ul className="space-y-3">
@@ -182,6 +186,36 @@ function AdminShortcut() {
           {pend}
         </span>
       ) : null}
+    </Link>
+  );
+}
+
+/** Cartão "Agora": o próximo grupo de remédios, o mais útil do dia para o idoso. */
+function NextDose() {
+  const { medications, logs, meds } = useMeds(2);
+  if (meds.isLoading || meds.error || medications.length === 0) return null;
+  const now = new Date();
+  const g = nextGroup(medications, now, logs);
+  if (!g || groupDone(g)) return null;
+  const late = minutesLate(g, now) > 0;
+  const today = g.scheduledFor.startsWith(now.toISOString().slice(0, 10)) || late;
+  return (
+    <Link
+      to="/remedios"
+      search={{ v: "hoje", g: g.time }}
+      className={`press mod-remedios mt-5 flex min-h-24 items-center gap-4 rounded-2xl border-4 p-4 ${late ? "mod-solid border-transparent" : "mod-tint mod-edge"}`}
+    >
+      <Pill className="size-12 shrink-0" aria-hidden />
+      <span className="leading-tight">
+        <span className="block text-2xl font-bold">
+          {late
+            ? "Hora do remédio!"
+            : `${today ? "Hoje" : "Amanhã"} às ${g.time.replace(":", "h")}`}
+        </span>
+        <span className="block text-lg">
+          {g.label}: {g.items.map((i) => i.med.name).join(", ")}
+        </span>
+      </span>
     </Link>
   );
 }

@@ -19,18 +19,31 @@ export type Mod = {
   hint: string;
   icon: LucideIcon;
   /** Rota pronta; quando ausente, abre "Em breve". */
-  to?: "/sos" | "/atividades";
+  to?: "/sos" | "/atividades" | "/remedios" | "/como-estou" | "/consultas" | "/familia";
 };
 
 // Mesma ordem, cor e ícone em todo o app.
 export const MODS: Mod[] = [
-  { key: "remedios", title: "Meus remédios", hint: "O que tomar e a que horas", icon: Pill },
-  { key: "como", title: "Como estou", hint: "Anotar dor, sono e pressão", icon: HeartPulse },
+  {
+    key: "remedios",
+    title: "Meus remédios",
+    hint: "O que tomar e a que horas",
+    icon: Pill,
+    to: "/remedios",
+  },
+  {
+    key: "como",
+    title: "Como estou",
+    hint: "Anotar dor, sono e pressão",
+    icon: HeartPulse,
+    to: "/como-estou",
+  },
   {
     key: "consultas",
     title: "Minhas consultas",
     hint: "Datas, médicos e perguntas",
     icon: CalendarDays,
+    to: "/consultas",
   },
   {
     key: "exames",
@@ -38,7 +51,13 @@ export const MODS: Mod[] = [
     hint: "Explicação em palavras simples",
     icon: FileSearch,
   },
-  { key: "familia", title: "Minha família", hint: "Quem cuida de você junto", icon: Users },
+  {
+    key: "familia",
+    title: "Minha família",
+    hint: "Quem recebe o seu SOS",
+    icon: Users,
+    to: "/familia",
+  },
   {
     key: "atividades",
     title: "Atividades e amigos",
