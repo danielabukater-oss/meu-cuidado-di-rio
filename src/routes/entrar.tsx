@@ -3,7 +3,7 @@ import { useState } from "react";
 import { LogIn, UserPlus, KeyRound, ArrowLeft, Mail } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { BigButton, ErrorBox, Field, Success } from "@/components/big-ui";
-import { reportBackendError } from "@/lib/logger";
+import { logEvent, reportBackendError } from "@/lib/logger";
 
 export const Route = createFileRoute("/entrar")({
   head: () => ({
@@ -23,6 +23,7 @@ type Mode = "login" | "signup" | "forgot";
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
 
 function friendly(msg: string): string {
+  if (/banned/i.test(msg)) return "Esta conta está bloqueada. Fale com o responsável pelo Cuidar+.";
   if (/invalid login/i.test(msg)) return "E-mail ou senha incorretos. Confira e tente de novo.";
   if (/not confirmed/i.test(msg))
     return "Falta confirmar seu e-mail. Abra a mensagem que enviamos e toque no link.";
@@ -68,10 +69,12 @@ function AuthPage() {
           password,
         });
         if (err) {
-          if (!/invalid login|not confirmed/i.test(err.message)) reportBackendError("entrar", err);
+          if (!/invalid login|not confirmed|banned/i.test(err.message))
+            reportBackendError("entrar", err);
           setError(friendly(err.message));
           return;
         }
+        void logEvent("info", "Ação: entrou no app");
         await navigate({ to: "/app" });
       } else if (mode === "signup") {
         const { error: err } = await supabase.auth.signUp({

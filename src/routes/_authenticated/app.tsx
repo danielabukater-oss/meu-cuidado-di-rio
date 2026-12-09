@@ -3,6 +3,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Siren, Settings, ChevronRight } from "lucide-react";
 import { MODS } from "@/lib/modules";
+import { useServerFn } from "@tanstack/react-start";
+import { ShieldCheck } from "lucide-react";
+import { adminOverview, ensureOwnerAdmin } from "@/lib/admin.functions";
 import { Loading, Success } from "@/components/big-ui";
 import { VoiceButton } from "@/components/voice-button";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
@@ -129,9 +132,56 @@ function Home() {
         />
       </section>
 
+      <AdminShortcut />
+
       <div className="mt-8">
         <ReportProblem />
       </div>
     </div>
+  );
+}
+
+/** Atalho da gerência: só aparece para o administrador, com o número de bugs novos. */
+function AdminShortcut() {
+  const ensure = useServerFn(ensureOwnerAdmin);
+  const overview = useServerFn(adminOverview);
+  const admin = useQuery({
+    queryKey: ["is-admin"],
+    queryFn: async () => (await ensure()).admin,
+    staleTime: 600000,
+  });
+  const ov = useQuery({
+    queryKey: ["admin-overview"],
+    queryFn: () => overview(),
+    enabled: admin.data === true,
+    refetchInterval: 120000,
+  });
+  if (!admin.data) return null;
+  const pend = (ov.data?.newReports ?? 0) + (ov.data?.newErrors ?? 0);
+  return (
+    <Link
+      to="/admin"
+      className="press mod-neutro mt-6 flex min-h-20 items-center gap-4 rounded-2xl border-2 mod-edge bg-card p-3"
+    >
+      <span
+        className="mod-solid flex size-14 shrink-0 items-center justify-center rounded-2xl"
+        aria-hidden
+      >
+        <ShieldCheck className="size-8" />
+      </span>
+      <span className="flex-1 leading-tight">
+        <span className="block text-xl font-bold">Gerência</span>
+        <span className="block text-base text-muted-foreground">
+          {ov.data
+            ? `${ov.data.users} usuários · ${pend} bug(s) novo(s) · ${ov.data.sosToday} SOS hoje`
+            : "Usuários, bugs e ações"}
+        </span>
+      </span>
+      {pend ? (
+        <span className="rounded-full bg-destructive px-3 py-1 text-lg font-bold text-destructive-foreground">
+          {pend}
+        </span>
+      ) : null}
+    </Link>
   );
 }

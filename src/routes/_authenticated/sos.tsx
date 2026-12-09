@@ -7,6 +7,7 @@ import { VoiceButton } from "@/components/voice-button";
 import { profileQuery } from "@/lib/profile";
 import { mapsLink, telLink, whatsappLink } from "@/lib/phone-links";
 import { speak } from "@/lib/use-speech";
+import { logEvent } from "@/lib/logger";
 import type { VoiceIntent } from "@/lib/voice-parser";
 
 export const Route = createFileRoute("/_authenticated/sos")({
@@ -48,6 +49,10 @@ function Sos() {
   useEffect(() => {
     if (!fired) return;
     speak(levelText[fired.level]);
+    // Registro da ação para a gerência (sem o que a pessoa falou: dado de saúde não vai para logs).
+    void logEvent("info", "Ação: SOS disparado", {
+      extra: { nivel: fired.level, por_voz: fired.said ? "sim" : "não" },
+    });
     if ("vibrate" in navigator) navigator.vibrate([300, 150, 300]);
     let lock: { release: () => Promise<void> } | null = null;
     const wl = (

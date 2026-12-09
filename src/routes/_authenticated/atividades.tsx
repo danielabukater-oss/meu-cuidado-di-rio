@@ -15,6 +15,7 @@ import { VoiceButton } from "@/components/voice-button";
 import { profileQuery } from "@/lib/profile";
 import { buildIcs, downloadIcs, whatsappLink } from "@/lib/phone-links";
 import type { VoiceIntent } from "@/lib/voice-parser";
+import { logEvent } from "@/lib/logger";
 
 export const Route = createFileRoute("/_authenticated/atividades")({
   head: () => ({ meta: [{ title: "Atividades e amigos — Cuidar+" }] }),
@@ -189,6 +190,7 @@ function Atividades() {
               ]),
             );
             setSaved(true);
+            void logEvent("info", "Ação: atividade marcada", { extra: { atividade: a?.t ?? "" } });
           }}
         >
           <CalendarPlus aria-hidden /> Colocar no meu celular

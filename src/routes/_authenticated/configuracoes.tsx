@@ -6,6 +6,9 @@ import { LogOut, Trash2, Contrast, Siren, Settings as Gear } from "lucide-react"
 import { BigButton, ErrorBox, Field, Loading, Screen, Success } from "@/components/big-ui";
 import { profileQuery, saveProfile } from "@/lib/profile";
 import { HealthSync } from "@/components/health-sync";
+import { logEvent } from "@/lib/logger";
+import { checkForUpdate } from "@/lib/pwa";
+import { RefreshCw } from "lucide-react";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { APP_VERSION } from "@/lib/version";
@@ -20,7 +23,7 @@ function Settings() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const del = useServerFn(deleteMyAccount);
-  const [msg, setMsg] = useState<"ok" | "err" | null>(null);
+  const [msg, setMsg] = useState<"ok" | "err" | "uptodate" | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -37,6 +40,7 @@ function Settings() {
     }
   };
   const signOut = async () => {
+    await logEvent("info", "Ação: saiu da conta");
     await supabase.auth.signOut();
     qc.clear();
     void navigate({ to: "/" });
@@ -56,6 +60,8 @@ function Settings() {
       <div className="space-y-8">
         {msg === "ok" ? (
           <Success>Pronto, salvo!</Success>
+        ) : msg === "uptodate" ? (
+          <Success>Você já está com a versão mais nova ({APP_VERSION}).</Success>
         ) : msg === "err" ? (
           <ErrorBox>Não deu certo. Tente de novo.</ErrorBox>
         ) : null}
@@ -84,6 +90,18 @@ function Settings() {
             <Contrast aria-hidden /> Alto contraste: {p.high_contrast ? "ligado" : "desligado"}
           </BigButton>
         </section>
+        <section className="space-y-3">
+          <h2 className="text-2xl font-bold">Atualização</h2>
+          <p className="text-lg">
+            O Cuidar+ se atualiza sozinho sempre que você abre. Se quiser, procure agora.
+          </p>
+          <BigButton
+            variant="outline"
+            onClick={() => void checkForUpdate().then((found) => setMsg(found ? "ok" : "uptodate"))}
+          >
+            <RefreshCw aria-hidden /> Procurar atualização agora
+          </BigButton>
+        </section>
         <HealthSync />
         <section className="mod-sos space-y-3 rounded-2xl border-2 mod-edge p-4">
           <h2 className="flex items-center gap-2 text-2xl font-bold">
@@ -105,6 +123,7 @@ function Settings() {
               }
               setPhoneErr(undefined);
               void update({ emergency_name: name, emergency_phone: phone });
+              void logEvent("info", "Ação: contato do SOS alterado");
             }}
           >
             <Field

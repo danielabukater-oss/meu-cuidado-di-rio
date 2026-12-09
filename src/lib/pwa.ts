@@ -31,7 +31,12 @@ export async function setupPwa(onNeedRefresh: (update: () => void) => void) {
     },
     onRegisteredSW(_url, reg) {
       if (!reg) return;
-      setInterval(() => void reg.update(), 60 * 60 * 1000);
+      // Atualização remota: confere a cada abertura/volta ao app e a cada 30 min.
+      setInterval(() => void reg.update(), 30 * 60 * 1000);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") void reg.update();
+      });
+      window.addEventListener("online", () => void reg.update());
       void (async () => {
         try {
           const cache = await caches.open(`workbox-runtime-${reg.scope}`);
@@ -49,4 +54,19 @@ export function isStandalone(): boolean {
     window.matchMedia("(display-mode: standalone)").matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
   );
+}
+
+/** Procura nova versão agora. Se houver, aplica e recarrega. Retorna se achou. */
+export async function checkForUpdate(): Promise<boolean> {
+  if (!("serviceWorker" in navigator)) return false;
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) return false;
+  await reg.update().catch(() => undefined);
+  const waiting = reg.waiting ?? reg.installing;
+  if (!waiting) return false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload(), {
+    once: true,
+  });
+  reg.waiting?.postMessage({ type: "SKIP_WAITING" });
+  return true;
 }
