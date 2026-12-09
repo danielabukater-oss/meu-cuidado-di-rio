@@ -5,11 +5,17 @@ import { Home, Pill, HeartPulse, CalendarDays, Users } from "lucide-react";
 import { profileQuery } from "@/lib/profile";
 
 const nav = [
-  { to: "/app", label: "Início", icon: Home },
-  { to: "/em-breve", t: "Remédios", label: "Remédios", icon: Pill },
-  { to: "/em-breve", t: "Como estou", label: "Como estou", icon: HeartPulse },
-  { to: "/em-breve", t: "Consultas", label: "Consultas", icon: CalendarDays },
-  { to: "/em-breve", t: "Família", label: "Família", icon: Users },
+  { to: "/app", label: "Início", icon: Home, mod: "neutro" },
+  { to: "/em-breve", t: "Meus remédios", label: "Remédios", icon: Pill, mod: "remedios" },
+  { to: "/em-breve", t: "Como estou", label: "Como estou", icon: HeartPulse, mod: "como" },
+  {
+    to: "/em-breve",
+    t: "Minhas consultas",
+    label: "Consultas",
+    icon: CalendarDays,
+    mod: "consultas",
+  },
+  { to: "/em-breve", t: "Minha família", label: "Família", icon: Users, mod: "familia" },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -25,7 +31,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [profile]);
 
   useEffect(() => {
-    if (profile && !profile.consent_at && loc.pathname !== "/boas-vindas") void navigate({ to: "/boas-vindas" });
+    if (profile && !profile.consent_at && loc.pathname !== "/boas-vindas")
+      void navigate({ to: "/boas-vindas" });
   }, [profile, loc.pathname, navigate]);
 
   const showNav = loc.pathname !== "/boas-vindas";
@@ -34,10 +41,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     <>
       <main className={showNav ? "pb-28" : ""}>{children}</main>
       {showNav ? (
-        <nav aria-label="Menu principal" className="fixed inset-x-0 bottom-0 z-40 border-t-2 bg-card">
+        <nav
+          aria-label="Menu principal"
+          className="fixed inset-x-0 bottom-0 z-40 border-t-2 bg-card pb-[env(safe-area-inset-bottom)]"
+        >
           <ul className="mx-auto grid max-w-xl grid-cols-5">
             {nav.map((n) => {
-              const active = "t" in n ? loc.pathname === "/em-breve" && current === n.t : loc.pathname === "/app";
+              const active =
+                "t" in n
+                  ? loc.pathname === "/em-breve" && current === n.t
+                  : loc.pathname === "/app";
               const Icon = n.icon;
               return (
                 <li key={n.label}>
@@ -45,9 +58,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     to={n.to}
                     search={"t" in n ? { t: n.t } : {}}
                     aria-current={active ? "page" : undefined}
-                    className={`flex min-h-[72px] flex-col items-center justify-center gap-1 px-1 text-center text-sm font-bold leading-tight ${active ? "bg-muted text-primary" : "text-foreground"}`}
+                    className={`mod-${n.mod} flex min-h-[76px] flex-col items-center justify-center gap-1 border-t-4 px-1 text-center text-sm font-bold leading-tight ${active ? "mod-tint mod-edge mod-text" : "border-transparent text-foreground"}`}
                   >
-                    <Icon className="size-7" aria-hidden />
+                    <Icon className="mod-text size-8" aria-hidden />
                     {n.label}
                   </Link>
                 </li>

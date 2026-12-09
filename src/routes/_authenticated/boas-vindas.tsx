@@ -29,15 +29,27 @@ function Welcome() {
     const ephone = String(f.get("ephone") ?? "").replace(/\D/g, "");
     const er: Record<string, string> = {};
     if (name.length < 2) er["name"] = "Escreva o nome.";
-    if (ephone && (ephone.length < 10 || ephone.length > 11)) er["ephone"] = "Celular com DDD, por exemplo 11 98765-4321.";
+    if (ephone && (ephone.length < 10 || ephone.length > 11))
+      er["ephone"] = "Celular com DDD, por exemplo 11 98765-4321.";
     setErr(er);
     if (Object.keys(er).length) return;
-    setSaving(true); setFail(false);
+    setSaving(true);
+    setFail(false);
     try {
-      await saveProfile({ full_name: name, birth_date: birth || null, emergency_name: ename || null, emergency_phone: ephone || null, consent_at: new Date().toISOString() });
+      await saveProfile({
+        full_name: name,
+        birth_date: birth || null,
+        emergency_name: ename || null,
+        emergency_phone: ephone || null,
+        consent_at: new Date().toISOString(),
+      });
       await qc.invalidateQueries({ queryKey: ["profile"] });
       void navigate({ to: "/app" });
-    } catch { setFail(true); } finally { setSaving(false); }
+    } catch {
+      setFail(true);
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (step === 1)
@@ -61,12 +73,40 @@ function Welcome() {
     <Screen title="Quem vai usar o Cuidar+?">
       <p className="mb-4 text-lg">Um familiar pode preencher para você.</p>
       <form onSubmit={(e) => void submit(e)} className="space-y-5" noValidate>
-        <Field id="name" name="name" label="Nome da pessoa idosa" defaultValue={p?.full_name ?? ""} autoComplete="name" error={err["name"]} />
-        <Field id="birth" name="birth" type="date" label="Data de nascimento (opcional)" defaultValue={p?.birth_date ?? ""} />
-        <Field id="ename" name="ename" label="Contato de emergência — nome (opcional)" defaultValue={p?.emergency_name ?? ""} />
-        <Field id="ephone" name="ephone" type="tel" inputMode="numeric" label="Contato de emergência — celular (opcional)" defaultValue={p?.emergency_phone ?? ""} error={err["ephone"]} />
+        <Field
+          id="name"
+          name="name"
+          label="Nome da pessoa idosa"
+          defaultValue={p?.full_name ?? ""}
+          autoComplete="name"
+          error={err["name"]}
+        />
+        <Field
+          id="birth"
+          name="birth"
+          type="date"
+          label="Data de nascimento (opcional)"
+          defaultValue={p?.birth_date ?? ""}
+        />
+        <Field
+          id="ename"
+          name="ename"
+          label="Contato de emergência — nome (opcional)"
+          defaultValue={p?.emergency_name ?? ""}
+        />
+        <Field
+          id="ephone"
+          name="ephone"
+          type="tel"
+          inputMode="numeric"
+          label="Contato de emergência — celular (opcional)"
+          defaultValue={p?.emergency_phone ?? ""}
+          error={err["ephone"]}
+        />
         {fail ? <ErrorBox>Não conseguimos salvar. Tente de novo.</ErrorBox> : null}
-        <BigButton type="submit" loading={saving}>Salvar e começar</BigButton>
+        <BigButton type="submit" loading={saving}>
+          Salvar e começar
+        </BigButton>
       </form>
     </Screen>
   );

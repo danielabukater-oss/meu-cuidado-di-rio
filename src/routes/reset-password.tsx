@@ -40,7 +40,9 @@ function ResetPassword() {
     setLoading(false);
     if (e2) {
       reportBackendError("nova senha", e2);
-      setError("Não foi possível trocar a senha. O link pode ter vencido: peça um novo em “Esqueci minha senha”.");
+      setError(
+        "Não foi possível trocar a senha. O link pode ter vencido: peça um novo em “Esqueci minha senha”.",
+      );
       return;
     }
     setOk(true);
@@ -58,8 +60,24 @@ function ResetPassword() {
         </div>
       ) : (
         <form onSubmit={(e) => void submit(e)} className="space-y-5" noValidate>
-          <Field id="pw" label="Nova senha" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} error={err.pw} />
-          <Field id="pw2" label="Repita a nova senha" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} error={err.pw2} />
+          <Field
+            id="pw"
+            label="Nova senha"
+            type="password"
+            autoComplete="new-password"
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            error={err.pw}
+          />
+          <Field
+            id="pw2"
+            label="Repita a nova senha"
+            type="password"
+            autoComplete="new-password"
+            value={pw2}
+            onChange={(e) => setPw2(e.target.value)}
+            error={err.pw2}
+          />
           {error ? <ErrorBox>{error}</ErrorBox> : null}
           <BigButton type="submit" loading={loading}>
             <KeyRound aria-hidden /> Salvar nova senha

@@ -79,7 +79,7 @@ function Sos() {
       (where ? ` Localização: ${where}` : "");
     const grave = fired.level === "maxima";
     return (
-      <Screen title={grave ? "EMERGÊNCIA GRAVE" : "Pedido de ajuda"}>
+      <Screen title={grave ? "Emergência grave" : "Pedido de ajuda"} mod="sos" icon={Siren}>
         <div className="space-y-4">
           <p
             role="alert"
@@ -89,7 +89,7 @@ function Sos() {
           </p>
           {grave ? (
             <a href={telLink("192")} className={bigBtn("danger") + " min-h-20 text-2xl"}>
-              <Ambulance aria-hidden /> LIGAR 192 — SAMU
+              <Ambulance aria-hidden /> Ligar 192 (SAMU)
             </a>
           ) : null}
           {contato ? (
@@ -118,11 +118,11 @@ function Sos() {
           )}
           {!grave ? (
             <a href={telLink("192")} className={bigBtn("outline")}>
-              <Ambulance aria-hidden /> Ligar 192 — SAMU
+              <Ambulance aria-hidden /> Ligar 192 (SAMU)
             </a>
           ) : null}
           <a href={telLink("193")} className={bigBtn("outline")}>
-            <Flame aria-hidden /> Ligar 193 — Bombeiros
+            <Flame aria-hidden /> Ligar 193 (Bombeiros)
           </a>
           <p className="text-lg">
             {where ? "Sua localização vai junto na mensagem." : "Buscando sua localização…"}
@@ -134,7 +134,7 @@ function Sos() {
               setWhere(null);
             }}
           >
-            <X aria-hidden /> Já estou bem — fechar
+            <X aria-hidden /> Estou bem, fechar
           </BigButton>
         </div>
       </Screen>
@@ -143,14 +143,14 @@ function Sos() {
 
   if (count !== null) {
     return (
-      <Screen title="Vou pedir ajuda">
+      <Screen title="Vou pedir ajuda" mod="sos" icon={Siren}>
         <div className="space-y-6 text-center">
           <p className="text-2xl font-bold">Pedindo ajuda em</p>
           <p className="text-8xl font-bold text-destructive" aria-live="assertive">
             {count}
           </p>
           <BigButton variant="outline" className="min-h-24 text-3xl" onClick={() => setCount(null)}>
-            <X aria-hidden /> CANCELAR
+            <X aria-hidden /> Cancelar
           </BigButton>
         </div>
       </Screen>
@@ -158,19 +158,19 @@ function Sos() {
   }
 
   return (
-    <Screen title="Precisa de ajuda?" back>
+    <Screen title="Precisa de ajuda?" back mod="sos" icon={Siren}>
       <div className="space-y-5">
         <BigButton
           variant="danger"
           className="min-h-32 text-4xl"
           onClick={() => setCount(COUNTDOWN)}
         >
-          <Siren className="!size-14" aria-hidden /> PEDIR AJUDA
+          <Siren className="!size-14" aria-hidden /> Pedir ajuda
         </BigButton>
         <p className="text-xl">Ou toque abaixo e diga o que está acontecendo:</p>
         <VoiceButton emergencyMode label="Falar a emergência" onConfirm={onVoice} />
         <a href={telLink("192")} className={bigBtn("outline")}>
-          <Ambulance aria-hidden /> Ligar 192 — SAMU
+          <Ambulance aria-hidden /> Ligar 192 (SAMU)
         </a>
         {!contato ? (
           <p className="rounded-2xl border-2 p-4 text-lg">

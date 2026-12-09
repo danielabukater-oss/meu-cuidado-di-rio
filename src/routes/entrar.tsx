@@ -24,10 +24,13 @@ const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
 
 function friendly(msg: string): string {
   if (/invalid login/i.test(msg)) return "E-mail ou senha incorretos. Confira e tente de novo.";
-  if (/not confirmed/i.test(msg)) return "Falta confirmar seu e-mail. Abra a mensagem que enviamos e toque no link.";
-  if (/already registered|already exists/i.test(msg)) return "Este e-mail já tem conta. Toque em “Já tenho conta” para entrar.";
+  if (/not confirmed/i.test(msg))
+    return "Falta confirmar seu e-mail. Abra a mensagem que enviamos e toque no link.";
+  if (/already registered|already exists/i.test(msg))
+    return "Este e-mail já tem conta. Toque em “Já tenho conta” para entrar.";
   if (/weak|pwned|leaked/i.test(msg)) return "Essa senha é fácil de adivinhar. Escolha outra.";
-  if (/rate|too many/i.test(msg)) return "Muitas tentativas. Espere alguns minutos e tente de novo.";
+  if (/rate|too many/i.test(msg))
+    return "Muitas tentativas. Espere alguns minutos e tente de novo.";
   return "Não foi possível agora. Verifique a internet e tente de novo.";
 }
 
@@ -52,14 +55,18 @@ function AuthPage() {
     e.preventDefault();
     const errs: { email?: string; password?: string } = {};
     if (!emailOk(email)) errs.email = "Digite um e-mail válido, como maria@email.com";
-    if (mode !== "forgot" && password.length < 8) errs.password = "A senha precisa ter pelo menos 8 letras ou números.";
+    if (mode !== "forgot" && password.length < 8)
+      errs.password = "A senha precisa ter pelo menos 8 letras ou números.";
     setErrors(errs);
     setError("");
     if (Object.keys(errs).length) return;
     setLoading(true);
     try {
       if (mode === "login") {
-        const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const { error: err } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
         if (err) {
           if (!/invalid login|not confirmed/i.test(err.message)) reportBackendError("entrar", err);
           setError(friendly(err.message));
@@ -77,7 +84,9 @@ function AuthPage() {
           setError(friendly(err.message));
           return;
         }
-        setDone("Conta criada! Enviamos um e-mail para você. Abra a mensagem e toque no link para confirmar.");
+        setDone(
+          "Conta criada! Enviamos um e-mail para você. Abra a mensagem e toque no link para confirmar.",
+        );
       } else {
         const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: `${window.location.origin}/reset-password`,
@@ -94,7 +103,12 @@ function AuthPage() {
     }
   }
 
-  const title = mode === "login" ? "Entrar no Cuidar+" : mode === "signup" ? "Criar minha conta" : "Esqueci minha senha";
+  const title =
+    mode === "login"
+      ? "Entrar no Cuidar+"
+      : mode === "signup"
+        ? "Criar minha conta"
+        : "Esqueci minha senha";
 
   return (
     <main className="mx-auto max-w-xl px-4 py-8">
@@ -108,7 +122,16 @@ function AuthPage() {
         </div>
       ) : (
         <form onSubmit={(e) => void submit(e)} className="space-y-5" noValidate>
-          <Field id="email" label="Seu e-mail" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
+          <Field
+            id="email"
+            label="Seu e-mail"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={errors.email}
+          />
           {mode !== "forgot" ? (
             <Field
               id="password"
@@ -123,8 +146,18 @@ function AuthPage() {
           ) : null}
           {error ? <ErrorBox>{error}</ErrorBox> : null}
           <BigButton type="submit" loading={loading}>
-            {mode === "login" ? <LogIn aria-hidden /> : mode === "signup" ? <UserPlus aria-hidden /> : <Mail aria-hidden />}
-            {mode === "login" ? "Entrar" : mode === "signup" ? "Criar conta" : "Enviar link por e-mail"}
+            {mode === "login" ? (
+              <LogIn aria-hidden />
+            ) : mode === "signup" ? (
+              <UserPlus aria-hidden />
+            ) : (
+              <Mail aria-hidden />
+            )}
+            {mode === "login"
+              ? "Entrar"
+              : mode === "signup"
+                ? "Criar conta"
+                : "Enviar link por e-mail"}
           </BigButton>
           <div className="space-y-3 border-t-2 pt-5">
             {mode !== "signup" ? (

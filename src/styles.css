@@ -149,3 +149,59 @@ html[data-font="A++"] { font-size: 26px; }
   :focus-visible { outline: 3px solid var(--color-ring); outline-offset: 3px; }
   .contrast .border, .contrast .border-2 { border-width: 2px; }
 }
+
+/*
+ * Sinalização por cor: cada parte do app tem SEMPRE a mesma cor e o mesmo ícone
+ * (cartão da tela inicial, cabeçalho da tela e barra de baixo). O idoso aprende
+ * "o azul é dos remédios" sem precisar ler.
+ */
+:root {
+  --m-remedios: oklch(0.44 0.09 215);
+  --m-remedios-soft: oklch(0.95 0.03 215);
+  --m-como: oklch(0.45 0.11 150);
+  --m-como-soft: oklch(0.95 0.035 150);
+  --m-consultas: oklch(0.45 0.14 305);
+  --m-consultas-soft: oklch(0.95 0.03 305);
+  --m-exames: oklch(0.48 0.11 65);
+  --m-exames-soft: oklch(0.95 0.04 80);
+  --m-familia: oklch(0.44 0.14 265);
+  --m-familia-soft: oklch(0.95 0.03 265);
+  --m-atividades: oklch(0.48 0.16 355);
+  --m-atividades-soft: oklch(0.95 0.03 355);
+  --m-sos: oklch(0.5 0.2 27);
+  --m-sos-soft: oklch(0.95 0.035 27);
+  --m-neutro: oklch(0.42 0.04 250);
+  --m-neutro-soft: oklch(0.94 0.012 240);
+}
+.contrast {
+  --m-remedios-soft: oklch(1 0 0);
+  --m-como-soft: oklch(1 0 0);
+  --m-consultas-soft: oklch(1 0 0);
+  --m-exames-soft: oklch(1 0 0);
+  --m-familia-soft: oklch(1 0 0);
+  --m-atividades-soft: oklch(1 0 0);
+  --m-sos-soft: oklch(1 0 0);
+  --m-neutro-soft: oklch(1 0 0);
+}
+.mod-remedios { --mod: var(--m-remedios); --mod-soft: var(--m-remedios-soft); }
+.mod-como { --mod: var(--m-como); --mod-soft: var(--m-como-soft); }
+.mod-consultas { --mod: var(--m-consultas); --mod-soft: var(--m-consultas-soft); }
+.mod-exames { --mod: var(--m-exames); --mod-soft: var(--m-exames-soft); }
+.mod-familia { --mod: var(--m-familia); --mod-soft: var(--m-familia-soft); }
+.mod-atividades { --mod: var(--m-atividades); --mod-soft: var(--m-atividades-soft); }
+.mod-sos { --mod: var(--m-sos); --mod-soft: var(--m-sos-soft); }
+.mod-neutro { --mod: var(--m-neutro); --mod-soft: var(--m-neutro-soft); }
+
+/* Peças que usam a cor da parte do app (--mod) */
+.mod-solid { background: var(--mod); color: oklch(0.99 0 0); }
+.mod-tint { background: var(--mod-soft); }
+.mod-text { color: var(--mod); }
+.mod-edge { border-color: var(--mod); }
+
+/* Resposta ao toque: o botão "afunda" um pouco, confirmando que foi tocado. */
+@media (prefers-reduced-motion: no-preference) {
+  .press { transition: transform 120ms ease, box-shadow 120ms ease; }
+  .press:active { transform: translateY(2px) scale(0.99); }
+  @keyframes sos-pulse { 0%, 100% { box-shadow: 0 0 0 0 oklch(0.5 0.2 27 / 0.45); } 50% { box-shadow: 0 0 0 14px oklch(0.5 0.2 27 / 0); } }
+  .sos-pulse { animation: sos-pulse 2.4s ease-in-out infinite; }
+}

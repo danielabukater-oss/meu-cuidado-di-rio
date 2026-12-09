@@ -1,6 +1,7 @@
 import type { ReactNode, ButtonHTMLAttributes } from "react";
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2, AlertTriangle, ArrowLeft, Loader2 } from "lucide-react";
+import { CheckCircle2, AlertTriangle, ArrowLeft, Loader2, type LucideIcon } from "lucide-react";
+import type { ModKey } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
 type Variant = "primary" | "secondary" | "outline" | "danger";
@@ -12,7 +13,7 @@ const variants: Record<Variant, string> = {
 };
 export const bigBtn = (v: Variant = "primary") =>
   cn(
-    "inline-flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl px-5 py-3 text-lg font-bold transition-colors disabled:opacity-60 [&_svg]:size-7 [&_svg]:shrink-0",
+    "press inline-flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl px-5 py-3 text-lg font-bold transition-colors disabled:opacity-60 [&_svg]:size-7 [&_svg]:shrink-0",
     variants[v],
   );
 
@@ -24,30 +25,65 @@ export function BigButton({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
   return (
-    <button {...rest} disabled={loading || rest.disabled} className={cn(bigBtn(variant), className)}>
+    <button
+      {...rest}
+      disabled={loading || rest.disabled}
+      className={cn(bigBtn(variant), className)}
+    >
       {loading ? <Loader2 className="animate-spin" aria-hidden /> : null}
       {children}
     </button>
   );
 }
 
-export function Screen({ title, children, back }: { title: string; children: ReactNode; back?: boolean }) {
+export function Screen({
+  title,
+  children,
+  back,
+  mod,
+  icon: Icon,
+}: {
+  title: string;
+  children: ReactNode;
+  back?: boolean;
+  /** Cor da parte do app (ver src/lib/modules.ts). */
+  mod?: ModKey;
+  icon?: LucideIcon;
+}) {
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6">
-      {back ? (
-        <Link to="/app" className="mb-4 inline-flex min-h-14 items-center gap-2 text-lg font-bold text-primary">
-          <ArrowLeft className="size-7" aria-hidden /> Voltar ao início
-        </Link>
-      ) : null}
-      <h1 className="mb-6 text-3xl font-bold leading-tight">{title}</h1>
-      {children}
+    <div className={cn("mx-auto w-full max-w-xl", mod ? `mod-${mod}` : "")}>
+      <header className={cn("px-4 pb-5 pt-4", mod ? "mod-tint border-b-4 mod-edge" : "")}>
+        {back ? (
+          <Link
+            to="/app"
+            className="press mb-3 inline-flex min-h-14 items-center gap-2 rounded-2xl border-2 bg-card px-4 text-lg font-bold"
+          >
+            <ArrowLeft className="size-7" aria-hidden /> Início
+          </Link>
+        ) : null}
+        <div className="flex items-center gap-4">
+          {Icon ? (
+            <span
+              className="mod-solid flex size-16 shrink-0 items-center justify-center rounded-2xl"
+              aria-hidden
+            >
+              <Icon className="size-9" />
+            </span>
+          ) : null}
+          <h1 className="text-3xl font-bold leading-tight">{title}</h1>
+        </div>
+      </header>
+      <div className="px-4 py-6">{children}</div>
     </div>
   );
 }
 
 export function Success({ children }: { children: ReactNode }) {
   return (
-    <div role="status" className="flex items-start gap-3 rounded-2xl border-2 border-success bg-success-soft p-5 text-xl font-bold text-foreground">
+    <div
+      role="status"
+      className="flex items-start gap-3 rounded-2xl border-2 border-success bg-success-soft p-5 text-xl font-bold text-foreground"
+    >
       <CheckCircle2 className="size-9 shrink-0 text-success" aria-hidden />
       <div>{children}</div>
     </div>
@@ -56,7 +92,10 @@ export function Success({ children }: { children: ReactNode }) {
 
 export function ErrorBox({ children }: { children: ReactNode }) {
   return (
-    <div role="alert" className="flex items-start gap-3 rounded-2xl border-2 border-destructive bg-card p-4 text-lg font-semibold">
+    <div
+      role="alert"
+      className="flex items-start gap-3 rounded-2xl border-2 border-destructive bg-card p-4 text-lg font-semibold"
+    >
       <AlertTriangle className="size-8 shrink-0 text-destructive" aria-hidden />
       <div>{children}</div>
     </div>
@@ -69,13 +108,22 @@ export function Field({
   error,
   hint,
   ...rest
-}: React.InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; error?: string | undefined; hint?: string | undefined }) {
+}: React.InputHTMLAttributes<HTMLInputElement> & {
+  id: string;
+  label: string;
+  error?: string | undefined;
+  hint?: string | undefined;
+}) {
   return (
     <div className="space-y-2">
       <label htmlFor={id} className="block text-lg font-bold">
         {label}
       </label>
-      {hint ? <p id={`${id}-hint`} className="text-base text-muted-foreground">{hint}</p> : null}
+      {hint ? (
+        <p id={`${id}-hint`} className="text-base text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
       <input
         id={id}
         aria-invalid={error ? true : undefined}
@@ -94,7 +142,10 @@ export function Field({
 
 export function Loading({ label = "Carregando..." }: { label?: string }) {
   return (
-    <div role="status" className="flex min-h-[50vh] items-center justify-center gap-3 text-xl font-bold">
+    <div
+      role="status"
+      className="flex min-h-[50vh] items-center justify-center gap-3 text-xl font-bold"
+    >
       <Loader2 className="size-8 animate-spin text-primary" aria-hidden /> {label}
     </div>
   );

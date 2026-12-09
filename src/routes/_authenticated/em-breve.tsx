@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { Hourglass, Home } from "lucide-react";
 import { Screen, bigBtn } from "@/components/big-ui";
+import { modByTitle } from "@/lib/modules";
 
 export const Route = createFileRoute("/_authenticated/em-breve")({
   validateSearch: z.object({ t: z.string().optional() }),
@@ -11,13 +12,20 @@ export const Route = createFileRoute("/_authenticated/em-breve")({
 
 function EmBreve() {
   const { t } = Route.useSearch();
+  const m = modByTitle(t);
   return (
-    <Screen title={t ?? "Em breve"} back>
-      <div className="space-y-6 rounded-2xl border-2 bg-card p-6 text-center">
-        <Hourglass className="mx-auto size-16 text-primary" aria-hidden />
-        <p className="text-2xl font-bold">Em breve</p>
-        <p className="text-xl">Esta parte do Cuidar+ está sendo preparada.</p>
-        <Link to="/app" className={bigBtn()}>
+    <Screen
+      title={m?.title ?? t ?? "Em breve"}
+      back
+      mod={m?.key ?? "neutro"}
+      icon={m?.icon ?? Hourglass}
+    >
+      <div className="space-y-6 text-center">
+        <p className="text-2xl font-bold">Esta parte chega em breve.</p>
+        <p className="text-xl">
+          Quando estiver pronta, ela aparece aqui sozinha. Você não precisa fazer nada.
+        </p>
+        <Link to="/app" className={bigBtn("outline")}>
           <Home aria-hidden /> Voltar ao início
         </Link>
       </div>

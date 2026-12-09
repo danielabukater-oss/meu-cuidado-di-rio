@@ -37,7 +37,10 @@ export async function logEvent(
   }
 }
 
-export function reportBackendError(operation: string, error: { message?: string | undefined; code?: string | undefined } | null) {
+export function reportBackendError(
+  operation: string,
+  error: { message?: string | undefined; code?: string | undefined } | null,
+) {
   if (!error) return;
   void logEvent("error", `Falha no servidor: ${operation}`, {
     extra: { code: error.code ?? "", detail: (error.message ?? "").slice(0, 200) },

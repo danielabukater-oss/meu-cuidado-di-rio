@@ -1,16 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Siren,
-  Pill,
-  HeartPulse,
-  CalendarDays,
-  FileSearch,
-  Users,
-  Footprints,
-  Settings,
-} from "lucide-react";
+import { Siren, Settings, ChevronRight } from "lucide-react";
+import { MODS } from "@/lib/modules";
 import { Loading, Success } from "@/components/big-ui";
 import { VoiceButton } from "@/components/voice-button";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
@@ -24,15 +16,6 @@ export const Route = createFileRoute("/_authenticated/app")({
   }),
   component: Home,
 });
-
-const cards = [
-  { t: "Meus remédios", icon: Pill, c: "bg-primary text-primary-foreground" },
-  { t: "Como estou", icon: HeartPulse, c: "bg-secondary text-secondary-foreground" },
-  { t: "Minhas consultas", icon: CalendarDays, c: "bg-primary text-primary-foreground" },
-  { t: "Entender meus exames", icon: FileSearch, c: "bg-secondary text-secondary-foreground" },
-  { t: "Minha família", icon: Users, c: "bg-primary text-primary-foreground" },
-  { t: "Atividades e amigos", icon: Footprints, c: "bg-secondary text-secondary-foreground" },
-];
 
 function Home() {
   const { data: p, isLoading } = useQuery(profileQuery);
@@ -61,60 +44,94 @@ function Home() {
       return;
     }
     const t =
-      i.kind === "took_medicine"
-        ? "Meus remédios"
-        : i.kind === "symptom"
-          ? "Como estou"
-          : "SOS — Emergência";
-    if (t === "SOS — Emergência") void navigate({ to: "/sos" });
+      i.kind === "took_medicine" ? "Meus remédios" : i.kind === "symptom" ? "Como estou" : null;
+    if (!t) void navigate({ to: "/sos" });
     else void navigate({ to: "/em-breve", search: { t } });
   };
   if (isLoading) return <Loading />;
   const first = p?.full_name?.split(" ")[0];
   return (
-    <div className="mx-auto w-full max-w-xl space-y-5 px-4 py-5">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+    <div className="mx-auto w-full max-w-xl px-4 pb-6 pt-5">
+      <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-3xl font-bold leading-tight">
+          <h1 className="text-[2.1rem] font-bold leading-tight">
             {greeting()}
             {first ? `, ${first}` : ""}!
           </h1>
-          <p className="text-lg first-letter:uppercase">{dateLong()}</p>
+          <p className="mt-1 text-xl text-muted-foreground first-letter:uppercase">{dateLong()}</p>
         </div>
         <Link
           to="/configuracoes"
-          aria-label="Configurações"
-          className="flex min-h-14 min-w-14 flex-col items-center justify-center rounded-2xl border-2 bg-card text-xs font-bold"
+          className="press flex min-h-16 min-w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-2 text-sm font-bold"
         >
           <Settings className="size-7" aria-hidden /> Ajustes
         </Link>
-      </div>
+      </header>
 
       <Link
         to="/sos"
-        className="flex min-h-24 w-full items-center justify-center gap-4 rounded-3xl bg-destructive px-4 text-3xl font-bold text-destructive-foreground shadow-lg"
+        className="press sos-pulse mod-sos mod-solid mt-5 flex min-h-24 w-full items-center gap-4 rounded-3xl px-5"
+        aria-label="SOS: pedir ajuda agora"
       >
-        <Siren className="size-12" aria-hidden /> SOS
+        <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-white/20">
+          <Siren className="size-10" aria-hidden />
+        </span>
+        <span className="text-left leading-tight">
+          <span className="block text-3xl font-bold">SOS</span>
+          <span className="block text-lg">Pedir ajuda agora</span>
+        </span>
       </Link>
-      <p className="text-center text-base font-semibold">Em perigo de vida, ligue 192.</p>
+      <p className="mt-2 text-center text-base font-semibold">Em perigo de vida, ligue 192.</p>
 
-      <div className="grid grid-cols-2 gap-3">
-        {cards.map(({ t, icon: Icon, c }) => (
-          <Link
-            key={t}
-            {...(t === "Atividades e amigos"
-              ? { to: "/atividades" as const }
-              : { to: "/em-breve" as const, search: { t } })}
-            className={`flex min-h-32 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-center text-lg font-bold uppercase leading-tight ${c}`}
-          >
-            <Icon className="size-10" aria-hidden /> {t}
-          </Link>
-        ))}
+      <nav aria-label="Partes do Cuidar+" className="mt-6">
+        <ul className="space-y-3">
+          {MODS.map((m) => {
+            const Icon = m.icon;
+            const cls = `press mod-${m.key} flex min-h-24 w-full items-center gap-4 rounded-2xl border-2 bg-card p-3 pr-4 text-left`;
+            const inner = (
+              <>
+                <span
+                  className="mod-solid flex size-16 shrink-0 items-center justify-center rounded-2xl"
+                  aria-hidden
+                >
+                  <Icon className="size-9" />
+                </span>
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block text-2xl font-bold">{m.title}</span>
+                  <span className="mt-1 block text-lg text-muted-foreground">{m.hint}</span>
+                </span>
+                <ChevronRight className="mod-text size-8 shrink-0" aria-hidden />
+              </>
+            );
+            return (
+              <li key={m.key}>
+                {m.to ? (
+                  <Link to={m.to} className={cls}>
+                    {inner}
+                  </Link>
+                ) : (
+                  <Link to="/em-breve" search={{ t: m.title }} className={cls}>
+                    {inner}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <section aria-label="Falar com o Cuidar+" className="mt-6 space-y-3">
+        {done ? <Success>{done}</Success> : null}
+        <VoiceButton
+          label="Falar com o Cuidar+"
+          onConfirm={onVoice}
+          accept={["alarm", "activity", "took_medicine", "symptom"]}
+        />
+      </section>
+
+      <div className="mt-8">
+        <ReportProblem />
       </div>
-
-      {done ? <Success>{done}</Success> : null}
-      <VoiceButton onConfirm={onVoice} accept={["alarm", "activity", "took_medicine", "symptom"]} />
-      <ReportProblem />
     </div>
   );
 }

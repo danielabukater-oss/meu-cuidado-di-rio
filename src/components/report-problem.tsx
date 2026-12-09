@@ -11,11 +11,18 @@ export function ReportProblem() {
   const [text, setText] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "ok" | "err">("idle");
 
-  const close = () => { setOpen(false); setChoice(null); setText(""); setState("idle"); };
+  const close = () => {
+    setOpen(false);
+    setChoice(null);
+    setText("");
+    setState("idle");
+  };
   const send = async () => {
     if (!choice) return;
     setState("sending");
-    const ok = await logEvent("user_report", `Relato: ${choice}`, { extra: { opcao: choice, texto: text.slice(0, 500) } });
+    const ok = await logEvent("user_report", `Relato: ${choice}`, {
+      extra: { opcao: choice, texto: text.slice(0, 500) },
+    });
     setState(ok ? "ok" : "err");
   };
 
@@ -27,7 +34,10 @@ export function ReportProblem() {
     );
 
   return (
-    <section aria-label="Avisar um problema" className="space-y-4 rounded-2xl border-2 border-primary bg-card p-4">
+    <section
+      aria-label="Avisar um problema"
+      className="space-y-4 rounded-2xl border-2 border-primary bg-card p-4"
+    >
       <h2 className="text-2xl font-bold">O que aconteceu?</h2>
       {state === "ok" ? (
         <>
@@ -49,13 +59,25 @@ export function ReportProblem() {
               </button>
             ))}
           </div>
-          <label htmlFor="rp-text" className="block text-lg font-bold">Quer contar mais? (não é preciso)</label>
-          <textarea id="rp-text" value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={500}
-            className="w-full rounded-xl border-2 border-input bg-card p-3 text-lg" />
+          <label htmlFor="rp-text" className="block text-lg font-bold">
+            Quer contar mais? (não é preciso)
+          </label>
+          <textarea
+            id="rp-text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={3}
+            maxLength={500}
+            className="w-full rounded-xl border-2 border-input bg-card p-3 text-lg"
+          />
           <p className="text-base text-muted-foreground">Não escreva informações de saúde aqui.</p>
           {state === "err" ? <ErrorBox>Não conseguimos enviar. Tente de novo.</ErrorBox> : null}
-          <BigButton onClick={() => void send()} disabled={!choice} loading={state === "sending"}>Enviar aviso</BigButton>
-          <BigButton variant="outline" onClick={close}><X aria-hidden /> Cancelar</BigButton>
+          <BigButton onClick={() => void send()} disabled={!choice} loading={state === "sending"}>
+            Enviar aviso
+          </BigButton>
+          <BigButton variant="outline" onClick={close}>
+            <X aria-hidden /> Cancelar
+          </BigButton>
         </>
       )}
     </section>

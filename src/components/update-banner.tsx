@@ -9,7 +9,10 @@ export function UpdateBanner() {
   }, []);
   if (!update) return null;
   return (
-    <div role="alert" className="fixed inset-x-0 top-0 z-50 bg-secondary p-3 text-secondary-foreground shadow-lg">
+    <div
+      role="alert"
+      className="fixed inset-x-0 top-0 z-50 bg-secondary p-3 text-secondary-foreground shadow-lg"
+    >
       <div className="mx-auto flex max-w-xl flex-col items-center gap-2 sm:flex-row">
         <p className="text-lg font-bold">Nova versão disponível</p>
         <button

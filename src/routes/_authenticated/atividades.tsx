@@ -1,7 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { CalendarPlus, MessageCircle, Contact, RotateCcw, Minus, Plus } from "lucide-react";
+import {
+  Footprints,
+  CalendarPlus,
+  MessageCircle,
+  Contact,
+  RotateCcw,
+  Minus,
+  Plus,
+} from "lucide-react";
 import { BigButton, Screen, Success, bigBtn } from "@/components/big-ui";
 import { VoiceButton } from "@/components/voice-button";
 import { profileQuery } from "@/lib/profile";
@@ -78,7 +86,7 @@ function Atividades() {
 
   if (step === 1)
     return (
-      <Screen title="O que vamos fazer?" back>
+      <Screen title="O que vamos fazer?" back mod="atividades" icon={Footprints}>
         <div className="space-y-5">
           <VoiceButton
             label="Falar (ex.: caminhada amanhã às 7)"
@@ -93,7 +101,7 @@ function Atividades() {
                   setAct(x.k);
                   setStep(2);
                 }}
-                className="flex min-h-28 flex-col items-center justify-center gap-1 rounded-2xl border-2 bg-card p-2 text-xl font-bold"
+                className="press mod-edge flex min-h-28 flex-col items-center justify-center gap-1 rounded-2xl border-2 bg-card p-2 text-xl font-bold"
               >
                 <span className="text-4xl" aria-hidden>
                   {x.e}
@@ -108,7 +116,7 @@ function Atividades() {
 
   if (step === 2)
     return (
-      <Screen title={`${a?.e ?? ""} ${a?.t ?? ""}: quando?`} back>
+      <Screen title={`${a?.t ?? ""}: quando?`} back mod="atividades" icon={Footprints}>
         <div className="space-y-6">
           <div className="grid gap-3">
             {DAYS.map((d, i) => (
@@ -116,7 +124,7 @@ function Atividades() {
                 key={d}
                 aria-pressed={day === i}
                 onClick={() => setDay(i)}
-                className={`min-h-16 rounded-2xl border-2 text-2xl font-bold ${day === i ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}
+                className={`min-h-16 rounded-2xl border-2 text-2xl font-bold ${day === i ? "mod-solid mod-edge" : "bg-card"}`}
               >
                 {d}
               </button>
@@ -162,7 +170,7 @@ function Atividades() {
   const lembrete = `Lembrete do Cuidar+: ${a?.t.toLowerCase() ?? "nossa atividade"} ${quando}. Te espero! — ${meuNome}`;
 
   return (
-    <Screen title={`${a?.e ?? ""} ${titulo}`} back>
+    <Screen title={titulo} back mod="atividades" icon={Footprints}>
       <div className="space-y-5">
         {saved ? <Success>Pronto! Toque em Adicionar no calendário do celular.</Success> : null}
         <BigButton
