@@ -15,6 +15,7 @@ import {
 import type { ModKey } from "@/lib/modules";
 import { bigBtn, Success } from "@/components/big-ui";
 import { isStandalone } from "@/lib/pwa";
+import { UpdateButton } from "@/components/update-button";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -105,6 +106,7 @@ function Landing() {
         <Link to="/app" className={bigBtn("outline")}>
           <LogIn aria-hidden /> Já instalei, entrar
         </Link>
+        <UpdateButton />
       </div>
 
       {mode === "done" ? (

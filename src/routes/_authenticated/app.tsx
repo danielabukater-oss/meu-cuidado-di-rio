@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Siren, Settings, ChevronRight } from "lucide-react";
 import { MODS } from "@/lib/modules";
+import { UpdateButton } from "@/components/update-button";
 import { useMeds } from "@/lib/meds-data";
 import { groupDone, minutesLate, nextGroup } from "@/lib/med-schedule";
 import { Pill } from "lucide-react";
@@ -138,8 +139,9 @@ function Home() {
 
       <AdminShortcut />
 
-      <div className="mt-8">
+      <div className="mt-8 space-y-6">
         <ReportProblem />
+        <UpdateButton compact />
       </div>
     </div>
   );
