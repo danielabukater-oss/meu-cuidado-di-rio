@@ -48,6 +48,16 @@ function Sos() {
   useEffect(() => {
     if (!fired) return;
     speak(levelText[fired.level]);
+    if ("vibrate" in navigator) navigator.vibrate([300, 150, 300]);
+    let lock: { release: () => Promise<void> } | null = null;
+    const wl = (
+      navigator as unknown as {
+        wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> };
+      }
+    ).wakeLock;
+    wl?.request("screen")
+      .then((l) => (lock = l))
+      .catch(() => undefined);
     if ("geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => setWhere(mapsLink(pos.coords.latitude, pos.coords.longitude)),
@@ -55,6 +65,9 @@ function Sos() {
         { enableHighAccuracy: true, timeout: 10000 },
       );
     }
+    return () => {
+      void lock?.release();
+    };
   }, [fired]);
 
   if (isLoading) return <Loading />;

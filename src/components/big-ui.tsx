@@ -27,6 +27,11 @@ export function BigButton({
   return (
     <button
       {...rest}
+      onClick={(e) => {
+        // Vibração curtinha confirma o toque (Android; no iPhone é ignorada).
+        if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(15);
+        rest.onClick?.(e);
+      }}
       disabled={loading || rest.disabled}
       className={cn(bigBtn(variant), className)}
     >
