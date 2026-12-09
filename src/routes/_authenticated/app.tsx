@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Siren, Settings, ChevronRight } from "lucide-react";
+import { Siren, UserRound, ChevronRight } from "lucide-react";
 import { MODS } from "@/lib/modules";
 import { UpdateButton } from "@/components/update-button";
 import { useMeds } from "@/lib/meds-data";
@@ -70,7 +70,7 @@ function Home() {
           to="/configuracoes"
           className="press flex min-h-16 min-w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-2 text-sm font-bold"
         >
-          <Settings className="size-7" aria-hidden /> Ajustes
+          <UserRound className="size-7" aria-hidden /> Perfil
         </Link>
       </header>
 

@@ -158,3 +158,21 @@ create policy "atividades" on public.activities for all
 create index if not exists dose_logs_owner_day on public.dose_logs (owner_id, scheduled_for);
 create index if not exists vital_owner_time on public.vital_signs (owner_id, medido_em desc);
 create index if not exists symptom_owner_time on public.symptom_logs (owner_id, logged_at desc);
+
+-- ---------- Ficha de saúde do perfil (tipo sanguíneo etc.) ----------
+create table if not exists public.health_profiles (
+  owner_id uuid primary key references auth.users(id) on delete cascade,
+  phone text,
+  address text,
+  blood_type text check (blood_type in ('A','B','AB','O')),
+  rh text check (rh in ('+','-')),
+  allergies text[] not null default '{}',
+  conditions text[] not null default '{}',
+  health_plan text,
+  health_plan_number text,
+  emergency_notes text,
+  updated_at timestamptz not null default now()
+);
+alter table public.health_profiles enable row level security;
+create policy "ficha" on public.health_profiles for all
+  using (public.can_access(owner_id)) with check (public.can_access(owner_id));

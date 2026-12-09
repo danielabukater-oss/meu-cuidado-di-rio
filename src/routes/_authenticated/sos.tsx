@@ -9,6 +9,7 @@ import { mapsLink, telLink, whatsappLink } from "@/lib/phone-links";
 import { speak } from "@/lib/use-speech";
 import { logEvent } from "@/lib/logger";
 import { useList } from "@/lib/db";
+import { useHealthProfile, bloodLabel } from "@/lib/health-profile";
 import type { Contact } from "./familia";
 import type { VoiceIntent } from "@/lib/voice-parser";
 
@@ -28,6 +29,7 @@ const levelText: Record<Level, string> = {
 
 function Sos() {
   const { data: p, isLoading } = useQuery(profileQuery);
+  const health = useHealthProfile().data;
   const family = useList<Contact>("emergency_contacts", { order: "priority", ascending: true });
   const [count, setCount] = useState<number | null>(null);
   const [fired, setFired] = useState<{ level: Level; said?: string } | null>(null);
@@ -157,6 +159,40 @@ function Sos() {
           <p className="text-lg">
             {where ? "Sua localização vai junto na mensagem." : "Buscando sua localização…"}
           </p>
+          <section
+            aria-label="Ficha de emergência"
+            className="space-y-1 rounded-2xl border-4 border-destructive bg-card p-4 text-lg"
+          >
+            <h2 className="text-2xl font-bold">Ficha de emergência</h2>
+            <p>
+              <b>{p?.full_name ?? "Nome não informado"}</b>
+              {p?.birth_date
+                ? `, ${Math.floor((Date.now() - new Date(p.birth_date).getTime()) / 31557600000)} anos`
+                : ""}
+            </p>
+            {bloodLabel(health) ? (
+              <p>
+                Tipo sanguíneo: <b className="text-2xl">{bloodLabel(health)}</b>
+              </p>
+            ) : null}
+            {health.allergies.length ? (
+              <p>
+                Alergias: <b>{health.allergies.join(", ")}</b>
+              </p>
+            ) : null}
+            {health.conditions.length ? (
+              <p>
+                Condições: <b>{health.conditions.join(", ")}</b>
+              </p>
+            ) : null}
+            {health.address ? <p>Endereço: {health.address}</p> : null}
+            {health.health_plan ? (
+              <p>
+                Plano: {health.health_plan} {health.health_plan_number ?? ""}
+              </p>
+            ) : null}
+            {health.emergency_notes ? <p>Recado: {health.emergency_notes}</p> : null}
+          </section>
           <BigButton
             variant="outline"
             onClick={() => {
