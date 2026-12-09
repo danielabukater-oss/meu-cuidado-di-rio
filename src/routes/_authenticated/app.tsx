@@ -66,7 +66,8 @@ function Home() {
         : i.kind === "symptom"
           ? "Como estou"
           : "SOS — Emergência";
-    void navigate({ to: "/em-breve", search: { t } });
+    if (t === "SOS — Emergência") void navigate({ to: "/sos" });
+    else void navigate({ to: "/em-breve", search: { t } });
   };
   if (isLoading) return <Loading />;
   const first = p?.full_name?.split(" ")[0];
@@ -90,8 +91,7 @@ function Home() {
       </div>
 
       <Link
-        to="/em-breve"
-        search={{ t: "SOS — Emergência" }}
+        to="/sos"
         className="flex min-h-24 w-full items-center justify-center gap-4 rounded-3xl bg-destructive px-4 text-3xl font-bold text-destructive-foreground shadow-lg"
       >
         <Siren className="size-12" aria-hidden /> SOS
@@ -102,8 +102,9 @@ function Home() {
         {cards.map(({ t, icon: Icon, c }) => (
           <Link
             key={t}
-            to="/em-breve"
-            search={{ t }}
+            {...(t === "Atividades e amigos"
+              ? { to: "/atividades" as const }
+              : { to: "/em-breve" as const, search: { t } })}
             className={`flex min-h-32 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-center text-lg font-bold uppercase leading-tight ${c}`}
           >
             <Icon className="size-10" aria-hidden /> {t}
