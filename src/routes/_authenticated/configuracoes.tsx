@@ -5,6 +5,7 @@ import { useState } from "react";
 import { LogOut, Trash2, Contrast, Siren, Settings as Gear } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success } from "@/components/big-ui";
 import { profileQuery, saveProfile } from "@/lib/profile";
+import { HealthSync } from "@/components/health-sync";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { APP_VERSION } from "@/lib/version";
@@ -83,6 +84,7 @@ function Settings() {
             <Contrast aria-hidden /> Alto contraste: {p.high_contrast ? "ligado" : "desligado"}
           </BigButton>
         </section>
+        <HealthSync />
         <section className="mod-sos space-y-3 rounded-2xl border-2 mod-edge p-4">
           <h2 className="flex items-center gap-2 text-2xl font-bold">
             <Siren className="mod-text size-8" aria-hidden /> Contato do botão SOS

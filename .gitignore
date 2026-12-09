@@ -30,3 +30,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Projetos nativos gerados pelo Capacitor no GitHub Actions
+/android
+/ios

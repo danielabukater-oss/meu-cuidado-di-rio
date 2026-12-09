@@ -1,0 +1,55 @@
+# Gera o app Android do Cuidar+ (APK) de graça, com acesso ao Health Connect.
+# Como usar: GitHub > Actions > "App Android (APK)" > Run workflow > informe o endereço publicado.
+# O APK fica para baixar em "Artifacts" no fim da execução.
+name: App Android (APK)
+
+on:
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: "Endereço publicado do Cuidar+ (ex.: https://cuidarmais.lovable.app)"
+        required: true
+        default: "https://cuidarmais.lovable.app"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CUIDAR_URL: ${{ inputs.site_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+
+      - name: Instalar dependências
+        run: bun install --frozen-lockfile
+
+      - name: Criar projeto Android
+        run: |
+          npx cap add android
+          # Health Connect exige Android 8+ (minSdk 26)
+          sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
+          # Link da política de privacidade exigido pelo Health Connect
+          mkdir -p android/app/src/main/res/values
+          cat > android/app/src/main/res/values/health_connect.xml <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+            <string name="health_connect_privacy_policy_url">${CUIDAR_URL}/privacidade</string>
+          </resources>
+          EOF
+          npx cap sync android
+
+      - name: Compilar APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cuidar-mais-android
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
