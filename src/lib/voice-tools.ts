@@ -107,6 +107,88 @@ export function parseTimes(text: string): string[] {
   return out.sort();
 }
 
+/** Celular falado: "15 99999 8888", "um cinco nove ...". Devolve só os dígitos (10 ou 11). */
+export function parsePhone(text: string): string | undefined {
+  const t = normalize(text).replace(/[^a-z0-9]+/g, " ");
+  let digits = "";
+  for (const w of t.split(/\s+/)) {
+    if (/^\d+$/.test(w)) digits += w;
+    else {
+      const n = w === "meia" ? 6 : wordToNum(w);
+      if (n !== undefined && n >= 0 && n <= 9 && Number.isInteger(n)) digits += String(n);
+    }
+  }
+  digits = digits.replace(/^0+/, "").replace(/^55(?=\d{10,11}$)/, "");
+  return digits.length === 10 || digits.length === 11 ? digits : undefined;
+}
+
+const MONTHS = [
+  "janeiro",
+  "fevereiro",
+  "marco",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
+const WEEKDAYS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+
+const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/**
+ * Dia falado, sempre no futuro (ou hoje): "hoje", "amanhã", "depois de amanhã",
+ * "segunda-feira", "dia 15", "15 de março", "15/03". Devolve "AAAA-MM-DD".
+ */
+export function parseDate(text: string, now: Date = new Date()): string | undefined {
+  const t = normalize(text);
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const plus = (n: number) => {
+    const d = new Date(base);
+    d.setDate(d.getDate() + n);
+    return dateKey(d);
+  };
+  if (/\bdepois de amanha\b/.test(t)) return plus(2);
+  if (/\bamanha\b/.test(t)) return plus(1);
+  if (/\bhoje\b/.test(t)) return plus(0);
+  const wd = WEEKDAYS.findIndex((w) => new RegExp(`\\b${w}\\b`).test(t));
+  if (wd >= 0) return plus((wd - base.getDay() + 7) % 7 || 7);
+
+  // Dia e mês: "15/03", "15 de marco", "dia 15", "quinze de marco"
+  let day: number | undefined;
+  let month: number | undefined;
+  const slash = t.match(/\b(\d{1,2})\s*[/.-]\s*(\d{1,2})\b/);
+  if (slash) {
+    day = Number(slash[1]);
+    month = Number(slash[2]) - 1;
+  } else {
+    const mi = MONTHS.findIndex((m) => new RegExp(`\\b${m}\\b`).test(t));
+    if (mi >= 0) month = mi;
+    const before = mi >= 0 ? t.slice(0, t.indexOf(MONTHS[mi] ?? "")) : t;
+    const dm = before.match(/\b(\d{1,2})\b/);
+    if (dm) day = Number(dm[1]);
+    else {
+      const words = before.replace(/\bde\b/g, " ").split(/\s+/);
+      const nums = words.map((w) => (w === "primeiro" ? 1 : wordToNum(w)));
+      let total: number | undefined;
+      for (const n of nums) if (n !== undefined) total = (total ?? 0) + n;
+      day = total;
+    }
+  }
+  if (!day || day < 1 || day > 31) return undefined;
+  const y = base.getFullYear();
+  let m = month ?? base.getMonth();
+  if (month === undefined && day < base.getDate()) m += 1;
+  let d = new Date(y, m, day);
+  if (d < base) d = new Date(y + 1, m, day);
+  if (d.getDate() !== day) return undefined; // 31 de abril etc.
+  return dateKey(d);
+}
+
 export const isSupportedBrowser = () =>
   typeof window !== "undefined" &&
   ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
@@ -145,6 +227,11 @@ export function routeVoice(text: string): VoiceRoute | undefined {
   if (/\b(tomei|ja tomei|tomar|nao tomei|esqueci de tomar)\b/.test(t))
     return { to: "/remedios", search: { v: "hoje", voz: 1 }, say: "Abrindo os remédios de hoje" };
   if (/\bremedio/.test(t)) return { to: "/remedios", say: "Abrindo os seus remédios" };
+  if (
+    /\b(marcar|agendar|nova|tenho)\b/.test(t) &&
+    /\b(consulta|medico|medica|doutor|doutora)/.test(t)
+  )
+    return { to: "/consultas", search: { v: "nova", voz: 1 }, say: "Vamos marcar a consulta" };
   if (/\b(consulta|medico|medica|doutor|doutora)/.test(t))
     return { to: "/consultas", say: "Abrindo as consultas" };
   if (
@@ -161,8 +248,18 @@ export function routeVoice(text: string): VoiceRoute | undefined {
       search: { v: "sentir", voz: 1 },
       say: "Vamos anotar como você está",
     };
+  if (
+    /\b(cadastr|adicion|colocar|incluir|novo|nova)/.test(t) &&
+    /\b(familia|familiar|contato|pessoa|filho|filha|neto|neta)/.test(t)
+  )
+    return { to: "/familia", search: { voz: 1 }, say: "Vamos cadastrar a pessoa" };
   if (/\b(familia|filho|filha|neto|neta|contato|ligar para)/.test(t))
     return { to: "/familia", say: "Abrindo a família" };
+  if (
+    /\b(marcar|combinar|agendar|vamos|quero)\b/.test(t) &&
+    /\b(atividade|caminhada|passeio|ginastica|cafe|bingo|danca|jogo|missa|culto)/.test(t)
+  )
+    return { to: "/atividades", search: { voz: 1 }, say: "Vamos marcar a atividade" };
   if (/\b(atividade|caminhada|passeio|ginastica|amigo|amiga|cafe|bingo|danca)/.test(t))
     return { to: "/atividades", say: "Abrindo as atividades" };
   if (/\b(letra|ajuste|configura|perfil|contraste)/.test(t))

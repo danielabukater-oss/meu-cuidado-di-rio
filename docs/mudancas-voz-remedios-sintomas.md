@@ -19,8 +19,15 @@ Pedido do Daniel: voz primeiro em todas as telas, assistente guiado por voz, rem
 | `docs/sintomas-multiplos-localizacao.sql` (novo) | Colunas `entry_id`, `latitude`, `longitude`, `accuracy_m` em `symptom_logs`. **Falta aplicar como migration.** Até lá o app salva os sintomas sem o local. |
 | `src/test/*.test.ts(x)` (novos) | 13 testes: entendimento da fala, tipo de uso, assistente por toque. |
 
-## Falta (para o Lovable, gastando pouco)
-1. Aplicar `docs/sintomas-multiplos-localizacao.sql` como migration e regenerar os tipos.
-2. Rodar os testes e o build e corrigir só erros de tipo, se houver.
-3. Atividades: tirar o `VoiceButton` antigo (agora a tela já tem o "Pedir por voz" no topo) e usar o `VoiceWizard` no formulário.
-4. Consultas e Família: usar o `VoiceWizard` nos formulários (mesmo padrão de `MedForm`).
+## Feito depois (Claude Code, sem créditos do Lovable)
+
+| Arquivo | O que faz |
+|---|---|
+| `src/lib/voice-tools.ts` | `parsePhone` (celular falado, com ou sem DDI) e `parseDate` (hoje, amanhã, dia da semana, "dia 15", "15 de março", "15/03"). O roteador agora abre o assistente direto em "marcar consulta", "cadastrar contato da família" e "marcar caminhada". |
+| `src/routes/_authenticated/atividades.tsx` | Saiu o `VoiceButton` antigo. Entrou "Marcar falando" com `VoiceWizard` (o quê → dia → hora → celular do amigo). `?voz=1` abre o assistente. |
+| `src/routes/_authenticated/consultas.tsx` | Formulário "Marcar consulta" controlado + "Marcar falando" (médico → especialidade → dia → hora → endereço → perguntas). `?voz=1`. |
+| `src/routes/_authenticated/familia.tsx` | "Cadastrar falando" (nome → parentesco → celular). `?voz=1` já abre o cadastro. |
+| `src/test/voice-forms.test.ts` | 9 testes novos (celular, data e roteamento). |
+
+## Falta
+1. Aplicar `docs/sintomas-multiplos-localizacao.sql` como migration **pelo Lovable** (o projeto não aceita migration escrita à mão) e regenerar os tipos. Até lá, "Como estou" salva os sintomas sem local e sem agrupamento.

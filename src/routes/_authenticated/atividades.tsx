@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import {
   Footprints,
+  Mic,
   CalendarPlus,
   MessageCircle,
   Contact,
@@ -11,27 +13,31 @@ import {
   Plus,
 } from "lucide-react";
 import { BigButton, Screen, Success, bigBtn } from "@/components/big-ui";
-import { VoiceButton } from "@/components/voice-button";
+import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { profileQuery } from "@/lib/profile";
 import { buildIcs, downloadIcs, whatsappLink } from "@/lib/phone-links";
-import type { VoiceIntent } from "@/lib/voice-parser";
+import { parsePhone } from "@/lib/voice-tools";
 import { logEvent } from "@/lib/logger";
 import { useSave } from "@/lib/db";
 
 export const Route = createFileRoute("/_authenticated/atividades")({
+  validateSearch: z.object({
+    /** 1 = abrir já com o assistente guiado por voz. */
+    voz: z.number().optional(),
+  }),
   head: () => ({ meta: [{ title: "Atividades e amigos — Cuidar+" }] }),
   component: Atividades,
 });
 
 const ACTS = [
-  { k: "caminhada", t: "Caminhada", e: "🚶" },
-  { k: "ginastica", t: "Ginástica", e: "🤸" },
-  { k: "hidroginastica", t: "Hidroginástica", e: "🏊" },
-  { k: "danca", t: "Dança", e: "💃" },
-  { k: "cafe", t: "Café", e: "☕" },
-  { k: "jogo", t: "Jogo", e: "🃏" },
-  { k: "missa", t: "Missa / Culto", e: "⛪" },
-  { k: "passeio", t: "Passeio", e: "🌳" },
+  { k: "caminhada", t: "Caminhada", e: "🚶", a: ["caminhar", "andar"] },
+  { k: "ginastica", t: "Ginástica", e: "🤸", a: ["exercicio", "alongamento"] },
+  { k: "hidroginastica", t: "Hidroginástica", e: "🏊", a: ["hidro", "piscina", "natacao"] },
+  { k: "danca", t: "Dança", e: "💃", a: ["dancar", "baile", "forro"] },
+  { k: "cafe", t: "Café", e: "☕", a: ["tomar cafe", "lanche", "almoco"] },
+  { k: "jogo", t: "Jogo", e: "🃏", a: ["baralho", "cartas", "bingo", "domino", "jogar"] },
+  { k: "missa", t: "Missa / Culto", e: "⛪", a: ["missa", "culto", "igreja", "reza"] },
+  { k: "passeio", t: "Passeio", e: "🌳", a: ["passear", "praca", "shopping", "parque"] },
 ];
 const DAYS = ["Hoje", "Amanhã", "Depois de amanhã"];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -41,6 +47,7 @@ type ContactsApi = {
 };
 
 function Atividades() {
+  const { voz } = Route.useSearch();
   const { data: p } = useQuery(profileQuery);
   const [act, setAct] = useState<string | null>(null);
   const [day, setDay] = useState(0);
@@ -49,6 +56,14 @@ function Atividades() {
   const [friend, setFriend] = useState({ name: "", phone: "" });
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [saved, setSaved] = useState(false);
+  const [wizard, setWizard] = useState(voz === 1);
+  // Pedido por voz feito com a tela já aberta: abre o assistente.
+  useEffect(() => {
+    if (voz === 1) {
+      setStep(1);
+      setWizard(true);
+    }
+  }, [voz]);
   const { save } = useSave("activities");
 
   const a = ACTS.find((x) => x.k === act);
@@ -59,13 +74,53 @@ function Atividades() {
   const meuNome = p?.full_name?.split(" ")[0] ?? "Eu";
   const site = typeof window !== "undefined" ? window.location.origin : "";
 
-  const onVoice = (i: VoiceIntent) => {
-    if (i.kind !== "activity") return;
-    setAct(ACTS.find((x) => x.k === i.activity)?.k ?? "passeio");
-    setDay(Math.min(2, i.dayOffset));
-    setHour(i.hour);
-    setMinute(i.minute);
-    setStep(3);
+  // Assistente guiado: o quê → que dia → que horas → celular do amigo (opcional).
+  const actRef = useRef(act);
+  actRef.current = act;
+  const steps: WizardStep[] = [
+    {
+      id: "act",
+      kind: "choice",
+      ask: "O que vamos fazer? Por exemplo: caminhada, café ou missa.",
+      options: ACTS.map((x) => ({ value: x.k, label: x.t, aliases: x.a })),
+    },
+    {
+      id: "day",
+      kind: "choice",
+      ask: "Quando? Hoje, amanhã ou depois de amanhã?",
+      options: [
+        { value: "2", label: "Depois de amanhã" },
+        { value: "1", label: "Amanhã", aliases: ["amanha"] },
+        { value: "0", label: "Hoje" },
+      ],
+    },
+    {
+      id: "time",
+      kind: "times",
+      ask: "Que horas? Por exemplo: sete da manhã.",
+      show: (v) => (Array.isArray(v) ? (v[0] ?? "").replace(":", "h") : String(v)),
+    },
+    {
+      id: "phone",
+      kind: "text",
+      optional: true,
+      ask: "Quer convidar alguém? Fale o celular com DDD. Se não quiser, diga pular.",
+      check: (v) => (parsePhone(String(v)) ? undefined : "Não entendi o número."),
+      show: (v) => parsePhone(String(v)) ?? String(v),
+    },
+  ];
+  const onValue = (id: string, v: WizardValue) => {
+    if (id === "act") {
+      setAct(String(v));
+      actRef.current = String(v);
+    }
+    if (id === "day") setDay(Number(v));
+    if (id === "time" && Array.isArray(v) && v[0]) {
+      const [h, m] = v[0].split(":").map(Number);
+      setHour(h ?? 8);
+      setMinute(m ?? 0);
+    }
+    if (id === "phone") setFriend((f) => ({ ...f, phone: parsePhone(String(v)) ?? f.phone }));
   };
 
   const pickContact = async () => {
@@ -81,6 +136,7 @@ function Atividades() {
   const hasContacts = typeof navigator !== "undefined" && "contacts" in navigator;
 
   const reset = () => {
+    setWizard(false);
     setAct(null);
     setStep(1);
     setSaved(false);
@@ -89,13 +145,29 @@ function Atividades() {
 
   if (step === 1)
     return (
-      <Screen title="O que vamos fazer?" back mod="atividades" icon={Footprints}>
+      <Screen title="O que vamos fazer?" back mod="atividades" icon={Footprints} voice={!wizard}>
         <div className="space-y-5">
-          <VoiceButton
-            label="Falar (ex.: caminhada amanhã às 7)"
-            accept={["activity"]}
-            onConfirm={onVoice}
-          />
+          {wizard ? (
+            <VoiceWizard
+              title="Marcar atividade"
+              steps={steps}
+              finishAsk="Pronto. Posso mostrar o convite?"
+              onValue={onValue}
+              onFinish={() => {
+                setWizard(false);
+                setStep(actRef.current ? 3 : 1);
+              }}
+              onClose={() => setWizard(false)}
+            />
+          ) : (
+            <BigButton
+              variant="primary"
+              className="min-h-16 text-xl"
+              onClick={() => setWizard(true)}
+            >
+              <Mic aria-hidden /> Marcar falando
+            </BigButton>
+          )}
           <div className="grid grid-cols-2 gap-3">
             {ACTS.map((x) => (
               <button
