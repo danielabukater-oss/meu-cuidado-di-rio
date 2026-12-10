@@ -1,6 +1,7 @@
 import type { ReactNode, ButtonHTMLAttributes } from "react";
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, AlertTriangle, ArrowLeft, Loader2, type LucideIcon } from "lucide-react";
+import { VoiceFirst } from "@/components/voice-first";
 import type { ModKey } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +48,7 @@ export function Screen({
   back,
   mod,
   icon: Icon,
+  voice,
 }: {
   title: string;
   children: ReactNode;
@@ -54,7 +56,15 @@ export function Screen({
   /** Cor da parte do app (ver src/lib/modules.ts). */
   mod?: ModKey;
   icon?: LucideIcon;
+  /**
+   * Botão "Pedir por voz" como PRIMEIRO item da tela (Premissa nº 2).
+   * Padrão: ligado em todas as partes do app, menos no SOS (que tem a voz de emergência)
+   * e em telas sem cor de parte (boas-vindas). Use voice={false} quando o assistente
+   * guiado já estiver aberto na tela.
+   */
+  voice?: boolean;
 }) {
+  const showVoice = voice ?? (!!mod && mod !== "sos");
   return (
     <div className={cn("mx-auto w-full max-w-xl", mod ? `mod-${mod}` : "")}>
       <header className={cn("px-4 pb-5 pt-4", mod ? "mod-tint border-b-4 mod-edge" : "")}>
@@ -78,7 +88,10 @@ export function Screen({
           <h1 className="text-3xl font-bold leading-tight">{title}</h1>
         </div>
       </header>
-      <div className="px-4 py-6">{children}</div>
+      <div className="px-4 py-6">
+        {showVoice ? <VoiceFirst /> : null}
+        {children}
+      </div>
     </div>
   );
 }

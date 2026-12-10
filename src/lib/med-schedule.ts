@@ -4,7 +4,27 @@
 export type Frequency =
   | { type: "daily" }
   | { type: "weekdays"; days: number[] } // 0 = domingo ... 6 = sábado
-  | { type: "interval"; everyHours: number; firstTime: string }; // ex.: a cada 8h a partir de "06:00"
+  | { type: "interval"; everyHours: number; firstTime: string } // ex.: a cada 8h a partir de "06:00"
+  | { type: "as_needed" }; // só quando precisar: sem horário fixo, registra quando tomar
+
+/**
+ * Tipo de uso escolhido no cadastro (pedido do Daniel):
+ * - continuous: uso contínuo, sem data para acabar;
+ * - period: por um período, com data de fim;
+ * - as_needed: só quando precisar (sem horário fixo).
+ */
+export type UsageKind = "continuous" | "period" | "as_needed";
+
+export function usageOf(med: { frequency: Frequency; endDate?: string | null }): UsageKind {
+  if (med.frequency.type === "as_needed") return "as_needed";
+  return med.endDate ? "period" : "continuous";
+}
+
+export const USAGE_LABEL: Record<UsageKind, string> = {
+  continuous: "Uso contínuo",
+  period: "Por um período",
+  as_needed: "Só quando precisar",
+};
 
 export type Medication = {
   id: string;
@@ -13,7 +33,7 @@ export type Medication = {
   pills: number; // comprimidos por horário
   purpose?: string | null;
   photoUrl?: string | null;
-  times: string[]; // "08:00" (ignorado quando frequency.type = interval)
+  times: string[]; // "08:00" (ignorado quando frequency.type = interval ou as_needed)
   frequency: Frequency;
   startDate: string; // "2026-12-10"
   endDate?: string | null;
@@ -31,6 +51,16 @@ export type DoseGroup = { time: string; label: string; scheduledFor: string; ite
 const pad = (n: number) => String(n).padStart(2, "0");
 export const dayKey = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** "2026-12-10T14:35" no horário local (usado para "tomei agora"). */
+export const nowKey = (d: Date) => `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+/** Soma dias a uma data "AAAA-MM-DD". */
+export function addDays(key: string, days: number): string {
+  const [y, m, d] = key.split("-").map(Number);
+  const dt = new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1);
+  dt.setDate(dt.getDate() + days);
+  return dayKey(dt);
+}
 
 /** Nome amigável do horário, para o idoso se orientar pela rotina. */
 export function periodLabel(time: string): string {
@@ -44,6 +74,13 @@ export function periodLabel(time: string): string {
   return "Madrugada";
 }
 
+/** Remédio "só quando precisar" que ainda vale no dia (dentro de início/fim). */
+export function isAsNeededOn(med: Medication, day: Date): boolean {
+  if (med.active === false || med.frequency.type !== "as_needed") return false;
+  const key = dayKey(day);
+  return key >= med.startDate && !(med.endDate && key > med.endDate);
+}
+
 /** Horários em que o remédio deve ser tomado no dia indicado. */
 export function timesForDay(med: Medication, day: Date): string[] {
   if (med.active === false) return [];
@@ -51,6 +88,7 @@ export function timesForDay(med: Medication, day: Date): string[] {
   if (key < med.startDate) return [];
   if (med.endDate && key > med.endDate) return [];
   const f = med.frequency;
+  if (f.type === "as_needed") return [];
   if (f.type === "weekdays" && !f.days.includes(day.getDay())) return [];
   if (f.type === "interval") {
     const [h0, m0] = f.firstTime.split(":").map(Number);
@@ -125,9 +163,9 @@ export function shouldAlertFamily(g: DoseGroup, now: Date): boolean {
   );
 }
 
-/** Dias de estoque restantes (undefined se não controla estoque). */
+/** Dias de estoque restantes (undefined se não controla estoque ou se é "quando precisar"). */
 export function stockDaysLeft(med: Medication, day = new Date()): number | undefined {
-  if (med.stock == null) return undefined;
+  if (med.stock == null || med.frequency.type === "as_needed") return undefined;
   const perDay =
     Math.max(1, timesForDay({ ...med, startDate: "0000-01-01", endDate: null }, day).length) *
     med.pills;

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
   CalendarDays,
@@ -11,9 +11,12 @@ import {
   Trash2,
   Printer,
   Share2,
+  Mic,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
+import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
+import { parseDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
@@ -26,6 +29,8 @@ export const Route = createFileRoute("/_authenticated/consultas")({
   validateSearch: z.object({
     v: z.enum(["lista", "nova", "resumo"]).optional(),
     id: z.string().optional(),
+    /** 1 = abrir já com o assistente guiado por voz. */
+    voz: z.number().optional(),
   }),
   head: () => ({ meta: [{ title: "Minhas consultas — Cuidar+" }] }),
   component: Consultas,
@@ -53,7 +58,7 @@ const fmt = (d: string) =>
 
 function Consultas() {
   const s = Route.useSearch();
-  if (s.v === "nova") return <Nova />;
+  if (s.v === "nova") return <Nova voz={s.voz === 1} />;
   if (s.v === "resumo" && s.id) return <Resumo id={s.id} />;
   return <Lista />;
 }
@@ -152,23 +157,50 @@ const QUESTIONS = [
   "Quando volto aqui?",
 ];
 
-function Nova() {
+const QUESTION_ALIASES: Record<string, string[]> = {
+  "Posso parar algum remédio?": ["parar remedio", "parar o remedio", "tirar remedio"],
+  "Esse remédio tem efeito colateral?": ["efeito colateral", "efeitos colaterais"],
+  "Preciso fazer algum exame?": ["exame", "exames"],
+  "Posso fazer exercício?": ["exercicio", "caminhar", "atividade fisica"],
+  "O que posso comer?": ["comer", "comida", "dieta", "alimentacao"],
+  "Quando volto aqui?": ["voltar", "retorno", "quando volto"],
+};
+
+const fmtDay = (k: string) =>
+  new Date(`${k}T12:00`).toLocaleDateString("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+
+/**
+ * Marcar consulta: tocando, digitando ou pelo assistente guiado por voz
+ * (mesmo padrão do cadastro de remédio).
+ */
+function Nova({ voz }: { voz: boolean }) {
   const { save } = useSave("appointments");
   const nav = Route.useNavigate();
+  const [doctor, setDoctor] = useState("");
+  const [specialty, setSpecialty] = useState("");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [place, setPlace] = useState("");
   const [qs, setQs] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const doctor = String(f.get("doctor") ?? "").trim();
-    const date = String(f.get("date") ?? "");
-    const time = String(f.get("time") ?? "");
-    if (!doctor || !date || !time) return setErr("Preencha médico, dia e horário.");
+  const [wizard, setWizard] = useState(voz);
+  useEffect(() => {
+    if (voz) setWizard(true);
+  }, [voz]);
+
+  const salvar = async () => {
+    const d = doctor.trim();
+    if (!d || !date || !time) return setErr("Preencha médico, dia e horário.");
+    setErr(null);
     try {
       await save.mutateAsync({
-        doctor,
-        specialty: String(f.get("specialty") ?? "").trim() || null,
-        place: String(f.get("place") ?? "").trim() || null,
+        doctor: d,
+        specialty: specialty.trim() || null,
+        place: place.trim() || null,
         starts_at: new Date(`${date}T${time}`).toISOString(),
         questions: qs,
       });
@@ -178,17 +210,119 @@ function Nova() {
       setErr("Não consegui salvar. Tente de novo.");
     }
   };
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    void salvar();
+  };
+
+  const steps: WizardStep[] = [
+    { id: "doctor", kind: "text", ask: "Qual é o nome do médico ou da clínica?" },
+    {
+      id: "specialty",
+      kind: "text",
+      optional: true,
+      ask: "Qual é a especialidade? Por exemplo: cardiologista. Se não souber, diga pular.",
+    },
+    {
+      id: "date",
+      kind: "text",
+      ask: "Que dia é a consulta? Por exemplo: amanhã, segunda-feira ou dia quinze.",
+      check: (v) => (parseDate(String(v)) ? undefined : "Não entendi o dia."),
+      show: (v) => {
+        const k = parseDate(String(v));
+        return k ? fmtDay(k) : String(v);
+      },
+    },
+    {
+      id: "time",
+      kind: "times",
+      ask: "Que horas? Por exemplo: duas da tarde.",
+      show: (v) => (Array.isArray(v) ? (v[0] ?? "").replace(":", "h") : String(v)),
+    },
+    {
+      id: "place",
+      kind: "text",
+      optional: true,
+      ask: "Qual é o endereço? Se não souber, diga pular.",
+    },
+    {
+      id: "questions",
+      kind: "multi",
+      optional: true,
+      ask: "Quer levar alguma pergunta para o médico? Por exemplo: exames ou efeito colateral. Se não, diga pular.",
+      options: QUESTIONS.map((q) => ({ value: q, label: q, aliases: QUESTION_ALIASES[q] ?? [] })),
+    },
+  ];
+  const onValue = (id: string, v: WizardValue) => {
+    if (id === "doctor") setDoctor(String(v));
+    if (id === "specialty") setSpecialty(String(v));
+    if (id === "date") setDate(parseDate(String(v)) ?? "");
+    if (id === "time" && Array.isArray(v) && v[0]) setTime(v[0]);
+    if (id === "place") setPlace(String(v));
+    if (id === "questions" && Array.isArray(v)) setQs(v.map(String));
+  };
+
   return (
-    <Screen title="Marcar consulta" back mod="consultas" icon={CalendarDays}>
+    <Screen title="Marcar consulta" back mod="consultas" icon={CalendarDays} voice={!wizard}>
+      {wizard ? (
+        <VoiceWizard
+          title="Marcar consulta"
+          steps={steps}
+          finishAsk={`Vou salvar a consulta${doctor ? ` com ${doctor}` : ""}. Posso salvar?`}
+          onValue={onValue}
+          onFinish={salvar}
+          onClose={() => setWizard(false)}
+        />
+      ) : (
+        <BigButton
+          variant="primary"
+          className="mb-5 min-h-16 text-xl"
+          onClick={() => setWizard(true)}
+        >
+          <Mic aria-hidden /> Marcar falando
+        </BigButton>
+      )}
       <p className="mb-4 text-lg">Para o familiar preencher.</p>
-      <form onSubmit={(e) => void submit(e)} className="space-y-5" noValidate>
-        <Field id="doctor" name="doctor" label="Médico ou clínica" />
-        <Field id="specialty" name="specialty" label="Especialidade (opcional)" />
+      <form onSubmit={submit} className="space-y-5" noValidate>
+        <Field
+          id="doctor"
+          name="doctor"
+          label="Médico ou clínica"
+          value={doctor}
+          onChange={(e) => setDoctor(e.target.value)}
+        />
+        <Field
+          id="specialty"
+          name="specialty"
+          label="Especialidade (opcional)"
+          value={specialty}
+          onChange={(e) => setSpecialty(e.target.value)}
+        />
         <div className="grid grid-cols-2 gap-3">
-          <Field id="date" name="date" type="date" label="Dia" />
-          <Field id="time" name="time" type="time" label="Horário" />
+          <Field
+            id="date"
+            name="date"
+            type="date"
+            label="Dia"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          <Field
+            id="time"
+            name="time"
+            type="time"
+            label="Horário"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+          />
         </div>
-        <Field id="place" name="place" label="Endereço (opcional)" />
+        <Field
+          id="place"
+          name="place"
+          label="Endereço (opcional)"
+          value={place}
+          onChange={(e) => setPlace(e.target.value)}
+        />
         <fieldset className="space-y-2">
           <legend className="text-lg font-bold">Perguntas para o médico</legend>
           {QUESTIONS.map((q) => (
