@@ -1,9 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Users, Phone, MessageCircle, Trash2, Plus, ArrowUp, Siren, Mic } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ReportsLink } from "@/components/reports-link";
+import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
+import { AreaReport } from "@/components/area-report";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { parsePhone } from "@/lib/voice-tools";
@@ -13,6 +14,7 @@ import { telLink, whatsappLink } from "@/lib/phone-links";
 
 export const Route = createFileRoute("/_authenticated/familia")({
   validateSearch: z.object({
+    v: z.enum(["contatos", "relatorio"]).optional(),
     /** 1 = abrir já o cadastro com o assistente guiado por voz. */
     voz: z.number().optional(),
   }),
@@ -49,8 +51,31 @@ const RELATIONS = [
   { value: "Cuidador", label: "Cuidador" },
 ];
 
+function FamiliaTabs({ v }: { v: "contatos" | "relatorio" }) {
+  return (
+    <ModuleTabs label="Partes de Minha família">
+      <Link
+        to="/familia"
+        search={{ v: "contatos" }}
+        aria-current={v === "contatos" ? "page" : undefined}
+        className={tabCls(v === "contatos")}
+      >
+        <Users aria-hidden /> Contatos
+      </Link>
+      <Link
+        to="/familia"
+        search={{ v: "relatorio" }}
+        aria-current={v === "relatorio" ? "page" : undefined}
+        className={tabCls(v === "relatorio")}
+      >
+        <ReportTabLabel />
+      </Link>
+    </ModuleTabs>
+  );
+}
+
 function Familia() {
-  const { voz } = Route.useSearch();
+  const { voz, v } = Route.useSearch();
   const q = useList<Contact>("emergency_contacts", { order: "priority", ascending: true });
   const { save, remove } = useSave("emergency_contacts");
   const [adding, setAdding] = useState(voz === 1);
@@ -141,8 +166,28 @@ function Familia() {
     await save.mutateAsync({ id: prev.id, priority: c.priority });
   };
 
+  if (v === "relatorio")
+    return (
+      <Screen
+        title="Minha família"
+        back
+        mod="familia"
+        icon={Users}
+        tabs={<FamiliaTabs v="relatorio" />}
+      >
+        <AreaReport area="familia" />
+      </Screen>
+    );
+
   return (
-    <Screen title="Minha família" back mod="familia" icon={Users} voice={!wizard}>
+    <Screen
+      title="Minha família"
+      back
+      mod="familia"
+      icon={Users}
+      voice={!wizard}
+      tabs={<FamiliaTabs v="contatos" />}
+    >
       <p className="mb-4 text-lg">
         <Siren className="mr-1 inline size-6 text-destructive" aria-hidden />
         Estas pessoas recebem o pedido de ajuda do SOS, na ordem da lista.
@@ -257,7 +302,6 @@ function Familia() {
             <Plus aria-hidden /> Adicionar pessoa
           </BigButton>
         )}
-        <ReportsLink area="familia" className="mt-3" />
       </DataState>
     </Screen>
   );

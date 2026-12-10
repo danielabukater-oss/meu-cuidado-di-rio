@@ -10,7 +10,6 @@ import {
   Trash2,
   Minus,
   ListChecks,
-  BarChart3,
   Mic,
   Check,
   Infinity as InfinityIcon,
@@ -19,7 +18,8 @@ import {
   Clock,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ReportsLink } from "@/components/reports-link";
+import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
+import { AreaReport } from "@/components/area-report";
 import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DoseGroupCard, DoseGroupScreen } from "@/components/dose-group";
@@ -49,7 +49,7 @@ import { useDoseActions, useMeds, type MedRow } from "@/lib/meds-data";
 
 export const Route = createFileRoute("/_authenticated/remedios")({
   validateSearch: z.object({
-    v: z.enum(["hoje", "lista", "novo", "historico"]).optional(),
+    v: z.enum(["hoje", "lista", "novo", "historico", "relatorio"]).optional(),
     id: z.string().optional(),
     g: z.string().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
@@ -65,6 +65,12 @@ function Remedios() {
   if (v === "novo") return <MedForm editId={s.id} voz={s.voz === 1} />;
   if (v === "lista") return <MedList />;
   if (v === "historico") return <Historico />;
+  if (v === "relatorio")
+    return (
+      <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="relatorio" />}>
+        <AreaReport area="remedios" />
+      </Screen>
+    );
   return <Hoje group={s.g} voz={s.voz === 1} />;
 }
 
@@ -72,22 +78,30 @@ function Tabs({ v }: { v: string }) {
   const items = [
     { v: "hoje", t: "Hoje", i: ListChecks },
     { v: "lista", t: "Remédios", i: Pill },
-    { v: "historico", t: "Histórico", i: BarChart3 },
+    { v: "historico", t: "Histórico", i: CalendarRange },
   ] as const;
   return (
-    <div className="mb-5 grid grid-cols-3 gap-2">
+    <ModuleTabs label="Partes de Meus remédios">
       {items.map((x) => (
         <Link
           key={x.v}
           to="/remedios"
           search={{ v: x.v }}
           aria-current={v === x.v ? "page" : undefined}
-          className={`press flex min-h-14 flex-col items-center justify-center rounded-xl border-2 text-base font-bold ${v === x.v ? "mod-solid mod-edge" : "bg-card"}`}
+          className={tabCls(v === x.v)}
         >
-          <x.i className="size-6" aria-hidden /> {x.t}
+          <x.i aria-hidden /> {x.t}
         </Link>
       ))}
-    </div>
+      <Link
+        to="/remedios"
+        search={{ v: "relatorio" }}
+        aria-current={v === "relatorio" ? "page" : undefined}
+        className={tabCls(v === "relatorio")}
+      >
+        <ReportTabLabel />
+      </Link>
+    </ModuleTabs>
   );
 }
 
@@ -229,8 +243,14 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
   });
 
   return (
-    <Screen title="Meus remédios" back mod="remedios" icon={Pill} voice={!wizard}>
-      <Tabs v="hoje" />
+    <Screen
+      title="Meus remédios"
+      back
+      mod="remedios"
+      icon={Pill}
+      voice={!wizard}
+      tabs={<Tabs v="hoje" />}
+    >
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
@@ -380,8 +400,7 @@ function MedList() {
   const { remove } = useSave("medications");
   const [confirm, setConfirm] = useState<string | null>(null);
   return (
-    <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
-      <Tabs v="lista" />
+    <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="lista" />}>
       <DataState q={meds}>
         <ul className="space-y-3">
           {rows.map((r) => {
@@ -951,9 +970,7 @@ function Historico() {
   const total = rows.reduce((a, r) => a + r.total, 0);
   const taken = rows.reduce((a, r) => a + r.taken, 0);
   return (
-    <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
-      <Tabs v="historico" />
-      <ReportsLink area="remedios" className="mb-4" />
+    <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="historico" />}>
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >

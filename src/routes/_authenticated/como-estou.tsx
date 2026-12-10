@@ -12,9 +12,13 @@ import {
   MapPin,
   Clock,
   Siren,
+  Smile,
+  Activity,
+  History,
 } from "lucide-react";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ReportsLink } from "@/components/reports-link";
+import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
+import { AreaReport } from "@/components/area-report";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { isMissing, useList, useSave } from "@/lib/db";
@@ -31,7 +35,7 @@ import {
 
 export const Route = createFileRoute("/_authenticated/como-estou")({
   validateSearch: z.object({
-    v: z.enum(["sentir", "medir", "historico"]).optional(),
+    v: z.enum(["sentir", "medir", "historico", "relatorio"]).optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
     voz: z.number().optional(),
   }),
@@ -96,30 +100,48 @@ function ComoEstou() {
   const v = s.v ?? "sentir";
   const [wizardOpen, setWizardOpen] = useState(v === "sentir" && s.voz === 1);
   return (
-    <Screen title="Como estou" back mod="como" icon={HeartPulse} voice={!wizardOpen}>
-      <div className="mb-5 grid grid-cols-3 gap-2">
-        {(
-          [
-            ["sentir", "Sentindo"],
-            ["medir", "Medições"],
-            ["historico", "Histórico"],
-          ] as const
-        ).map(([k, t]) => (
+    <Screen
+      title="Como estou"
+      back
+      mod="como"
+      icon={HeartPulse}
+      voice={!wizardOpen}
+      tabs={
+        <ModuleTabs label="Partes de Como estou">
+          {(
+            [
+              ["sentir", "Sentindo", Smile],
+              ["medir", "Medições", Activity],
+              ["historico", "Histórico", History],
+            ] as const
+          ).map(([k, t, I]) => (
+            <Link
+              key={k}
+              to="/como-estou"
+              search={{ v: k }}
+              aria-current={v === k ? "page" : undefined}
+              className={tabCls(v === k)}
+            >
+              <I aria-hidden /> {t}
+            </Link>
+          ))}
           <Link
-            key={k}
             to="/como-estou"
-            search={{ v: k }}
-            aria-current={v === k ? "page" : undefined}
-            className={`press flex min-h-14 items-center justify-center rounded-xl border-2 text-lg font-bold ${v === k ? "mod-solid mod-edge" : "bg-card"}`}
+            search={{ v: "relatorio" }}
+            aria-current={v === "relatorio" ? "page" : undefined}
+            className={tabCls(v === "relatorio")}
           >
-            {t}
+            <ReportTabLabel />
           </Link>
-        ))}
-      </div>
+        </ModuleTabs>
+      }
+    >
       {v === "sentir" ? (
         <Sentir voz={s.voz === 1} onWizard={setWizardOpen} />
       ) : v === "medir" ? (
         <Medir />
+      ) : v === "relatorio" ? (
+        <AreaReport area="como" />
       ) : (
         <Historico />
       )}
@@ -775,7 +797,6 @@ function Historico() {
         <Link to="/como-estou" search={{ v: "sentir" }} className={bigBtn("primary")}>
           Anotar como estou
         </Link>
-        <ReportsLink area="como" />
       </div>
     </DataState>
   );

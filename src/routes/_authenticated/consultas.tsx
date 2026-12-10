@@ -16,11 +16,14 @@ import {
   NotebookPen,
   Lightbulb,
   Stethoscope,
+  CalendarClock,
+  History,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
-import { ReportsLink } from "@/components/reports-link";
+import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
+import { AreaReport } from "@/components/area-report";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { parseDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
@@ -50,7 +53,7 @@ import {
 export const Route = createFileRoute("/_authenticated/consultas")({
   validateSearch: z.object({
     v: z.enum(["lista", "nova", "resumo", "anotar"]).optional(),
-    tab: z.enum(["proximas", "historico", "medicos"]).optional(),
+    tab: z.enum(["proximas", "historico", "medicos", "relatorio"]).optional(),
     id: z.string().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
     voz: z.number().optional(),
@@ -107,7 +110,7 @@ function Consultas() {
 
 // ---------- Lista: Próximas / Histórico / Por médico ----------
 
-function Lista({ tab }: { tab: "proximas" | "historico" | "medicos" }) {
+function Lista({ tab }: { tab: "proximas" | "historico" | "medicos" | "relatorio" }) {
   const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
   const sym = useList<SymptomRow>("symptom_logs", { order: "logged_at", limit: 300 });
   const now = new Date();
@@ -116,28 +119,47 @@ function Lista({ tab }: { tab: "proximas" | "historico" | "medicos" }) {
   const past = all.filter((a) => isPast(a, now)).reverse();
   const g = gaps(all);
   const tabs = [
-    { k: "proximas" as const, t: `Próximas (${next.length})` },
-    { k: "historico" as const, t: `Histórico (${past.length})` },
-    { k: "medicos" as const, t: "Por médico" },
+    {
+      k: "proximas" as const,
+      t: q.data ? `Próximas (${next.length})` : "Próximas",
+      i: CalendarClock,
+    },
+    { k: "historico" as const, t: q.data ? `Histórico (${past.length})` : "Histórico", i: History },
+    { k: "medicos" as const, t: "Por médico", i: Stethoscope },
+    { k: "relatorio" as const, t: "", i: null },
   ];
+  const bar = (
+    <ModuleTabs label="Partes de Minhas consultas">
+      {tabs.map((t) => (
+        <Link
+          key={t.k}
+          to="/consultas"
+          search={{ tab: t.k }}
+          aria-current={tab === t.k ? "page" : undefined}
+          className={tabCls(tab === t.k)}
+        >
+          {t.i ? (
+            <>
+              <t.i aria-hidden /> {t.t}
+            </>
+          ) : (
+            <ReportTabLabel />
+          )}
+        </Link>
+      ))}
+    </ModuleTabs>
+  );
+  if (tab === "relatorio")
+    return (
+      <Screen title="Minhas consultas" back mod="consultas" icon={CalendarDays} tabs={bar}>
+        <AreaReport area="consultas" />
+      </Screen>
+    );
   return (
-    <Screen title="Minhas consultas" back mod="consultas" icon={CalendarDays}>
+    <Screen title="Minhas consultas" back mod="consultas" icon={CalendarDays} tabs={bar}>
       <DataState q={q}>
         <div className="space-y-5">
           <Sugestoes list={suggestions(all, sym.data ?? [], now)} />
-          <nav aria-label="Ver consultas" className="grid grid-cols-3 gap-2">
-            {tabs.map((t) => (
-              <Link
-                key={t.k}
-                to="/consultas"
-                search={{ tab: t.k }}
-                aria-current={tab === t.k ? "page" : undefined}
-                className={`press flex min-h-14 items-center justify-center rounded-xl border-2 px-1 text-center text-base font-bold leading-tight ${tab === t.k ? "mod-solid mod-edge" : "bg-card"}`}
-              >
-                {t.t}
-              </Link>
-            ))}
-          </nav>
 
           {tab === "proximas" ? (
             next.length ? (
@@ -168,7 +190,6 @@ function Lista({ tab }: { tab: "proximas" | "historico" | "medicos" }) {
           <Link to="/consultas" search={{ v: "nova" }} className={bigBtn("primary")}>
             <Plus aria-hidden /> Marcar consulta
           </Link>
-          <ReportsLink area="consultas" />
         </div>
       </DataState>
     </Screen>

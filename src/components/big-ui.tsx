@@ -49,6 +49,7 @@ export function Screen({
   mod,
   icon: Icon,
   voice,
+  tabs,
 }: {
   title: string;
   children: ReactNode;
@@ -63,6 +64,8 @@ export function Screen({
    * guiado já estiver aberto na tela.
    */
   voice?: boolean;
+  /** Abas da parte (ver ModuleTabs): ficam fixas no topo ao rolar a tela. */
+  tabs?: ReactNode;
 }) {
   const showVoice = voice ?? (!!mod && mod !== "sos");
   return (
@@ -88,6 +91,11 @@ export function Screen({
           <h1 className="text-3xl font-bold leading-tight">{title}</h1>
         </div>
       </header>
+      {tabs ? (
+        <div className="sticky top-0 z-30 border-b-2 bg-background/95 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] shadow-sm backdrop-blur">
+          {tabs}
+        </div>
+      ) : null}
       <div className="px-4 py-6">
         {showVoice ? <VoiceFirst /> : null}
         {children}

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -13,7 +13,8 @@ import {
   Plus,
 } from "lucide-react";
 import { BigButton, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ReportsLink } from "@/components/reports-link";
+import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
+import { AreaReport } from "@/components/area-report";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { profileQuery } from "@/lib/profile";
 import { buildIcs, downloadIcs, whatsappLink } from "@/lib/phone-links";
@@ -23,6 +24,7 @@ import { useSave } from "@/lib/db";
 
 export const Route = createFileRoute("/_authenticated/atividades")({
   validateSearch: z.object({
+    v: z.enum(["marcar", "relatorio"]).optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
     voz: z.number().optional(),
   }),
@@ -47,8 +49,31 @@ type ContactsApi = {
   select: (p: string[], o: { multiple: boolean }) => Promise<{ name?: string[]; tel?: string[] }[]>;
 };
 
+function AtividadesTabs({ v }: { v: "marcar" | "relatorio" }) {
+  return (
+    <ModuleTabs label="Partes de Atividades">
+      <Link
+        to="/atividades"
+        search={{ v: "marcar" }}
+        aria-current={v === "marcar" ? "page" : undefined}
+        className={tabCls(v === "marcar")}
+      >
+        <Footprints aria-hidden /> Marcar
+      </Link>
+      <Link
+        to="/atividades"
+        search={{ v: "relatorio" }}
+        aria-current={v === "relatorio" ? "page" : undefined}
+        className={tabCls(v === "relatorio")}
+      >
+        <ReportTabLabel />
+      </Link>
+    </ModuleTabs>
+  );
+}
+
 function Atividades() {
-  const { voz } = Route.useSearch();
+  const { voz, v } = Route.useSearch();
   const { data: p } = useQuery(profileQuery);
   const [act, setAct] = useState<string | null>(null);
   const [day, setDay] = useState(0);
@@ -144,9 +169,29 @@ function Atividades() {
     setFriend({ name: "", phone: "" });
   };
 
+  if (v === "relatorio")
+    return (
+      <Screen
+        title="Atividades e amigos"
+        back
+        mod="atividades"
+        icon={Footprints}
+        tabs={<AtividadesTabs v="relatorio" />}
+      >
+        <AreaReport area="atividades" />
+      </Screen>
+    );
+
   if (step === 1)
     return (
-      <Screen title="O que vamos fazer?" back mod="atividades" icon={Footprints} voice={!wizard}>
+      <Screen
+        title="O que vamos fazer?"
+        back
+        mod="atividades"
+        icon={Footprints}
+        voice={!wizard}
+        tabs={<AtividadesTabs v="marcar" />}
+      >
         <div className="space-y-5">
           {wizard ? (
             <VoiceWizard
@@ -186,7 +231,6 @@ function Atividades() {
               </button>
             ))}
           </div>
-          <ReportsLink area="atividades" />
         </div>
       </Screen>
     );
