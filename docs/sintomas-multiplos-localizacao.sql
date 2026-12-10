@@ -10,8 +10,17 @@ alter table public.symptom_logs
   add column if not exists longitude double precision,
   add column if not exists accuracy_m double precision;
 
-alter table public.symptom_logs
-  add constraint symptom_logs_lat_chk check (latitude is null or latitude between -90 and 90),
-  add constraint symptom_logs_lon_chk check (longitude is null or longitude between -180 and 180);
+-- Pode rodar mais de uma vez sem erro.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'symptom_logs_lat_chk') then
+    alter table public.symptom_logs
+      add constraint symptom_logs_lat_chk check (latitude is null or latitude between -90 and 90);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'symptom_logs_lon_chk') then
+    alter table public.symptom_logs
+      add constraint symptom_logs_lon_chk check (longitude is null or longitude between -180 and 180);
+  end if;
+end $$;
 
 create index if not exists symptom_entry on public.symptom_logs (owner_id, entry_id);
