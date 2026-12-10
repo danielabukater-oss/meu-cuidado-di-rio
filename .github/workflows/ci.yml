@@ -1,0 +1,34 @@
+# Confere o Cuidar+ a cada envio ao GitHub (Claude, Lovable ou pessoa).
+# Se ficar vermelho, a main tem erro: o Lovable puxa o código mesmo assim,
+# então corrija antes de tocar em Publish.
+name: Verificar (tipos, testes e build)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Instalar dependências
+        run: bun install --frozen-lockfile
+
+      - name: Tipos (TypeScript)
+        run: npx tsc --noEmit
+
+      - name: Testes
+        run: npx vitest run
+
+      - name: Build
+        run: npx vite build

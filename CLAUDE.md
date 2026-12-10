@@ -1,0 +1,33 @@
+# Cuidar+ — regras para o Claude
+
+Leia também o `AGENTS.md` (regras do Lovable). Este arquivo diz como Claude, GitHub e
+Lovable trabalham juntos.
+
+## Como o código anda
+1. **Claude** faz a mudança, confere e dá push na `main` do GitHub.
+2. **GitHub Actions** (`.github/workflows/ci.yml`) roda tipos, testes e build em todo push.
+3. **Lovable** puxa a `main` sozinho (é a branch conectada) e mostra no editor.
+4. **Publicar:** depois do push, o Claude chama `deploy_project` do Lovable
+   (project_id `e4033fa5-eeb6-4bac-8d40-e6f4c3efe4ae`). Se a ferramenta não estiver
+   disponível, avise a pessoa para tocar em **Publish → Update** no Lovable.
+
+## Antes de cada push na main
+- `git pull --ff-only origin main` (o Lovable também escreve na main).
+- `bun install`, `npx tsc --noEmit`, `npx vitest run` e `npx vite build`, todos sem erro.
+- Push normal. **Nunca** force push, rebase ou amend de commit já enviado
+  (apaga o histórico do Lovable).
+- Commits pequenos, mensagem em português dizendo o que muda para o usuário.
+
+## O que NÃO fazer aqui
+- Não mexer no banco (`drizzle/`, `supabase/migrations/`) nem em arquivo gerado
+  (`src/integrations/supabase/types.ts`). Mudança de banco: deixe o SQL em `docs/` e
+  peça ao Lovable (gasta crédito; só com autorização da pessoa).
+- Não usar créditos do Lovable (`send_message`) sem a pessoa pedir.
+  `deploy_project` (publicar) pode.
+- Não colocar segredos no repositório.
+
+## Estilo do app
+- Público: pessoas idosas. Botões grandes, texto simples em português do Brasil.
+- Voz primeiro: telas novas usam `Screen` (já mostra "Pedir por voz") e, em formulários,
+  o `VoiceWizard` (ver `src/components/voice-wizard.tsx` e o `MedForm` em remédios).
+- Lógica nova em `src/lib/` como funções puras, com teste em `src/test/`.
