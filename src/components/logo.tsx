@@ -1,4 +1,4 @@
-/** Marca do Cuidar+: o "C" de cuidado abraçando um coração, com o "+". */
+/** Marca do Cuidar+ (logo original: coração com cruz em quadrado azul). */
 export function Logo({
   size = 56,
   withName = true,
@@ -11,17 +11,13 @@ export function Logo({
   return (
     <span className={`inline-flex items-center gap-3 ${className}`}>
       <img
-        src="/logo.svg"
+        src="/icon-192.png"
         alt={withName ? "" : "Cuidar+"}
         width={size}
         height={size}
-        className="shrink-0"
+        className="shrink-0 rounded-2xl"
       />
-      {withName ? (
-        <span className="text-3xl font-bold tracking-tight" style={{ color: "#1E5B6E" }}>
-          Cuidar<span style={{ color: "#D99A00" }}>+</span>
-        </span>
-      ) : null}
+      {withName ? <span className="text-3xl font-bold text-primary">Cuidar+</span> : null}
     </span>
   );
 }
