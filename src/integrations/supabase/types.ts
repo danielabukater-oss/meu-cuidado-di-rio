@@ -14,6 +14,40 @@ export type Database = {
   }
   public: {
     Tables: {
+      activities: {
+        Row: {
+          created_at: string
+          friend_name: string | null
+          friend_phone: string | null
+          id: string
+          kind: string
+          owner_id: string
+          place: string | null
+          starts_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          friend_name?: string | null
+          friend_phone?: string | null
+          id?: string
+          kind: string
+          owner_id: string
+          place?: string | null
+          starts_at: string
+        }
+        Update: {
+          created_at?: string
+          friend_name?: string | null
+          friend_phone?: string | null
+          id?: string
+          kind?: string
+          owner_id?: string
+          place?: string | null
+          starts_at?: string
+        }
+        Relationships: []
+      }
       app_logs: {
         Row: {
           app_version: string | null
@@ -60,6 +94,266 @@ export type Database = {
         }
         Relationships: []
       }
+      appointments: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          doctor: string
+          id: string
+          notes: string | null
+          owner_id: string
+          place: string | null
+          questions: string[]
+          specialty: string | null
+          starts_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          doctor: string
+          id?: string
+          notes?: string | null
+          owner_id: string
+          place?: string | null
+          questions?: string[]
+          specialty?: string | null
+          starts_at: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          doctor?: string
+          id?: string
+          notes?: string | null
+          owner_id?: string
+          place?: string | null
+          questions?: string[]
+          specialty?: string | null
+          starts_at?: string
+        }
+        Relationships: []
+      }
+      care_links: {
+        Row: {
+          can_appointments: boolean
+          can_meds: boolean
+          can_symptoms: boolean
+          can_vitals: boolean
+          created_at: string
+          id: string
+          invite_code: string | null
+          member_id: string | null
+          name: string
+          owner_id: string
+          relation: string | null
+          role: string
+        }
+        ComputedFields: never
+        Insert: {
+          can_appointments?: boolean
+          can_meds?: boolean
+          can_symptoms?: boolean
+          can_vitals?: boolean
+          created_at?: string
+          id?: string
+          invite_code?: string | null
+          member_id?: string | null
+          name: string
+          owner_id: string
+          relation?: string | null
+          role?: string
+        }
+        Update: {
+          can_appointments?: boolean
+          can_meds?: boolean
+          can_symptoms?: boolean
+          can_vitals?: boolean
+          created_at?: string
+          id?: string
+          invite_code?: string | null
+          member_id?: string | null
+          name?: string
+          owner_id?: string
+          relation?: string | null
+          role?: string
+        }
+        Relationships: []
+      }
+      dose_logs: {
+        Row: {
+          id: string
+          medication_id: string
+          owner_id: string
+          recorded_at: string
+          recorded_by: string | null
+          scheduled_for: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          medication_id: string
+          owner_id: string
+          recorded_at?: string
+          recorded_by?: string | null
+          scheduled_for: string
+          status: string
+        }
+        Update: {
+          id?: string
+          medication_id?: string
+          owner_id?: string
+          recorded_at?: string
+          recorded_by?: string | null
+          scheduled_for?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dose_logs_medication_id_fkey"
+            columns: ["medication_id"]
+            isOneToOne: false
+            referencedRelation: "medications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      emergency_contacts: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          owner_id: string
+          phone: string
+          priority: number
+          relation: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          owner_id: string
+          phone: string
+          priority?: number
+          relation?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          owner_id?: string
+          phone?: string
+          priority?: number
+          relation?: string | null
+        }
+        Relationships: []
+      }
+      health_profiles: {
+        Row: {
+          address: string | null
+          allergies: string[]
+          blood_type: string | null
+          conditions: string[]
+          emergency_notes: string | null
+          health_plan: string | null
+          health_plan_number: string | null
+          owner_id: string
+          phone: string | null
+          rh: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          allergies?: string[]
+          blood_type?: string | null
+          conditions?: string[]
+          emergency_notes?: string | null
+          health_plan?: string | null
+          health_plan_number?: string | null
+          owner_id: string
+          phone?: string | null
+          rh?: string | null
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          allergies?: string[]
+          blood_type?: string | null
+          conditions?: string[]
+          emergency_notes?: string | null
+          health_plan?: string | null
+          health_plan_number?: string | null
+          owner_id?: string
+          phone?: string | null
+          rh?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      medications: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          doctor: string | null
+          dosage: string
+          end_date: string | null
+          frequency: NonNullable<Json>
+          id: string
+          is_example: boolean
+          name: string
+          owner_id: string
+          photo_url: string | null
+          pills: number
+          purpose: string | null
+          start_date: string
+          stock: number | null
+          times: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          doctor?: string | null
+          dosage: string
+          end_date?: string | null
+          frequency?: NonNullable<Json>
+          id?: string
+          is_example?: boolean
+          name: string
+          owner_id: string
+          photo_url?: string | null
+          pills?: number
+          purpose?: string | null
+          start_date?: string
+          stock?: number | null
+          times?: string[]
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          doctor?: string | null
+          dosage?: string
+          end_date?: string | null
+          frequency?: NonNullable<Json>
+          id?: string
+          is_example?: boolean
+          name?: string
+          owner_id?: string
+          photo_url?: string | null
+          pills?: number
+          purpose?: string | null
+          start_date?: string
+          stock?: number | null
+          times?: string[]
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           birth_date: string | null
@@ -100,6 +394,43 @@ export type Database = {
         }
         Relationships: []
       }
+      symptom_logs: {
+        Row: {
+          body_region: string | null
+          factors: string[]
+          id: string
+          intensity: number | null
+          logged_at: string
+          note: string | null
+          owner_id: string
+          recorded_by: string | null
+          symptom: string
+        }
+        ComputedFields: never
+        Insert: {
+          body_region?: string | null
+          factors?: string[]
+          id?: string
+          intensity?: number | null
+          logged_at?: string
+          note?: string | null
+          owner_id: string
+          recorded_by?: string | null
+          symptom: string
+        }
+        Update: {
+          body_region?: string | null
+          factors?: string[]
+          id?: string
+          intensity?: number | null
+          logged_at?: string
+          note?: string | null
+          owner_id?: string
+          recorded_by?: string | null
+          symptom?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: string
@@ -119,11 +450,52 @@ export type Database = {
         }
         Relationships: []
       }
+      vital_signs: {
+        Row: {
+          id: string
+          id_externo: string | null
+          medido_em: string
+          origem: string
+          owner_id: string
+          recorded_by: string | null
+          tipo: string
+          unidade: string
+          valor: number
+          valor2: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          id_externo?: string | null
+          medido_em?: string
+          origem?: string
+          owner_id: string
+          recorded_by?: string | null
+          tipo: string
+          unidade: string
+          valor: number
+          valor2?: number | null
+        }
+        Update: {
+          id?: string
+          id_externo?: string | null
+          medido_em?: string
+          origem?: string
+          owner_id?: string
+          recorded_by?: string | null
+          tipo?: string
+          unidade?: string
+          valor?: number
+          valor2?: number | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      can_access: { Args: { _area?: string; _owner: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

@@ -1,0 +1,2 @@
+grant select, insert, update, delete on public.care_links, public.emergency_contacts, public.medications, public.dose_logs, public.symptom_logs, public.vital_signs, public.appointments, public.activities, public.health_profiles to authenticated;
+grant all on public.care_links, public.emergency_contacts, public.medications, public.dose_logs, public.symptom_logs, public.vital_signs, public.appointments, public.activities, public.health_profiles to service_role;
