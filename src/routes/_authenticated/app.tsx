@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Siren, UserRound, ChevronRight } from "lucide-react";
+import { Siren, UserRound } from "lucide-react";
 import { MODS } from "@/lib/modules";
-import { UpdateButton } from "@/components/update-button";
+import { Logo } from "@/components/logo";
 import { useMeds } from "@/lib/meds-data";
 import { groupDone, minutesLate, nextGroup } from "@/lib/med-schedule";
 import { Pill } from "lucide-react";
@@ -57,58 +57,45 @@ function Home() {
   if (isLoading) return <Loading />;
   const first = p?.full_name?.split(" ")[0];
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pb-6 pt-5">
-      <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-[2.1rem] font-bold leading-tight">
-            {greeting()}
-            {first ? `, ${first}` : ""}!
-          </h1>
-          <p className="mt-1 text-xl text-muted-foreground first-letter:uppercase">{dateLong()}</p>
+    <div className="mx-auto w-full max-w-xl px-4 pb-8 pt-4">
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Logo size={44} withName={false} />
+          <div className="min-w-0">
+            <h1 className="text-[1.7rem] font-bold leading-tight">
+              {greeting()}
+              {first ? `, ${first}` : ""}!
+            </h1>
+            <p className="text-lg text-muted-foreground first-letter:uppercase">{dateLong()}</p>
+          </div>
         </div>
         <Link
           to="/configuracoes"
-          className="press flex min-h-16 min-w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-2 text-sm font-bold"
+          className="press flex min-h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-2 text-sm font-bold"
         >
-          <UserRound className="size-7" aria-hidden /> Perfil
+          <UserRound className="size-6" aria-hidden /> Perfil
         </Link>
       </header>
 
-      <Link
-        to="/sos"
-        className="press sos-pulse mod-sos mod-solid mt-5 flex min-h-24 w-full items-center gap-4 rounded-3xl px-5"
-        aria-label="SOS: pedir ajuda agora"
-      >
-        <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-white/20">
-          <Siren className="size-10" aria-hidden />
-        </span>
-        <span className="text-left leading-tight">
-          <span className="block text-3xl font-bold">SOS</span>
-          <span className="block text-lg">Pedir ajuda agora</span>
-        </span>
-      </Link>
-      <p className="mt-2 text-center text-base font-semibold">Em perigo de vida, ligue 192.</p>
-
       <NextDose />
 
-      <nav aria-label="Partes do Cuidar+" className="mt-6">
-        <ul className="space-y-3">
+      <nav aria-label="Partes do Cuidar+" className="mt-5">
+        <ul className="grid grid-cols-2 gap-3">
           {MODS.map((m) => {
             const Icon = m.icon;
-            const cls = `press mod-${m.key} flex min-h-24 w-full items-center gap-4 rounded-2xl border-2 bg-card p-3 pr-4 text-left`;
+            const cls = `press mod-${m.key} flex h-full min-h-36 w-full flex-col gap-2 rounded-2xl border-2 bg-card p-3 text-left`;
             const inner = (
               <>
                 <span
-                  className="mod-solid flex size-16 shrink-0 items-center justify-center rounded-2xl"
+                  className="mod-solid flex size-12 items-center justify-center rounded-xl"
                   aria-hidden
                 >
-                  <Icon className="size-9" />
+                  <Icon className="size-7" />
                 </span>
-                <span className="min-w-0 flex-1 leading-tight">
-                  <span className="block text-2xl font-bold">{m.title}</span>
-                  <span className="mt-1 block text-lg text-muted-foreground">{m.hint}</span>
+                <span className="leading-tight">
+                  <span className="block text-xl font-bold">{m.title}</span>
+                  <span className="mt-1 block text-base text-muted-foreground">{m.hint}</span>
                 </span>
-                <ChevronRight className="mod-text size-8 shrink-0" aria-hidden />
               </>
             );
             return (
@@ -128,7 +115,7 @@ function Home() {
         </ul>
       </nav>
 
-      <section aria-label="Falar com o Cuidar+" className="mt-6 space-y-3">
+      <section aria-label="Falar com o Cuidar+" className="mt-5 space-y-3">
         {done ? <Success>{done}</Success> : null}
         <VoiceButton
           label="Falar com o Cuidar+"
@@ -137,11 +124,29 @@ function Home() {
         />
       </section>
 
+      {/* SOS fica separado, abaixo do conteúdo, para não ser tocado sem querer.
+          Ao tocar, ainda há 5 segundos para cancelar. */}
+      <section
+        aria-label="Emergência"
+        className="mod-sos mt-8 rounded-2xl border-2 mod-edge mod-tint p-3"
+      >
+        <Link
+          to="/sos"
+          className="press mod-solid flex min-h-16 w-full items-center justify-center gap-3 rounded-xl px-4"
+          aria-label="SOS: pedir ajuda"
+        >
+          <Siren className="size-8" aria-hidden />
+          <span className="text-2xl font-bold">SOS — pedir ajuda</span>
+        </Link>
+        <p className="mt-2 text-center text-base">
+          Avisa sua família com a sua localização. Em perigo de vida, ligue 192.
+        </p>
+      </section>
+
       <AdminShortcut />
 
-      <div className="mt-8 space-y-6">
+      <div className="mt-8">
         <ReportProblem />
-        <UpdateButton compact />
       </div>
     </div>
   );

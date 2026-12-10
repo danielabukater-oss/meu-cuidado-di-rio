@@ -56,17 +56,32 @@ export function isStandalone(): boolean {
   );
 }
 
-/** Procura nova versão agora. Se houver, aplica e recarrega. Retorna se achou. */
-export async function checkForUpdate(): Promise<boolean> {
-  if (!("serviceWorker" in navigator)) return false;
+/** Pré-visualização do Lovable, desenvolvimento ou iframe: aqui não há app para atualizar/instalar. */
+export function isPreview(): boolean {
+  return typeof window !== "undefined" && blocked();
+}
+
+/**
+ * Procura nova versão agora. "updating": achou e vai recarregar sozinho;
+ * "latest": já está na mais nova; "unavailable": sem service worker (pré-visualização, navegador antigo).
+ */
+export async function checkForUpdate(): Promise<"updating" | "latest" | "unavailable"> {
+  if (!("serviceWorker" in navigator) || blocked()) return "unavailable";
   const reg = await navigator.serviceWorker.getRegistration();
-  if (!reg) return false;
+  if (!reg) return "unavailable";
   await reg.update().catch(() => undefined);
-  const waiting = reg.waiting ?? reg.installing;
-  if (!waiting) return false;
+  const sw = reg.waiting ?? reg.installing;
+  if (!sw) return "latest";
   navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload(), {
     once: true,
   });
-  reg.waiting?.postMessage({ type: "SKIP_WAITING" });
-  return true;
+  const activate = (w: ServiceWorker) => w.postMessage({ type: "SKIP_WAITING" });
+  if (reg.waiting) activate(reg.waiting);
+  else
+    sw.addEventListener("statechange", () => {
+      if (sw.state === "installed") activate(sw);
+    });
+  // Garantia: se o navegador não trocar sozinho, recarrega.
+  setTimeout(() => window.location.reload(), 10000);
+  return "updating";
 }

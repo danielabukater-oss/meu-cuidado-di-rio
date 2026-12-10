@@ -26,8 +26,14 @@ import { useHealthProfile, bloodLabel, type HealthProfile } from "@/lib/health-p
 import { logEvent } from "@/lib/logger";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { z } from "zod";
+import { Settings2 } from "lucide-react";
+
+const ABAS = ["dados", "saude", "leitura", "app"] as const;
+type Aba = (typeof ABAS)[number];
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
+  validateSearch: z.object({ aba: z.enum(ABAS).optional() }),
   head: () => ({ meta: [{ title: "Meu perfil — Cuidar+" }] }),
   component: Perfil,
 });
@@ -74,6 +80,7 @@ function Perfil() {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const aba: Aba = Route.useSearch().aba ?? "dados";
   if (isLoading || !p) return <Loading />;
   const h = health.data;
 
@@ -122,243 +129,288 @@ function Perfil() {
 
   return (
     <Screen title="Meu perfil" back mod="neutro" icon={UserRound}>
+      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-4 gap-2">
+        {(
+          [
+            ["dados", "Meus dados", UserRound],
+            ["saude", "Saúde", Droplet],
+            ["leitura", "Leitura", Type],
+            ["app", "App e conta", Settings2],
+          ] as const
+        ).map(([k, t, I]) => (
+          <Link
+            key={k}
+            to="/configuracoes"
+            search={{ aba: k }}
+            aria-current={aba === k ? "page" : undefined}
+            className={`press flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 text-center text-sm font-bold leading-tight ${aba === k ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}
+          >
+            <I className="size-6" aria-hidden /> {t}
+          </Link>
+        ))}
+      </nav>
       <div className="space-y-6">
         {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
 
-        {/* Meus dados */}
-        <Section title="Meus dados" icon={<UserRound aria-hidden />}>
-          {editing === "dados" ? (
-            <form
-              className="space-y-4"
-              noValidate
-              onSubmit={(e: FormEvent<HTMLFormElement>) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                const name = String(f.get("name") ?? "").trim();
-                if (name.length < 2) return setMsg({ ok: false, t: "Escreva o nome." });
-                void updateProfile({
-                  full_name: name,
-                  birth_date: String(f.get("birth") ?? "") || null,
-                });
-                void health
-                  .save({
-                    phone: String(f.get("phone") ?? "").replace(/\D/g, "") || null,
-                    address: String(f.get("address") ?? "").trim() || null,
-                  })
-                  .catch(() => undefined);
-              }}
-            >
-              <Field
-                id="name"
-                name="name"
-                label="Nome"
-                defaultValue={p.full_name ?? ""}
-                autoComplete="name"
-              />
-              <Field
-                id="birth"
-                name="birth"
-                type="date"
-                label="Data de nascimento"
-                defaultValue={p.birth_date ?? ""}
-              />
-              <Field
-                id="phone"
-                name="phone"
-                type="tel"
-                inputMode="numeric"
-                label="Meu celular com DDD"
-                defaultValue={h.phone ?? ""}
-              />
-              <Field
-                id="address"
-                name="address"
-                label="Endereço (ajuda no SOS)"
-                defaultValue={h.address ?? ""}
-              />
-              <BigButton type="submit">Salvar</BigButton>
-              <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
-                Cancelar
-              </BigButton>
-            </form>
-          ) : (
-            <>
-              <Info label="Nome" value={p.full_name} />
-              <Info label="Idade" value={age != null ? `${age} anos` : null} />
-              <Info label="Celular" value={h.phone} />
-              <Info label="Endereço" value={h.address} />
-              <BigButton variant="outline" onClick={() => setEditing("dados")}>
-                <Pencil aria-hidden /> Editar meus dados
-              </BigButton>
-            </>
-          )}
-        </Section>
-
-        {/* Ficha de saúde */}
-        <Section title="Ficha de saúde" icon={<Droplet className="text-destructive" aria-hidden />}>
-          <DataState q={health.q}>
-            {editing === "saude" ? (
-              <HealthForm
-                h={h}
-                onSave={(v) => void updateHealth(v)}
-                onCancel={() => setEditing(null)}
-                saving={health.saving}
-              />
-            ) : (
-              <>
-                <p className="text-2xl">
-                  <span className="text-muted-foreground">Tipo sanguíneo: </span>
-                  <b>{bloodLabel(h) ?? "não informado"}</b>
-                </p>
-                <Info label="Alergias" value={h.allergies.join(", ")} />
-                <Info label="Doenças / condições" value={h.conditions.join(", ")} />
-                <Info
-                  label="Plano de saúde"
-                  value={[h.health_plan, h.health_plan_number].filter(Boolean).join(" — ")}
-                />
-                <Info label="Recado para emergência" value={h.emergency_notes} />
-                <p className="text-base text-muted-foreground">
-                  Esta ficha aparece na tela do SOS, para quem vier ajudar.
-                </p>
-                <BigButton variant="outline" onClick={() => setEditing("saude")}>
-                  <Pencil aria-hidden /> Editar ficha de saúde
-                </BigButton>
-              </>
-            )}
-          </DataState>
-        </Section>
-
-        {/* Contato SOS */}
-        <Section title="Contato do SOS" icon={<Siren className="text-destructive" aria-hidden />}>
-          {editing === "sos" ? (
-            <form
-              className="space-y-4"
-              noValidate
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                const phone = String(f.get("ephone") ?? "").replace(/\D/g, "");
-                if (phone && (phone.length < 10 || phone.length > 11))
-                  return setMsg({ ok: false, t: "Celular com DDD, por exemplo 15 99876-5432." });
-                void updateProfile({
-                  emergency_name: String(f.get("ename") ?? "").trim() || null,
-                  emergency_phone: phone || null,
-                });
-                void logEvent("info", "Ação: contato do SOS alterado");
-              }}
-            >
-              <Field
-                id="ename"
-                name="ename"
-                label="Nome (ex.: Filha Ana)"
-                defaultValue={p.emergency_name ?? ""}
-              />
-              <Field
-                id="ephone"
-                name="ephone"
-                type="tel"
-                inputMode="numeric"
-                label="Celular com DDD"
-                defaultValue={p.emergency_phone ?? ""}
-              />
-              <BigButton type="submit">Salvar</BigButton>
-              <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
-                Cancelar
-              </BigButton>
-            </form>
-          ) : (
-            <>
-              <Info
-                label="Principal"
-                value={p.emergency_name ? `${p.emergency_name} — ${p.emergency_phone ?? ""}` : null}
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <BigButton variant="outline" onClick={() => setEditing("sos")}>
-                  <Pencil aria-hidden /> Editar
-                </BigButton>
-                <Link
-                  to="/familia"
-                  className="press inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-primary px-3 text-lg font-bold text-primary"
+        {aba === "dados" ? (
+          <>
+            {/* Meus dados */}
+            <Section title="Meus dados" icon={<UserRound aria-hidden />}>
+              {editing === "dados" ? (
+                <form
+                  className="space-y-4"
+                  noValidate
+                  onSubmit={(e: FormEvent<HTMLFormElement>) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    const name = String(f.get("name") ?? "").trim();
+                    if (name.length < 2) return setMsg({ ok: false, t: "Escreva o nome." });
+                    void updateProfile({
+                      full_name: name,
+                      birth_date: String(f.get("birth") ?? "") || null,
+                    });
+                    void health
+                      .save({
+                        phone: String(f.get("phone") ?? "").replace(/\D/g, "") || null,
+                        address: String(f.get("address") ?? "").trim() || null,
+                      })
+                      .catch(() => undefined);
+                  }}
                 >
-                  Mais pessoas
-                </Link>
+                  <Field
+                    id="name"
+                    name="name"
+                    label="Nome"
+                    defaultValue={p.full_name ?? ""}
+                    autoComplete="name"
+                  />
+                  <Field
+                    id="birth"
+                    name="birth"
+                    type="date"
+                    label="Data de nascimento"
+                    defaultValue={p.birth_date ?? ""}
+                  />
+                  <Field
+                    id="phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="numeric"
+                    label="Meu celular com DDD"
+                    defaultValue={h.phone ?? ""}
+                  />
+                  <Field
+                    id="address"
+                    name="address"
+                    label="Endereço (ajuda no SOS)"
+                    defaultValue={h.address ?? ""}
+                  />
+                  <BigButton type="submit">Salvar</BigButton>
+                  <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
+                    Cancelar
+                  </BigButton>
+                </form>
+              ) : (
+                <>
+                  <Info label="Nome" value={p.full_name} />
+                  <Info label="Idade" value={age != null ? `${age} anos` : null} />
+                  <Info label="Celular" value={h.phone} />
+                  <Info label="Endereço" value={h.address} />
+                  <BigButton variant="outline" onClick={() => setEditing("dados")}>
+                    <Pencil aria-hidden /> Editar meus dados
+                  </BigButton>
+                </>
+              )}
+            </Section>
+          </>
+        ) : null}
+        {aba === "saude" ? (
+          <>
+            {/* Ficha de saúde */}
+            <Section
+              title="Ficha de saúde"
+              icon={<Droplet className="text-destructive" aria-hidden />}
+            >
+              <DataState q={health.q}>
+                {editing === "saude" ? (
+                  <HealthForm
+                    h={h}
+                    onSave={(v) => void updateHealth(v)}
+                    onCancel={() => setEditing(null)}
+                    saving={health.saving}
+                  />
+                ) : (
+                  <>
+                    <p className="text-2xl">
+                      <span className="text-muted-foreground">Tipo sanguíneo: </span>
+                      <b>{bloodLabel(h) ?? "não informado"}</b>
+                    </p>
+                    <Info label="Alergias" value={h.allergies.join(", ")} />
+                    <Info label="Doenças / condições" value={h.conditions.join(", ")} />
+                    <Info
+                      label="Plano de saúde"
+                      value={[h.health_plan, h.health_plan_number].filter(Boolean).join(" — ")}
+                    />
+                    <Info label="Recado para emergência" value={h.emergency_notes} />
+                    <p className="text-base text-muted-foreground">
+                      Esta ficha aparece na tela do SOS, para quem vier ajudar.
+                    </p>
+                    <BigButton variant="outline" onClick={() => setEditing("saude")}>
+                      <Pencil aria-hidden /> Editar ficha de saúde
+                    </BigButton>
+                  </>
+                )}
+              </DataState>
+            </Section>
+          </>
+        ) : null}
+        {aba === "dados" ? (
+          <>
+            {/* Contato SOS */}
+            <Section
+              title="Contato do SOS"
+              icon={<Siren className="text-destructive" aria-hidden />}
+            >
+              {editing === "sos" ? (
+                <form
+                  className="space-y-4"
+                  noValidate
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    const phone = String(f.get("ephone") ?? "").replace(/\D/g, "");
+                    if (phone && (phone.length < 10 || phone.length > 11))
+                      return setMsg({
+                        ok: false,
+                        t: "Celular com DDD, por exemplo 15 99876-5432.",
+                      });
+                    void updateProfile({
+                      emergency_name: String(f.get("ename") ?? "").trim() || null,
+                      emergency_phone: phone || null,
+                    });
+                    void logEvent("info", "Ação: contato do SOS alterado");
+                  }}
+                >
+                  <Field
+                    id="ename"
+                    name="ename"
+                    label="Nome (ex.: Filha Ana)"
+                    defaultValue={p.emergency_name ?? ""}
+                  />
+                  <Field
+                    id="ephone"
+                    name="ephone"
+                    type="tel"
+                    inputMode="numeric"
+                    label="Celular com DDD"
+                    defaultValue={p.emergency_phone ?? ""}
+                  />
+                  <BigButton type="submit">Salvar</BigButton>
+                  <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
+                    Cancelar
+                  </BigButton>
+                </form>
+              ) : (
+                <>
+                  <Info
+                    label="Principal"
+                    value={
+                      p.emergency_name ? `${p.emergency_name} — ${p.emergency_phone ?? ""}` : null
+                    }
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <BigButton variant="outline" onClick={() => setEditing("sos")}>
+                      <Pencil aria-hidden /> Editar
+                    </BigButton>
+                    <Link
+                      to="/familia"
+                      className="press inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-primary px-3 text-lg font-bold text-primary"
+                    >
+                      Mais pessoas
+                    </Link>
+                  </div>
+                </>
+              )}
+            </Section>
+          </>
+        ) : null}
+        {aba === "leitura" ? (
+          <>
+            {/* Leitura */}
+            <Section title="Leitura" icon={<Type aria-hidden />}>
+              <p className="text-lg">Tamanho da letra</p>
+              <div className="grid grid-cols-3 gap-3">
+                {(["A", "A+", "A++"] as const).map((s, i) => (
+                  <button
+                    key={s}
+                    aria-pressed={p.font_scale === s}
+                    onClick={() => void updateProfile({ font_scale: s })}
+                    className={`press min-h-16 rounded-2xl border-2 font-bold ${["text-xl", "text-2xl", "text-3xl"][i]} ${p.font_scale === s ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"}`}
+                  >
+                    {s}
+                  </button>
+                ))}
               </div>
-            </>
-          )}
-        </Section>
-
-        {/* App */}
-        <Section title="Aplicativo" icon={<Smartphone aria-hidden />}>
-          <InstallButton />
-          <UpdateButton />
-        </Section>
-
-        {/* Leitura */}
-        <Section title="Leitura" icon={<Type aria-hidden />}>
-          <p className="text-lg">Tamanho da letra</p>
-          <div className="grid grid-cols-3 gap-3">
-            {(["A", "A+", "A++"] as const).map((s, i) => (
-              <button
-                key={s}
-                aria-pressed={p.font_scale === s}
-                onClick={() => void updateProfile({ font_scale: s })}
-                className={`press min-h-16 rounded-2xl border-2 font-bold ${["text-xl", "text-2xl", "text-3xl"][i]} ${p.font_scale === s ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"}`}
+              <BigButton
+                variant={p.high_contrast ? "primary" : "outline"}
+                aria-pressed={p.high_contrast}
+                onClick={() => void updateProfile({ high_contrast: !p.high_contrast })}
               >
-                {s}
-              </button>
-            ))}
-          </div>
-          <BigButton
-            variant={p.high_contrast ? "primary" : "outline"}
-            aria-pressed={p.high_contrast}
-            onClick={() => void updateProfile({ high_contrast: !p.high_contrast })}
-          >
-            <Contrast aria-hidden /> Alto contraste: {p.high_contrast ? "ligado" : "desligado"}
-          </BigButton>
-        </Section>
+                <Contrast aria-hidden /> Alto contraste: {p.high_contrast ? "ligado" : "desligado"}
+              </BigButton>
+            </Section>
+          </>
+        ) : null}
+        {aba === "saude" ? <HealthSync /> : null}
+        {aba === "app" ? (
+          <>
+            <Section title="Aplicativo" icon={<Smartphone aria-hidden />}>
+              <InstallButton />
+              <UpdateButton />
+            </Section>
 
-        <HealthSync />
+            <Section title="Privacidade" icon={<ShieldCheck aria-hidden />}>
+              <Link to="/privacidade" className="text-lg font-bold text-primary underline">
+                Como cuidamos dos seus dados
+              </Link>
+            </Section>
 
-        <Section title="Privacidade" icon={<ShieldCheck aria-hidden />}>
-          <Link to="/privacidade" className="text-lg font-bold text-primary underline">
-            Como cuidamos dos seus dados
-          </Link>
-        </Section>
-
-        {!leaving ? (
-          <BigButton variant="outline" onClick={() => setLeaving(true)}>
-            <LogOut aria-hidden /> Sair da conta
-          </BigButton>
-        ) : (
-          <div className="space-y-3 rounded-2xl border-2 p-4">
-            <p className="text-xl font-bold">
-              Tem certeza? Para voltar, vai precisar do e-mail e da senha.
-            </p>
-            <BigButton variant="danger" onClick={() => void signOut()}>
-              <LogOut aria-hidden /> Sim, sair
-            </BigButton>
-            <BigButton variant="outline" onClick={() => setLeaving(false)}>
-              Não, ficar
-            </BigButton>
-          </div>
-        )}
-        {!confirm ? (
-          <BigButton variant="danger" onClick={() => setConfirm(true)}>
-            <Trash2 aria-hidden /> Apagar minha conta
-          </BigButton>
-        ) : (
-          <div className="space-y-3 rounded-2xl border-2 border-destructive p-4">
-            <p className="text-xl font-bold">
-              Tem certeza? Todos os seus dados serão apagados para sempre.
-            </p>
-            <BigButton variant="danger" loading={busy} onClick={() => void remove()}>
-              Sim, apagar tudo
-            </BigButton>
-            <BigButton variant="outline" onClick={() => setConfirm(false)}>
-              Não, voltar
-            </BigButton>
-          </div>
-        )}
+            {!leaving ? (
+              <BigButton variant="outline" onClick={() => setLeaving(true)}>
+                <LogOut aria-hidden /> Sair da conta
+              </BigButton>
+            ) : (
+              <div className="space-y-3 rounded-2xl border-2 p-4">
+                <p className="text-xl font-bold">
+                  Tem certeza? Para voltar, vai precisar do e-mail e da senha.
+                </p>
+                <BigButton variant="danger" onClick={() => void signOut()}>
+                  <LogOut aria-hidden /> Sim, sair
+                </BigButton>
+                <BigButton variant="outline" onClick={() => setLeaving(false)}>
+                  Não, ficar
+                </BigButton>
+              </div>
+            )}
+            {!confirm ? (
+              <BigButton variant="danger" onClick={() => setConfirm(true)}>
+                <Trash2 aria-hidden /> Apagar minha conta
+              </BigButton>
+            ) : (
+              <div className="space-y-3 rounded-2xl border-2 border-destructive p-4">
+                <p className="text-xl font-bold">
+                  Tem certeza? Todos os seus dados serão apagados para sempre.
+                </p>
+                <BigButton variant="danger" loading={busy} onClick={() => void remove()}>
+                  Sim, apagar tudo
+                </BigButton>
+                <BigButton variant="outline" onClick={() => setConfirm(false)}>
+                  Não, voltar
+                </BigButton>
+              </div>
+            )}
+          </>
+        ) : null}
       </div>
     </Screen>
   );

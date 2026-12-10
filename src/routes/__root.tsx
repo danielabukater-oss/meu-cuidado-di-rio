@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { installGlobalErrorCapture, logEvent } from "../lib/logger";
 import { UpdateBanner } from "../components/update-banner";
+import { INSTALL_CAPTURE_SCRIPT } from "../lib/install";
 import { supabase } from "@/integrations/supabase/client";
 import { Home, AlertTriangle } from "lucide-react";
 
@@ -79,7 +80,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Cuidar+ ajuda idosos e familiares a cuidar da saúde: remédios, consultas e bem-estar.",
       },
-      { name: "theme-color", content: "#1e60a0" },
+      { name: "theme-color", content: "#1E5B6E" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Cuidar+" },
       { property: "og:title", content: "Cuidar+" },
@@ -92,6 +93,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "icon", href: "/logo.svg", type: "image/svg+xml" },
       { rel: "icon", href: "/favicon.png", type: "image/png" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "manifest", href: "/manifest.webmanifest" },
@@ -102,6 +104,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: "https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap",
       },
     ],
+    // Guarda o convite de instalação do Chrome assim que a página abre (ver src/lib/install.ts).
+    scripts: [{ children: INSTALL_CAPTURE_SCRIPT }],
   }),
   shellComponent: RootShell,
   component: RootComponent,

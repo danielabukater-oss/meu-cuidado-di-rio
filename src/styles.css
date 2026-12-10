@@ -131,9 +131,9 @@
   --input: oklch(0 0 0);
 }
 
-html { font-size: 20px; }
-html[data-font="A+"] { font-size: 23px; }
-html[data-font="A++"] { font-size: 26px; }
+html { font-size: 18px; }
+html[data-font="A+"] { font-size: 21px; }
+html[data-font="A++"] { font-size: 24px; }
 
 @layer base {
   * {

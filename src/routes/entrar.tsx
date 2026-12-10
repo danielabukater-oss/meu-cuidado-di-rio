@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Logo } from "@/components/logo";
 import { useState } from "react";
 import { LogIn, UserPlus, KeyRound, ArrowLeft, Mail } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -115,6 +116,7 @@ function AuthPage() {
 
   return (
     <main className="mx-auto max-w-xl px-4 py-8">
+      <Logo size={52} className="mb-6" />
       <h1 className="mb-6 text-3xl font-bold">{title}</h1>
       {done ? (
         <div className="space-y-6">
