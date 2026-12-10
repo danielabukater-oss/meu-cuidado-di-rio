@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
   Pill,
@@ -11,22 +11,36 @@ import {
   Minus,
   ListChecks,
   BarChart3,
+  Mic,
+  Check,
+  Infinity as InfinityIcon,
+  CalendarRange,
+  HandHelping,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { DoseGroupCard, DoseGroupScreen } from "@/components/dose-group";
+import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
 import { profileQuery } from "@/lib/profile";
 import {
+  addDays,
   dayKey,
+  groupDone,
   groupsForDay,
+  isAsNeededOn,
   LOW_STOCK_DAYS,
+  nowKey,
   rruleFor,
   stockDaysLeft,
   timesForDay,
+  usageOf,
+  USAGE_LABEL,
+  type DoseGroup,
   type Frequency,
+  type UsageKind,
 } from "@/lib/med-schedule";
 import { useDoseActions, useMeds, type MedRow } from "@/lib/meds-data";
 
@@ -35,6 +49,8 @@ export const Route = createFileRoute("/_authenticated/remedios")({
     v: z.enum(["hoje", "lista", "novo", "historico"]).optional(),
     id: z.string().optional(),
     g: z.string().optional(),
+    /** 1 = abrir já com o assistente guiado por voz. */
+    voz: z.number().optional(),
   }),
   head: () => ({ meta: [{ title: "Meus remédios — Cuidar+" }] }),
   component: Remedios,
@@ -43,10 +59,10 @@ export const Route = createFileRoute("/_authenticated/remedios")({
 function Remedios() {
   const s = Route.useSearch();
   const v = s.v ?? "hoje";
-  if (v === "novo") return <MedForm editId={s.id} />;
+  if (v === "novo") return <MedForm editId={s.id} voz={s.voz === 1} />;
   if (v === "lista") return <MedList />;
   if (v === "historico") return <Historico />;
-  return <Hoje group={s.g} />;
+  return <Hoje group={s.g} voz={s.voz === 1} />;
 }
 
 function Tabs({ v }: { v: string }) {
@@ -72,15 +88,27 @@ function Tabs({ v }: { v: string }) {
   );
 }
 
-function Hoje({ group }: { group?: string | undefined }) {
+const lista = (xs: string[]) =>
+  xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}` : (xs[0] ?? "");
+
+function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
   const { meds, doses, medications, logs, rows } = useMeds(1);
   const { data: p } = useQuery(profileQuery);
   const act = useDoseActions();
   const nav = Route.useNavigate();
   const [msg, setMsg] = useState<string | null>(null);
+  const [wizard, setWizard] = useState(voz);
+  // Pedido por voz feito com a tela já aberta: abre o assistente.
+  useEffect(() => {
+    if (voz) setWizard(true);
+  }, [voz]);
   const now = new Date();
   const groups = groupsForDay(medications, now, logs);
   const open = groups.find((g) => g.time === group);
+  const asNeeded = rows.filter((r) => isAsNeededOn(toMed(r), now));
+  // Grupo da vez: o primeiro já no horário e ainda não resolvido (para "tomei" por voz).
+  const nowHM = nowKey(now).slice(11);
+  const current = groups.find((g) => !groupDone(g) && g.time <= nowHM);
 
   const mark = async (
     ids: string[],
@@ -119,6 +147,9 @@ function Hoje({ group }: { group?: string | undefined }) {
     }
   };
 
+  /** "Só quando precisar": registra a hora exata em que tomou. */
+  const tookNow = (r: MedRow) => mark([r.id], "taken", nowKey(new Date()));
+
   const exportIcs = () => {
     const events = groupsForDay(medications, now).map((g) => {
       const [h, m] = g.time.split(":").map(Number);
@@ -137,9 +168,26 @@ function Hoje({ group }: { group?: string | undefined }) {
     setMsg("Toque em Adicionar no calendário do celular. Ele vai tocar em cada horário.");
   };
 
+  const voiceGroup = open ?? current;
+  const doseWizard = wizard ? (
+    <DoseWizard
+      group={voiceGroup}
+      asNeeded={asNeeded}
+      onTookGroup={(g, ids) => mark(ids, "taken", g.scheduledFor)}
+      onSkipGroup={(g, ids) => mark(ids, "skipped", g.scheduledFor)}
+      onTookAsNeeded={(r) => tookNow(r)}
+      onClose={() => setWizard(false)}
+    />
+  ) : (
+    <BigButton variant="outline" className="mb-4" onClick={() => setWizard(true)}>
+      <Mic aria-hidden /> Responder falando: tomei ou não tomei
+    </BigButton>
+  );
+
   if (open) {
     return (
-      <Screen title="Hora do remédio" back mod="remedios" icon={Pill}>
+      <Screen title="Hora do remédio" back mod="remedios" icon={Pill} voice={!wizard}>
+        {doseWizard}
         {msg ? (
           <div className="mb-4">
             <Success>{msg}</Success>
@@ -178,17 +226,18 @@ function Hoje({ group }: { group?: string | undefined }) {
   });
 
   return (
-    <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
+    <Screen title="Meus remédios" back mod="remedios" icon={Pill} voice={!wizard}>
       <Tabs v="hoje" />
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
         <div className="space-y-4">
+          {groups.length || asNeeded.length ? doseWizard : null}
           {msg ? <Success>{msg}</Success> : null}
           {low.map((r) => (
             <ErrorBox key={r.id}>Está acabando: {r.name}. Peça para comprar mais.</ErrorBox>
           ))}
-          {groups.length === 0 ? (
+          {groups.length === 0 && asNeeded.length === 0 ? (
             <p className="text-xl">
               Nenhum remédio para hoje.{" "}
               {rows.length === 0 ? "Peça a um familiar para cadastrar." : ""}
@@ -202,6 +251,36 @@ function Hoje({ group }: { group?: string | undefined }) {
               />
             ))
           )}
+          {asNeeded.length ? (
+            <section className="space-y-3 rounded-2xl border-2 p-4">
+              <h2 className="flex items-center gap-2 text-2xl font-bold">
+                <HandHelping className="size-8" aria-hidden /> Só quando precisar
+              </h2>
+              {asNeeded.map((r) => {
+                const last = logs
+                  .filter((l) => l.medicationId === r.id && l.status === "taken")
+                  .map((l) => l.scheduledFor)
+                  .sort()
+                  .at(-1);
+                return (
+                  <div key={r.id} className="space-y-2 rounded-xl border-2 bg-card p-3">
+                    <p className="text-xl font-bold">
+                      {r.name} — {r.dosage}
+                    </p>
+                    {r.purpose ? <p className="text-lg">Para: {r.purpose}</p> : null}
+                    {last ? (
+                      <p className="text-lg text-muted-foreground">
+                        Tomou hoje às {last.slice(11).replace(":", "h")}
+                      </p>
+                    ) : null}
+                    <BigButton variant="secondary" onClick={() => void tookNow(r)}>
+                      <Check aria-hidden /> TOMEI AGORA
+                    </BigButton>
+                  </div>
+                );
+              })}
+            </section>
+          ) : null}
           {groups.length ? (
             <BigButton variant="secondary" onClick={exportIcs}>
               <CalendarPlus aria-hidden /> Colocar alarmes no meu celular
@@ -216,13 +295,77 @@ function Hoje({ group }: { group?: string | undefined }) {
   );
 }
 
+/** Assistente por voz da hora do remédio: "Você tomou?" SIM / NÃO. */
+function DoseWizard({
+  group,
+  asNeeded,
+  onTookGroup,
+  onSkipGroup,
+  onTookAsNeeded,
+  onClose,
+}: {
+  group: DoseGroup | undefined;
+  asNeeded: MedRow[];
+  onTookGroup: (g: DoseGroup, ids: string[]) => Promise<void>;
+  onSkipGroup: (g: DoseGroup, ids: string[]) => Promise<void>;
+  onTookAsNeeded: (r: MedRow) => Promise<void>;
+  onClose: () => void;
+}) {
+  const pend = group?.items.filter((i) => i.status === "pending" || i.status === "snoozed") ?? [];
+  const [ans, setAns] = useState<{ took?: boolean; extra?: string }>({});
+  const steps: WizardStep[] = [];
+  if (group && pend.length)
+    steps.push({
+      id: "took",
+      kind: "yesno",
+      ask: `${group.label}, ${group.time.replace(":", "h")}: ${lista(pend.map((i) => i.med.name))}. Você tomou ${pend.length > 1 ? "todos" : ""}?`,
+      show: (v) => (v ? "tomei" : "não tomei"),
+    });
+  if (asNeeded.length)
+    steps.push({
+      id: "extra",
+      kind: "choice",
+      optional: true,
+      ask: "Tomou algum remédio de quando precisar? Fale o nome ou diga pular.",
+      options: asNeeded.map((r) => ({ value: r.id, label: r.name })),
+    });
+  if (!steps.length)
+    return (
+      <div className="mb-4 space-y-2">
+        <Success>Nenhum remédio esperando agora.</Success>
+        <BigButton variant="outline" onClick={onClose}>
+          Fechar
+        </BigButton>
+      </div>
+    );
+  return (
+    <VoiceWizard
+      title="Remédios de agora"
+      steps={steps}
+      finishAsk="Posso anotar?"
+      onValue={(id, v) =>
+        setAns((a) => (id === "took" ? { ...a, took: v === true } : { ...a, extra: String(v) }))
+      }
+      onFinish={async () => {
+        const ids = pend.map((i) => i.med.id);
+        if (group && ids.length && ans.took !== undefined)
+          await (ans.took ? onTookGroup(group, ids) : onSkipGroup(group, ids));
+        const r = asNeeded.find((x) => x.id === ans.extra);
+        if (r) await onTookAsNeeded(r);
+        onClose();
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
 const toMed = (r: MedRow) => ({
   id: r.id,
   name: r.name,
   dosage: r.dosage,
   pills: Number(r.pills) || 1,
   times: r.times,
-  frequency: r.frequency,
+  frequency: r.frequency ?? ({ type: "daily" } as Frequency),
   startDate: r.start_date,
   endDate: r.end_date,
   stock: r.stock == null ? null : Number(r.stock),
@@ -238,41 +381,57 @@ function MedList() {
       <Tabs v="lista" />
       <DataState q={meds}>
         <ul className="space-y-3">
-          {rows.map((r) => (
-            <li key={r.id} className="space-y-2 rounded-2xl border-2 bg-card p-4">
-              <p className="text-2xl font-bold">
-                {r.name}{" "}
-                {r.is_example ? (
-                  <span className="text-base text-muted-foreground">(EXEMPLO)</span>
+          {rows.map((r) => {
+            const m = toMed(r);
+            const uso = usageOf(m);
+            return (
+              <li key={r.id} className="space-y-2 rounded-2xl border-2 bg-card p-4">
+                <p className="text-2xl font-bold">
+                  {r.name}{" "}
+                  {r.is_example ? (
+                    <span className="text-base text-muted-foreground">(EXEMPLO)</span>
+                  ) : null}
+                </p>
+                <p className="text-lg">
+                  {r.dosage} — {r.pills} por vez —{" "}
+                  {uso === "as_needed"
+                    ? "quando precisar"
+                    : timesForDay(m, new Date()).join(", ") || "sem horário hoje"}
+                </p>
+                <p className="text-lg font-semibold">
+                  {USAGE_LABEL[uso]}
+                  {uso === "period" && r.end_date
+                    ? ` — até ${r.end_date.split("-").reverse().join("/")}`
+                    : ""}
+                </p>
+                {r.purpose ? (
+                  <p className="text-lg text-muted-foreground">Para: {r.purpose}</p>
                 ) : null}
-              </p>
-              <p className="text-lg">
-                {r.dosage} — {r.pills} por vez —{" "}
-                {timesForDay(toMed(r), new Date()).join(", ") || "sem horário hoje"}
-              </p>
-              {r.purpose ? (
-                <p className="text-lg text-muted-foreground">Para: {r.purpose}</p>
-              ) : null}
-              {r.stock != null ? <p className="text-lg">Estoque: {r.stock}</p> : null}
-              <div className="grid grid-cols-2 gap-2">
-                <Link to="/remedios" search={{ v: "novo", id: r.id }} className={bigBtn("outline")}>
-                  <Pencil aria-hidden /> Editar
-                </Link>
-                {confirm === r.id ? (
-                  <BigButton
-                    variant="danger"
-                    onClick={() => void remove.mutateAsync(r.id).then(() => setConfirm(null))}
+                {r.stock != null ? <p className="text-lg">Estoque: {r.stock}</p> : null}
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    to="/remedios"
+                    search={{ v: "novo", id: r.id }}
+                    className={bigBtn("outline")}
                   >
-                    Apagar mesmo
-                  </BigButton>
-                ) : (
-                  <BigButton variant="outline" onClick={() => setConfirm(r.id)}>
-                    <Trash2 aria-hidden /> Apagar
-                  </BigButton>
-                )}
-              </div>
-            </li>
-          ))}
+                    <Pencil aria-hidden /> Editar
+                  </Link>
+                  {confirm === r.id ? (
+                    <BigButton
+                      variant="danger"
+                      onClick={() => void remove.mutateAsync(r.id).then(() => setConfirm(null))}
+                    >
+                      Apagar mesmo
+                    </BigButton>
+                  ) : (
+                    <BigButton variant="outline" onClick={() => setConfirm(r.id)}>
+                      <Trash2 aria-hidden /> Apagar
+                    </BigButton>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
         <Link to="/remedios" search={{ v: "novo" }} className={`${bigBtn("primary")} mt-4`}>
           <Plus aria-hidden /> Cadastrar remédio
@@ -295,42 +454,68 @@ const COMMON_TIMES = [
   "22:00",
 ];
 const WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const USAGE_ICON = { continuous: InfinityIcon, period: CalendarRange, as_needed: HandHelping };
+const USAGE_HINT: Record<UsageKind, string> = {
+  continuous: "Todo dia, sem data para acabar",
+  period: "Por alguns dias, tem data para acabar",
+  as_needed: "Sem horário fixo; anota quando tomar",
+};
 
-/** Cadastro feito normalmente pelo familiar (aqui pode digitar). */
-function MedForm({ editId }: { editId?: string | undefined }) {
+/**
+ * Cadastro feito uma vez (normalmente pelo familiar). Depois o idoso só marca TOMEI / NÃO TOMEI.
+ * Pode ser preenchido tocando, digitando ou pelo assistente guiado por voz.
+ */
+function MedForm({ editId, voz }: { editId?: string | undefined; voz: boolean }) {
   const { rows } = useMeds(1);
   const { save } = useSave("medications");
   const nav = Route.useNavigate();
   const r = rows.find((x) => x.id === editId);
-  const [times, setTimes] = useState<string[]>(r?.times ?? ["08:00"]);
+  const [name, setName] = useState(r?.name ?? "");
+  const [dosage, setDosage] = useState(r?.dosage ?? "");
+  const [purpose, setPurpose] = useState(r?.purpose ?? "");
+  const [doctor, setDoctor] = useState(r?.doctor ?? "");
+  const [stock, setStock] = useState(r?.stock != null ? String(r.stock) : "");
+  const [start, setStart] = useState(r?.start_date ?? dayKey(new Date()));
+  const [end, setEnd] = useState(r?.end_date ?? "");
+  const [times, setTimes] = useState<string[]>(r?.times?.length ? r.times : ["08:00"]);
   const [pills, setPills] = useState<number>(Number(r?.pills ?? 1));
-  const [freq, setFreq] = useState<Frequency>(r?.frequency ?? { type: "daily" });
+  const initialFreq: Frequency = r?.frequency ?? { type: "daily" };
+  const [freq, setFreq] = useState<Frequency>(
+    initialFreq.type === "as_needed" ? { type: "daily" } : initialFreq,
+  );
+  const [uso, setUso] = useState<UsageKind>(
+    r ? usageOf({ frequency: initialFreq, endDate: r.end_date }) : "continuous",
+  );
   const [err, setErr] = useState<string | null>(null);
+  const [wizard, setWizard] = useState(voz);
+  useEffect(() => {
+    if (voz) setWizard(true);
+  }, [voz]);
 
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const name = String(f.get("name") ?? "").trim();
-    const dosage = String(f.get("dosage") ?? "").trim();
-    if (!name || !dosage) return setErr("Preencha o nome e a dose.");
-    if (freq.type !== "interval" && times.length === 0)
+  const salvar = async () => {
+    const n = name.trim();
+    const d = dosage.trim();
+    if (!n || !d) return setErr("Preencha o nome e a dose.");
+    if (uso !== "as_needed" && freq.type !== "interval" && times.length === 0)
       return setErr("Escolha pelo menos um horário.");
-    if (freq.type === "weekdays" && freq.days.length === 0)
+    if (uso !== "as_needed" && freq.type === "weekdays" && freq.days.length === 0)
       return setErr("Escolha os dias da semana.");
-    const stock = String(f.get("stock") ?? "").trim();
+    if (uso === "period" && !end) return setErr("Escolha até quando vai tomar.");
+    if (uso === "period" && end < start) return setErr("A data de fim é antes do começo.");
+    setErr(null);
     try {
       await save.mutateAsync({
         ...(r ? { id: r.id } : {}),
-        name,
-        dosage,
+        name: n,
+        dosage: d,
         pills,
-        times: [...times].sort(),
-        frequency: freq,
-        purpose: String(f.get("purpose") ?? "").trim() || null,
-        doctor: String(f.get("doctor") ?? "").trim() || null,
-        start_date: String(f.get("start") || dayKey(new Date())),
-        end_date: String(f.get("end") ?? "") || null,
-        stock: stock ? Number(stock) : null,
+        times: uso === "as_needed" ? [] : [...times].sort(),
+        frequency: uso === "as_needed" ? { type: "as_needed" } : freq,
+        purpose: purpose.trim() || null,
+        doctor: doctor.trim() || null,
+        start_date: start || dayKey(new Date()),
+        end_date: uso === "continuous" ? null : end || null,
+        stock: stock.trim() ? Number(stock.replace(",", ".")) : null,
         active: true,
       });
       void logEvent("info", r ? "Ação: remédio editado" : "Ação: remédio cadastrado");
@@ -339,16 +524,139 @@ function MedForm({ editId }: { editId?: string | undefined }) {
       setErr("Não consegui salvar. Tente de novo.");
     }
   };
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    void salvar();
+  };
+
+  // Passos do assistente guiado. `when` usa o valor atual de `uso` (atualizado na hora).
+  const usoRef = useRef(uso);
+  usoRef.current = uso;
+  const steps: WizardStep[] = [
+    { id: "name", kind: "text", ask: "Qual é o nome do remédio?" },
+    { id: "dosage", kind: "text", ask: "Qual é a dose? Por exemplo: cinquenta miligramas." },
+    {
+      id: "pills",
+      kind: "number",
+      ask: "Quantos comprimidos de cada vez?",
+      show: (v) => `${String(v).replace(".", ",")} por vez`,
+      check: (v) =>
+        typeof v === "number" && v > 0 && v <= 20 ? undefined : "Quantidade estranha.",
+    },
+    {
+      id: "uso",
+      kind: "choice",
+      ask: "É de uso contínuo, por um período, ou só quando precisar?",
+      options: [
+        {
+          value: "continuous",
+          label: "Uso contínuo",
+          aliases: ["continuo", "todo dia", "sempre", "para sempre"],
+        },
+        {
+          value: "period",
+          label: "Por um período",
+          aliases: ["periodo", "alguns dias", "tem fim", "por uns dias"],
+        },
+        {
+          value: "as_needed",
+          label: "Só quando precisar",
+          aliases: ["quando precisar", "se precisar", "quando sentir", "se doer"],
+        },
+      ],
+    },
+    {
+      id: "dias",
+      kind: "number",
+      ask: "Por quantos dias vai tomar?",
+      when: () => usoRef.current === "period",
+      show: (v) => `${v} dias`,
+      check: (v) =>
+        typeof v === "number" && v >= 1 && v <= 365 ? undefined : "Número de dias estranho.",
+    },
+    {
+      id: "times",
+      kind: "times",
+      ask: "Em quais horários? Por exemplo: oito da manhã e oito da noite.",
+      when: () => usoRef.current !== "as_needed",
+    },
+    {
+      id: "purpose",
+      kind: "text",
+      optional: true,
+      ask: "Para que serve? Se não souber, diga pular.",
+    },
+    {
+      id: "stock",
+      kind: "number",
+      optional: true,
+      ask: "Quantos comprimidos tem em casa? Se não souber, diga pular.",
+    },
+  ];
+  const onValue = (id: string, v: unknown) => {
+    if (id === "name") setName(String(v));
+    if (id === "dosage") setDosage(String(v));
+    if (id === "pills" && typeof v === "number") setPills(v);
+    if (id === "uso") {
+      const u = v as UsageKind;
+      usoRef.current = u;
+      setUso(u);
+    }
+    if (id === "dias" && typeof v === "number") setEnd(addDays(start, Math.round(v) - 1));
+    if (id === "times" && Array.isArray(v)) {
+      setFreq({ type: "daily" });
+      setTimes(v.map(String));
+    }
+    if (id === "purpose") setPurpose(String(v));
+    if (id === "stock" && typeof v === "number") setStock(String(v));
+  };
 
   const chip = (on: boolean) =>
     `press min-h-14 rounded-xl border-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  const input = "min-h-14 w-full rounded-xl border-2 border-input bg-card px-4 text-lg";
 
   return (
-    <Screen title={r ? "Editar remédio" : "Cadastrar remédio"} back mod="remedios" icon={Pill}>
-      <p className="mb-4 text-lg">Para o familiar preencher, olhando a caixa ou a receita.</p>
-      <form onSubmit={(e) => void submit(e)} className="space-y-6" noValidate>
-        <Field id="name" name="name" label="Nome do remédio" defaultValue={r?.name ?? ""} />
-        <Field id="dosage" name="dosage" label="Dose (ex.: 50 mg)" defaultValue={r?.dosage ?? ""} />
+    <Screen
+      title={r ? "Editar remédio" : "Cadastrar remédio"}
+      back
+      mod="remedios"
+      icon={Pill}
+      voice={!wizard}
+    >
+      {wizard ? (
+        <VoiceWizard
+          title="Cadastrar remédio"
+          steps={steps}
+          finishAsk={`Vou salvar ${name || "o remédio"}. Posso salvar?`}
+          onValue={onValue}
+          onFinish={salvar}
+          onClose={() => setWizard(false)}
+        />
+      ) : (
+        <BigButton
+          variant="primary"
+          className="mb-5 min-h-16 text-xl"
+          onClick={() => setWizard(true)}
+        >
+          <Mic aria-hidden /> Cadastrar falando
+        </BigButton>
+      )}
+      <p className="mb-4 text-lg">
+        Cadastre uma vez só. Depois é só tocar em TOMEI ou NÃO TOMEI na hora do remédio.
+      </p>
+      <form onSubmit={submit} className="space-y-6" noValidate>
+        <Field
+          id="name"
+          label="Nome do remédio"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <Field
+          id="dosage"
+          label="Dose (ex.: 50 mg)"
+          value={dosage}
+          onChange={(e) => setDosage(e.target.value)}
+        />
         <div className="space-y-2">
           <p className="text-lg font-bold">Quantos comprimidos por vez</p>
           <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
@@ -360,7 +668,7 @@ function MedForm({ editId }: { editId?: string | undefined }) {
             >
               <Minus aria-hidden />
             </BigButton>
-            <p className="text-center text-4xl font-bold">{pills}</p>
+            <p className="text-center text-4xl font-bold">{String(pills).replace(".", ",")}</p>
             <BigButton
               type="button"
               variant="outline"
@@ -373,151 +681,216 @@ function MedForm({ editId }: { editId?: string | undefined }) {
         </div>
         <Field
           id="purpose"
-          name="purpose"
           label="Para que serve (opcional, ex.: pressão)"
-          defaultValue={r?.purpose ?? ""}
+          value={purpose}
+          onChange={(e) => setPurpose(e.target.value)}
         />
-        <div className="space-y-2">
-          <p className="text-lg font-bold">Quando tomar</p>
-          <div className="grid grid-cols-3 gap-2">
-            {(["daily", "weekdays", "interval"] as const).map((t) => (
-              <button
-                type="button"
-                key={t}
-                className={chip(freq.type === t)}
-                onClick={() =>
-                  setFreq(
-                    t === "daily"
-                      ? { type: "daily" }
-                      : t === "weekdays"
-                        ? { type: "weekdays", days: [1, 2, 3, 4, 5] }
-                        : { type: "interval", everyHours: 8, firstTime: "06:00" },
-                  )
-                }
-              >
-                {t === "daily" ? "Todo dia" : t === "weekdays" ? "Alguns dias" : "De X em X horas"}
-              </button>
-            ))}
-          </div>
-          {freq.type === "weekdays" ? (
-            <div className="grid grid-cols-7 gap-1">
-              {WEEK.map((d, i) => (
+
+        <fieldset className="space-y-2">
+          <legend className="text-lg font-bold">Tipo de uso</legend>
+          <div className="grid gap-2">
+            {(["continuous", "period", "as_needed"] as const).map((u) => {
+              const Icon = USAGE_ICON[u];
+              return (
                 <button
                   type="button"
-                  key={d}
-                  className={chip(freq.days.includes(i))}
+                  key={u}
+                  aria-pressed={uso === u}
+                  className={`${chip(uso === u)} flex items-center gap-3 px-4 py-2 text-left`}
+                  onClick={() => setUso(u)}
+                >
+                  <Icon className="size-8 shrink-0" aria-hidden />
+                  <span className="leading-tight">
+                    <span className="block text-xl">{USAGE_LABEL[u]}</span>
+                    <span className="block text-base font-semibold">{USAGE_HINT[u]}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {uso !== "as_needed" ? (
+          <div className="space-y-2">
+            <p className="text-lg font-bold">Quando tomar</p>
+            <div className="grid grid-cols-3 gap-2">
+              {(["daily", "weekdays", "interval"] as const).map((t) => (
+                <button
+                  type="button"
+                  key={t}
+                  className={chip(freq.type === t)}
                   onClick={() =>
-                    setFreq({
-                      type: "weekdays",
-                      days: freq.days.includes(i)
-                        ? freq.days.filter((x) => x !== i)
-                        : [...freq.days, i],
-                    })
+                    setFreq(
+                      t === "daily"
+                        ? { type: "daily" }
+                        : t === "weekdays"
+                          ? { type: "weekdays", days: [1, 2, 3, 4, 5] }
+                          : { type: "interval", everyHours: 8, firstTime: "06:00" },
+                    )
                   }
                 >
-                  {d}
+                  {t === "daily"
+                    ? "Todo dia"
+                    : t === "weekdays"
+                      ? "Alguns dias"
+                      : "De X em X horas"}
                 </button>
               ))}
             </div>
-          ) : null}
-          {freq.type === "interval" ? (
-            <div className="grid grid-cols-2 gap-2">
-              {[4, 6, 8, 12].map((h) => (
-                <button
-                  type="button"
-                  key={h}
-                  className={chip(freq.everyHours === h)}
-                  onClick={() => setFreq({ ...freq, everyHours: h })}
-                >
-                  A cada {h}h
-                </button>
-              ))}
-              <label className="col-span-2 text-lg font-bold">
-                Primeira dose do dia
-                <select
-                  className="mt-1 min-h-14 w-full rounded-xl border-2 bg-card px-3 text-lg"
-                  value={freq.firstTime}
-                  onChange={(e) => setFreq({ ...freq, firstTime: e.target.value })}
-                >
-                  {COMMON_TIMES.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-lg">Horários:</p>
-              <div className="grid grid-cols-5 gap-1">
-                {COMMON_TIMES.map((t) => (
+            {freq.type === "weekdays" ? (
+              <div className="grid grid-cols-7 gap-1">
+                {WEEK.map((d, i) => (
                   <button
                     type="button"
-                    key={t}
-                    className={chip(times.includes(t))}
+                    key={d}
+                    className={chip(freq.days.includes(i))}
                     onClick={() =>
-                      setTimes(times.includes(t) ? times.filter((x) => x !== t) : [...times, t])
+                      setFreq({
+                        type: "weekdays",
+                        days: freq.days.includes(i)
+                          ? freq.days.filter((x) => x !== i)
+                          : [...freq.days, i],
+                      })
                     }
                   >
-                    {t.replace(":00", "h")}
+                    {d}
                   </button>
                 ))}
               </div>
-              <label className="block text-lg">
-                Outro horário:
-                <input
-                  type="time"
-                  className="ml-2 min-h-12 rounded-xl border-2 bg-card px-2 text-lg"
-                  onChange={(e) =>
-                    e.target.value &&
-                    !times.includes(e.target.value) &&
-                    setTimes([...times, e.target.value])
-                  }
-                />
-              </label>
-              {times
-                .filter((t) => !COMMON_TIMES.includes(t))
-                .map((t) => (
+            ) : null}
+            {freq.type === "interval" ? (
+              <div className="grid grid-cols-2 gap-2">
+                {[4, 6, 8, 12].map((h) => (
                   <button
                     type="button"
-                    key={t}
-                    className={`${chip(true)} mr-2 px-3`}
-                    onClick={() => setTimes(times.filter((x) => x !== t))}
+                    key={h}
+                    className={chip(freq.everyHours === h)}
+                    onClick={() => setFreq({ ...freq, everyHours: h })}
                   >
-                    {t} ✕
+                    A cada {h}h
                   </button>
                 ))}
+                <label className="col-span-2 text-lg font-bold">
+                  Primeira dose do dia
+                  <select
+                    className="mt-1 min-h-14 w-full rounded-xl border-2 bg-card px-3 text-lg"
+                    value={freq.firstTime}
+                    onChange={(e) => setFreq({ ...freq, firstTime: e.target.value })}
+                  >
+                    {COMMON_TIMES.map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : freq.type !== "as_needed" ? (
+              <div className="space-y-2">
+                <p className="text-lg">Horários:</p>
+                <div className="grid grid-cols-5 gap-1">
+                  {COMMON_TIMES.map((t) => (
+                    <button
+                      type="button"
+                      key={t}
+                      className={chip(times.includes(t))}
+                      onClick={() =>
+                        setTimes(times.includes(t) ? times.filter((x) => x !== t) : [...times, t])
+                      }
+                    >
+                      {t.replace(":00", "h")}
+                    </button>
+                  ))}
+                </div>
+                <label className="block text-lg">
+                  Outro horário:
+                  <input
+                    type="time"
+                    className="ml-2 min-h-12 rounded-xl border-2 bg-card px-2 text-lg"
+                    onChange={(e) =>
+                      e.target.value &&
+                      !times.includes(e.target.value) &&
+                      setTimes([...times, e.target.value])
+                    }
+                  />
+                </label>
+                {times
+                  .filter((t) => !COMMON_TIMES.includes(t))
+                  .map((t) => (
+                    <button
+                      type="button"
+                      key={t}
+                      className={`${chip(true)} mr-2 px-3`}
+                      onClick={() => setTimes(times.filter((x) => x !== t))}
+                    >
+                      {t} ✕
+                    </button>
+                  ))}
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <p className="rounded-xl border-2 p-3 text-lg">
+            Sem horário fixo. Na tela Hoje vai aparecer o botão TOMEI AGORA, que anota a hora.
+          </p>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <label htmlFor="start" className="block text-lg font-bold">
+              Começa em
+            </label>
+            <input
+              id="start"
+              type="date"
+              className={input}
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </div>
+          {uso !== "continuous" ? (
+            <div className="space-y-2">
+              <label htmlFor="end" className="block text-lg font-bold">
+                {uso === "period" ? "Termina em" : "Termina em (opcional)"}
+              </label>
+              <input
+                id="end"
+                type="date"
+                className={input}
+                value={end}
+                min={start}
+                onChange={(e) => setEnd(e.target.value)}
+              />
             </div>
+          ) : (
+            <p className="self-end pb-3 text-lg font-semibold">Sem data para acabar</p>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field
-            id="start"
-            name="start"
-            type="date"
-            label="Começa em"
-            defaultValue={r?.start_date ?? dayKey(new Date())}
-          />
-          <Field
-            id="end"
-            name="end"
-            type="date"
-            label="Termina em (opcional)"
-            defaultValue={r?.end_date ?? ""}
-          />
-        </div>
+        {uso === "period" ? (
+          <div className="grid grid-cols-4 gap-2">
+            {[5, 7, 10, 14].map((d) => (
+              <button
+                type="button"
+                key={d}
+                className={chip(end === addDays(start, d - 1))}
+                onClick={() => setEnd(addDays(start, d - 1))}
+              >
+                {d} dias
+              </button>
+            ))}
+          </div>
+        ) : null}
         <Field
           id="stock"
-          name="stock"
           type="number"
           inputMode="numeric"
           label="Comprimidos em casa (opcional)"
-          defaultValue={r?.stock ?? ""}
+          value={stock}
+          onChange={(e) => setStock(e.target.value)}
         />
         <Field
           id="doctor"
-          name="doctor"
           label="Médico que receitou (opcional)"
-          defaultValue={r?.doctor ?? ""}
+          value={doctor}
+          onChange={(e) => setDoctor(e.target.value)}
         />
         <p className="rounded-xl border-2 p-3 text-base">
           O Cuidar+ nunca muda dose ou horário. Siga sempre a receita do médico.

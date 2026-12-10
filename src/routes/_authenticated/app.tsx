@@ -11,9 +11,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { ShieldCheck } from "lucide-react";
 import { adminOverview, ensureOwnerAdmin } from "@/lib/admin.functions";
 import { Loading, Success } from "@/components/big-ui";
-import { VoiceButton } from "@/components/voice-button";
+import { VoiceFirst } from "@/components/voice-first";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
-import type { VoiceIntent } from "@/lib/voice-parser";
+import { parseVoice, type VoiceIntent } from "@/lib/voice-parser";
 import { ReportProblem } from "@/components/report-problem";
 import { profileQuery, greeting, dateLong } from "@/lib/profile";
 
@@ -80,10 +80,16 @@ function Home() {
       <div className="mt-4">
         <section aria-label="Falar com o Cuidar+" className="space-y-3">
           {done ? <Success>{done}</Success> : null}
-          <VoiceButton
+          {/* Premissa nº 2: entende o pedido e abre a função certa já com o assistente guiado.
+              Alarme e atividade com horário continuam virando lembrete no calendário. */}
+          <VoiceFirst
             label="Falar com o Cuidar+"
-            onConfirm={onVoice}
-            accept={["alarm", "activity", "took_medicine", "symptom"]}
+            onText={(text) => {
+              const i = parseVoice(text);
+              if (i.kind !== "alarm" && i.kind !== "activity") return false;
+              onVoice(i);
+              return true;
+            }}
           />
         </section>
       </div>

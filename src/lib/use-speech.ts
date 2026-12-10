@@ -86,12 +86,36 @@ export function useSpeech(onText: (text: string) => void) {
   return { supported, state, error, start, stop };
 }
 
-/** Lê um texto em voz alta (grátis, voz do próprio celular). */
-export function speak(text: string) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+/**
+ * Lê um texto em voz alta (grátis, voz do próprio celular).
+ * `onEnd` é chamado quando termina de falar (ou logo, se o aparelho não tem voz),
+ * para o assistente guiado começar a ouvir só depois da pergunta.
+ */
+export function speak(text: string, onEnd?: () => void) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    onEnd?.();
+    return;
+  }
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "pt-BR";
   u.rate = 0.9;
+  if (onEnd) {
+    let called = false;
+    const done = () => {
+      if (called) return;
+      called = true;
+      onEnd();
+    };
+    u.onend = done;
+    u.onerror = done;
+    // Alguns celulares não disparam onend: garantia pelo tamanho do texto.
+    setTimeout(done, 1500 + text.length * 90);
+  }
   window.speechSynthesis.speak(u);
+}
+
+/** Para a fala em andamento (ao sair do assistente). */
+export function stopSpeaking() {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
 }

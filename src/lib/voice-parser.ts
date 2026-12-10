@@ -52,7 +52,7 @@ export function normalize(t: string): string {
     .trim();
 }
 
-function wordToNum(w: string): number | undefined {
+export function wordToNum(w: string): number | undefined {
   if (/^\d+$/.test(w)) return Number(w);
   return NUM[w];
 }
@@ -142,13 +142,21 @@ const ACTIVITIES = [
 const SYMPTOMS = [
   "dor de cabeca",
   "dor nas costas",
+  "dor na lombar",
+  "dor lombar",
+  "dor de estomago",
+  "dor no estomago",
+  "dor de barriga",
   "dor na barriga",
+  "dor no peito",
   "dor no joelho",
+  "dor nas pernas",
   "tontura",
   "enjoo",
   "cansaco",
   "febre",
   "tosse",
+  "falta de ar",
   "falta de apetite",
   "insonia",
   "dor",
@@ -214,3 +222,6 @@ export function describeIntent(i: VoiceIntent): string {
       return "Não entendi. Tente de novo ou use os botões.";
   }
 }
+
+// Mantido para compatibilidade com quem importava a lista de emergência média.
+export const EMERGENCY_MEDIUM_WORDS = EMERG_MEDIA;
