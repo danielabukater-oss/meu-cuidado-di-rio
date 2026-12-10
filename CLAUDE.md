@@ -12,13 +12,10 @@ Lovable trabalham juntos.
    Espere o check "verificar" do commit ficar `success`:
    `gh api repos/danielabukater-oss/meu-cuidado-di-rio/commits/<sha>/check-runs`.
    Se falhar, corrija e envie outro commit antes de seguir.
-3. **Lovable sincroniza sozinho** a branch escolhida no Lovable (deveria ser a `main`).
-   **Atenção:** em 10/12/2026 o Lovable estava ligado à branch `cuidar+`. Enquanto a pessoa
-   não trocar para `main` no Lovable (Project settings → Git → GitHub → seletor de branch),
-   depois de cada push na `main` adiante também a `cuidar+` (só avanço, nunca force):
-   `git push origin main:refs/heads/cuidar+`. Confira com a ferramenta
-   `get_project` do Lovable (project_id `e4033fa5-eeb6-4bac-8d40-e6f4c3efe4ae`):
-   `latest_commit_sha` tem de ser igual ao commit enviado. Tente por alguns minutos.
+3. **Lovable sincroniza sozinho** a branch `main` (configurado em Project settings → Git →
+   GitHub; confirmado em 10/12/2026). Confira com a ferramenta `get_project` do Lovable
+   (project_id `e4033fa5-eeb6-4bac-8d40-e6f4c3efe4ae`): `latest_commit_sha` tem de ser
+   igual ao commit enviado. Tente por alguns minutos.
 4. **Publicar:** com o commit sincronizado e o CI verde, chame `deploy_project` do Lovable
    (mesmo project_id). Publicar não gasta crédito. Confirme com `get_project`.
 5. Conte à pessoa: o que mudou, o commit, se o CI passou e se publicou.
