@@ -3,13 +3,26 @@
 Leia também o `AGENTS.md` (regras do Lovable). Este arquivo diz como Claude, GitHub e
 Lovable trabalham juntos.
 
-## Como o código anda
-1. **Claude** faz a mudança, confere e dá push na `main` do GitHub.
-2. **GitHub Actions** (`.github/workflows/ci.yml`) roda tipos, testes e build em todo push.
-3. **Lovable** puxa a `main` sozinho (é a branch conectada) e mostra no editor.
-4. **Publicar:** depois do push, o Claude chama `deploy_project` do Lovable
-   (project_id `e4033fa5-eeb6-4bac-8d40-e6f4c3efe4ae`). Se a ferramenta não estiver
-   disponível, avise a pessoa para tocar em **Publish → Update** no Lovable.
+## O caminho obrigatório (sempre este, nesta ordem)
+**Pessoa escreve no Claude → Claude coloca no GitHub → Lovable sincroniza → Lovable publica.**
+
+1. **Claude** faz a mudança neste repositório, confere (ver abaixo) e dá push na `main`.
+   Não pedir ao Lovable para escrever código.
+2. **GitHub Actions** (`.github/workflows/ci.yml`) roda tipos, testes e build no push.
+   Espere o check "verificar" do commit ficar `success`:
+   `gh api repos/danielabukater-oss/meu-cuidado-di-rio/commits/<sha>/check-runs`.
+   Se falhar, corrija e envie outro commit antes de seguir.
+3. **Lovable sincroniza sozinho** a `main` (é a branch conectada). Confira com a ferramenta
+   `get_project` do Lovable (project_id `e4033fa5-eeb6-4bac-8d40-e6f4c3efe4ae`):
+   `latest_commit_sha` tem de ser igual ao commit enviado. Tente por alguns minutos.
+4. **Publicar:** com o commit sincronizado e o CI verde, chame `deploy_project` do Lovable
+   (mesmo project_id). Publicar não gasta crédito. Confirme com `get_project`.
+5. Conte à pessoa: o que mudou, o commit, se o CI passou e se publicou.
+   - Se o Lovable **não sincronizar** (ex.: `attentionReason: out_of_credits`), não publique a
+     versão antiga: avise a pessoa para abrir o projeto no editor do Lovable. A tarefa agendada
+     "Cuidar+: sincronizar Lovable" (todo dia às 10h13) publica quando ele alcançar a main.
+   - Se a ferramenta do Lovable não estiver disponível na sessão, peça à pessoa para tocar em
+     **Publish → Update** no Lovable.
 
 ## Antes de cada push na main
 - `git pull --ff-only origin main` (o Lovable também escreve na main).
