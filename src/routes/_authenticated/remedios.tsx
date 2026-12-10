@@ -9,13 +9,18 @@ import {
   Pencil,
   Trash2,
   Minus,
-  ListChecks,
   Mic,
   Check,
   Infinity as InfinityIcon,
   CalendarRange,
   HandHelping,
   Clock,
+  CalendarCheck,
+  History,
+  Bell,
+  BellOff,
+  CheckCheck,
+  X,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
@@ -43,9 +48,11 @@ import {
   USAGE_LABEL,
   type DoseGroup,
   type Frequency,
+  type Medication,
   type UsageKind,
 } from "@/lib/med-schedule";
-import { useDoseActions, useMeds, type MedRow } from "@/lib/meds-data";
+import { toMedication, useDoseActions, useMeds, type MedRow } from "@/lib/meds-data";
+import { HIST_ICON, HIST_TEXT, alarmOn, doseHistory, withAlarm } from "@/lib/med-history";
 
 export const Route = createFileRoute("/_authenticated/remedios")({
   validateSearch: z.object({
@@ -76,9 +83,9 @@ function Remedios() {
 
 function Tabs({ v }: { v: string }) {
   const items = [
-    { v: "hoje", t: "Hoje", i: ListChecks },
+    { v: "hoje", t: "Agenda", i: CalendarCheck },
     { v: "lista", t: "Remédios", i: Pill },
-    { v: "historico", t: "Histórico", i: CalendarRange },
+    { v: "historico", t: "Histórico", i: History },
   ] as const;
   return (
     <ModuleTabs label="Partes de Meus remédios">
@@ -168,7 +175,8 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
   const tookNow = (r: MedRow) => mark([r.id], "taken", nowKey(new Date()));
 
   const exportIcs = () => {
-    const events = groupsForDay(medications, now).map((g) => {
+    const withBell = medications.filter((m) => alarmOn(m.frequency));
+    const events = groupsForDay(withBell, now).map((g) => {
       const [h, m] = g.time.split(":").map(Number);
       const start = new Date();
       start.setHours(h ?? 8, m ?? 0, 0, 0);
@@ -181,8 +189,14 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
         alarmsMin: [0],
       };
     });
+    if (!events.length) {
+      setMsg("Todos os alarmes estão desligados. Ligue na aba Remédios.");
+      return;
+    }
     downloadIcs("cuidar-remedios", buildIcs(events));
-    setMsg("Toque em Adicionar no calendário do celular. Ele vai tocar em cada horário.");
+    setMsg(
+      "Toque em Adicionar no calendário do celular. Ele vai tocar em cada horário (só os remédios com alarme ligado).",
+    );
   };
 
   const voiceGroup = open ?? current;
@@ -265,15 +279,35 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
               Nenhum remédio para hoje.{" "}
               {rows.length === 0 ? "Peça a um familiar para cadastrar." : ""}
             </p>
-          ) : (
-            groups.map((g) => (
-              <DoseGroupCard
-                key={g.time}
-                group={g}
-                onOpen={() => void nav({ search: { v: "hoje", g: g.time } })}
-              />
-            ))
-          )}
+          ) : groups.length ? (
+            <section aria-label="Hoje" className="space-y-3">
+              <h2 className="text-2xl font-bold first-letter:uppercase">
+                Hoje,{" "}
+                {now.toLocaleDateString("pt-BR", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                })}
+              </h2>
+              {groups.map((g) => (
+                <AgendaGroup
+                  key={g.time}
+                  g={g}
+                  onOpen={() => void nav({ search: { v: "hoje", g: g.time } })}
+                  onItem={(id, st) => void mark([id], st, g.scheduledFor)}
+                  onAll={() =>
+                    void mark(
+                      g.items
+                        .filter((i) => i.status === "pending" || i.status === "snoozed")
+                        .map((i) => i.med.id),
+                      "taken",
+                      g.scheduledFor,
+                    )
+                  }
+                />
+              ))}
+            </section>
+          ) : null}
           {asNeeded.length ? (
             <section className="space-y-3 rounded-2xl border-2 p-4">
               <h2 className="flex items-center gap-2 text-2xl font-bold">
@@ -304,6 +338,7 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
               })}
             </section>
           ) : null}
+          <ProximosDias medications={medications} now={now} />
           {groups.length ? (
             <BigButton variant="secondary" onClick={exportIcs}>
               <CalendarPlus aria-hidden /> Colocar alarmes no meu celular
@@ -315,6 +350,128 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
         </div>
       </DataState>
     </Screen>
+  );
+}
+
+/** Um horário da Agenda: cada remédio com TOMEI / NÃO TOMEI (confirmação individual). */
+function AgendaGroup({
+  g,
+  onOpen,
+  onItem,
+  onAll,
+}: {
+  g: DoseGroup;
+  onOpen: () => void;
+  onItem: (medicationId: string, status: "taken" | "skipped") => void;
+  onAll: () => void;
+}) {
+  const pend = g.items.filter((i) => i.status === "pending" || i.status === "snoozed");
+  const done = groupDone(g);
+  const pick = (on: boolean, good: boolean) =>
+    `press flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 px-2 text-lg font-bold [&_svg]:size-6 ${
+      on
+        ? good
+          ? "border-success bg-success text-white"
+          : "border-destructive bg-destructive text-destructive-foreground"
+        : "bg-card"
+    }`;
+  return (
+    <section
+      aria-label={`${g.label}, ${g.time.replace(":", "h")}`}
+      className={`space-y-3 rounded-2xl border-2 p-4 ${done ? "border-success bg-success-soft" : "border-primary bg-card"}`}
+    >
+      <button type="button" onClick={onOpen} className="flex w-full items-center gap-4 text-left">
+        <span className="text-3xl font-bold tabular-nums">{g.time.replace(":", "h")}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xl font-bold">{g.label}</span>
+          <span className="block text-lg">
+            {done ? "Tudo anotado ✓" : `${pend.length} para confirmar`}
+          </span>
+        </span>
+        <Clock className="size-8 shrink-0 text-primary" aria-hidden />
+      </button>
+      <ul className="space-y-3">
+        {g.items.map(({ med, status }) => (
+          <li key={med.id} className="space-y-2 rounded-xl border-2 bg-card p-3">
+            <p className="text-xl font-bold">{med.name}</p>
+            <p className="text-lg">
+              {med.dosage} — {med.pills} {med.pills === 1 ? "comprimido" : "comprimidos"}
+              {status === "snoozed" ? " — adiado" : ""}
+            </p>
+            <div
+              role="group"
+              aria-label={`Confirmar ${med.name}`}
+              className="grid grid-cols-2 gap-2"
+            >
+              <button
+                type="button"
+                aria-pressed={status === "taken"}
+                className={pick(status === "taken", true)}
+                onClick={() => status !== "taken" && onItem(med.id, "taken")}
+              >
+                <Check aria-hidden /> Tomei
+              </button>
+              <button
+                type="button"
+                aria-pressed={status === "skipped"}
+                className={pick(status === "skipped", false)}
+                onClick={() => status !== "skipped" && onItem(med.id, "skipped")}
+              >
+                <X aria-hidden /> Não tomei
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {pend.length > 1 ? (
+        <BigButton variant="secondary" onClick={onAll}>
+          <CheckCheck aria-hidden /> Tomei todos ({pend.length})
+        </BigButton>
+      ) : null}
+    </section>
+  );
+}
+
+/** Próximos 3 dias da Agenda, agrupados por horário (só para ver). */
+function ProximosDias({ medications, now }: { medications: Medication[]; now: Date }) {
+  const days = [1, 2, 3].map((i) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + i);
+    return { i, d, groups: groupsForDay(medications, d) };
+  });
+  if (!days.some((x) => x.groups.length)) return null;
+  return (
+    <section aria-label="Próximos dias" className="space-y-3">
+      <h2 className="flex items-center gap-2 text-2xl font-bold">
+        <CalendarRange className="size-8" aria-hidden /> Próximos dias
+      </h2>
+      {days.map(({ i, d, groups }) => (
+        <div key={i} className="space-y-2 rounded-2xl border-2 bg-card p-4">
+          <h3 className="text-xl font-bold first-letter:uppercase">
+            {i === 1 ? "Amanhã, " : ""}
+            {d.toLocaleDateString("pt-BR", {
+              weekday: i === 1 ? undefined : "long",
+              day: "numeric",
+              month: "long",
+            })}
+          </h3>
+          {groups.length ? (
+            <ul className="space-y-2">
+              {groups.map((g) => (
+                <li key={g.time} className="flex gap-3 text-lg">
+                  <span className="w-16 shrink-0 font-bold tabular-nums">
+                    {g.time.replace(":", "h")}
+                  </span>
+                  <span>{g.items.map((it) => `${it.med.name} (${it.med.dosage})`).join(", ")}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-lg text-muted-foreground">Nenhum remédio.</p>
+          )}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -397,11 +554,37 @@ const toMed = (r: MedRow) => ({
 
 function MedList() {
   const { meds, rows } = useMeds(1);
-  const { remove } = useSave("medications");
+  const { save, remove } = useSave("medications");
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const toggleAlarm = async (r: MedRow) => {
+    const on = !alarmOn(r.frequency);
+    try {
+      await save.mutateAsync({ id: r.id, frequency: withAlarm(r.frequency, on) });
+      void logEvent(
+        "info",
+        on ? "Ação: alarme do remédio ligado" : "Ação: alarme do remédio desligado",
+      );
+      setMsg({
+        ok: true,
+        t: `Alarme de ${r.name} ${on ? "ligado" : "desligado"}. Para o celular saber, toque em "Colocar alarmes no meu celular" na Agenda.`,
+      });
+    } catch {
+      setMsg({ ok: false, t: "Não consegui mudar o alarme. Tente de novo." });
+    }
+  };
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="lista" />}>
       <DataState q={meds}>
+        <Link to="/remedios" search={{ v: "novo" }} className={`${bigBtn("primary")} mb-4`}>
+          <Plus aria-hidden /> Cadastrar remédio
+        </Link>
+        {msg ? (
+          <div className="mb-4">
+            {msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox>}
+          </div>
+        ) : null}
+        {rows.length === 0 ? <p className="text-xl">Nenhum remédio cadastrado ainda.</p> : null}
         <ul className="space-y-3">
           {rows.map((r) => {
             const m = toMed(r);
@@ -430,6 +613,26 @@ function MedList() {
                   <p className="text-lg text-muted-foreground">Para: {r.purpose}</p>
                 ) : null}
                 {r.stock != null ? <p className="text-lg">Estoque: {r.stock}</p> : null}
+                {uso !== "as_needed" ? (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={alarmOn(r.frequency)}
+                    disabled={save.isPending}
+                    onClick={() => void toggleAlarm(r)}
+                    className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 text-left text-lg font-bold [&_svg]:size-7 ${
+                      alarmOn(r.frequency) ? "mod-tint mod-edge" : "bg-muted"
+                    }`}
+                  >
+                    {alarmOn(r.frequency) ? <Bell aria-hidden /> : <BellOff aria-hidden />}
+                    <span className="flex-1">
+                      Alarme {alarmOn(r.frequency) ? "ligado" : "desligado"}
+                    </span>
+                    <span className="text-base font-semibold underline">
+                      {alarmOn(r.frequency) ? "Desligar" : "Ligar"}
+                    </span>
+                  </button>
+                ) : null}
                 <div className="grid grid-cols-2 gap-2">
                   <Link
                     to="/remedios"
@@ -455,9 +658,6 @@ function MedList() {
             );
           })}
         </ul>
-        <Link to="/remedios" search={{ v: "novo" }} className={`${bigBtn("primary")} mt-4`}>
-          <Plus aria-hidden /> Cadastrar remédio
-        </Link>
       </DataState>
     </Screen>
   );
@@ -534,7 +734,8 @@ function MedForm({ editId, voz }: { editId?: string | undefined; voz: boolean })
         dosage: d,
         pills,
         times: uso === "as_needed" ? [] : [...times].sort(),
-        frequency: uso === "as_needed" ? { type: "as_needed" } : freq,
+        frequency:
+          uso === "as_needed" ? { type: "as_needed" } : withAlarm(freq, alarmOn(initialFreq)),
         purpose: purpose.trim() || null,
         doctor: doctor.trim() || null,
         start_date: start || dayKey(new Date()),
@@ -951,53 +1152,77 @@ function MedForm({ editId, voz }: { editId?: string | undefined; voz: boolean })
 }
 
 function Historico() {
-  const { meds, doses, medications, logs } = useMeds(7);
-  const days = [...Array(7)].map((_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    return d;
-  });
-  const rows = days.map((d) => {
-    const gs = groupsForDay(medications, d, logs);
-    const all = gs.flatMap((g) => g.items);
-    return {
-      d,
-      total: all.length,
-      taken: all.filter((i) => i.status === "taken").length,
-      missed: all.filter((i) => i.status === "skipped").length,
-    };
-  });
-  const total = rows.reduce((a, r) => a + r.total, 0);
-  const taken = rows.reduce((a, r) => a + r.taken, 0);
+  const { meds, doses, medications, logs, rows: medRows } = useMeds(30);
+  const [days, setDays] = useState(7);
+  const now = new Date();
+  const rows = doseHistory(medRows.map(toMedication), medications, logs, days, now);
+  const taken = rows.filter((r) => r.status === "taken").length;
+  const chip = (on: boolean) =>
+    `press flex min-h-14 items-center justify-center rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="historico" />}>
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
-        <p className="mb-4 text-2xl font-bold">
-          Últimos 7 dias: tomou {taken} de {total}.
-        </p>
-        <ul className="space-y-2">
-          {rows.map((r) => (
-            <li
-              key={r.d.toISOString()}
-              className="flex items-center gap-3 rounded-xl border-2 bg-card p-3 text-lg"
-            >
-              <span className="w-28 shrink-0 font-bold first-letter:uppercase">
-                {r.d.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric" })}
-              </span>
-              <span className="h-5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
-                <span
-                  className="mod-solid block h-full"
-                  style={{ width: `${r.total ? (r.taken / r.total) * 100 : 0}%` }}
-                />
-              </span>
-              <span className="w-20 shrink-0 text-right">
-                {r.taken}/{r.total}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-4">
+          <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
+            {[1, 7, 30].map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={days === n}
+                onClick={() => setDays(n)}
+                className={chip(days === n)}
+              >
+                {n === 1 ? "Hoje" : `${n} dias`}
+              </button>
+            ))}
+          </div>
+          <p className="text-2xl font-bold">
+            {days === 1 ? "Hoje" : `Últimos ${days} dias`}: tomou {taken} de {rows.length}.
+          </p>
+          {rows.length ? (
+            <>
+              <p className="text-base text-muted-foreground">
+                Da mais antiga para a mais recente. Arraste para o lado para ver todas as colunas.
+              </p>
+              <div className="overflow-x-auto rounded-2xl border-2 bg-card">
+                <table className="w-full min-w-[32rem] border-collapse text-left text-base">
+                  <caption className="sr-only">Histórico dos remédios</caption>
+                  <thead className="mod-tint">
+                    <tr>
+                      {["Medicamento", "Dose", "Data", "Horário", "Situação"].map((h) => (
+                        <th key={h} scope="col" className="px-3 py-3 font-bold">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.key} className="border-t-2 align-top">
+                        <td className="px-3 py-3 font-bold">{r.name}</td>
+                        <td className="px-3 py-3">{r.dosage}</td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          {r.date.split("-").reverse().join("/")}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 tabular-nums">
+                          {r.time.replace(":", "h")}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 font-bold">
+                          <span aria-hidden>{HIST_ICON[r.status]} </span>
+                          {HIST_TEXT[r.status]}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p className="text-xl">Nenhuma dose neste período.</p>
+          )}
+        </div>
       </DataState>
     </Screen>
   );

@@ -3,7 +3,7 @@ import { BarChart3 } from "lucide-react";
 
 /**
  * Abas de cada parte do app. Ficam no topo da tela e não saem do lugar ao rolar
- * (use pela prop `tabs` do Screen). A última aba é sempre "Relatório".
+ * (use pela prop `tabs` do Screen). A última aba é sempre "Relatórios".
  */
 export function ModuleTabs({ children, label }: { children: ReactNode; label: string }) {
   return (
@@ -17,11 +17,11 @@ export function ModuleTabs({ children, label }: { children: ReactNode; label: st
 export const tabCls = (on: boolean) =>
   `press flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1 text-center text-base font-bold leading-tight [&_svg]:size-6 [&_svg]:shrink-0 ${on ? "mod-solid mod-edge" : "bg-card"}`;
 
-/** Conteúdo padrão da aba "Relatório". */
+/** Conteúdo padrão da aba "Relatórios". */
 export function ReportTabLabel() {
   return (
     <>
-      <BarChart3 aria-hidden /> Relatório
+      <BarChart3 aria-hidden /> Relatórios
     </>
   );
 }
