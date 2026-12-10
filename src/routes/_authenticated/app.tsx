@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Siren, UserRound } from "lucide-react";
+import { BarChart3, Siren, UserRound } from "lucide-react";
 import { MODS } from "@/lib/modules";
 import { Logo } from "@/components/logo";
 import { useMeds } from "@/lib/meds-data";
@@ -131,6 +131,25 @@ function Home() {
           })}
         </ul>
       </nav>
+
+      <Link
+        to="/relatorios"
+        search={{ p: "remedios", d: 30 }}
+        className="press mod-neutro mt-3 flex min-h-20 items-center gap-4 rounded-2xl border-2 mod-edge bg-card p-3"
+      >
+        <span
+          className="mod-solid flex size-14 shrink-0 items-center justify-center rounded-2xl"
+          aria-hidden
+        >
+          <BarChart3 className="size-8" />
+        </span>
+        <span className="leading-tight">
+          <span className="block text-xl font-bold">Relatórios e gráficos</span>
+          <span className="block text-base text-muted-foreground">
+            Histórico em gráfico, PDF e Excel para enviar no WhatsApp
+          </span>
+        </span>
+      </Link>
 
       {/* SOS fica separado, abaixo do conteúdo, para não ser tocado sem querer.
           Ao tocar, ainda há 5 segundos para cancelar. */}

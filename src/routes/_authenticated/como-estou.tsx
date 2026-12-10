@@ -14,6 +14,7 @@ import {
   Siren,
 } from "lucide-react";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
+import { ReportsLink } from "@/components/reports-link";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { isMissing, useList, useSave } from "@/lib/db";
@@ -774,6 +775,7 @@ function Historico() {
         <Link to="/como-estou" search={{ v: "sentir" }} className={bigBtn("primary")}>
           Anotar como estou
         </Link>
+        <ReportsLink area="como" />
       </div>
     </DataState>
   );

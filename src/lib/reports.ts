@@ -1,0 +1,768 @@
+// Relatórios do Cuidar+ (puros e testáveis): para cada parte do app monta o resumo,
+// os gráficos, as abas do Excel e o PDF a partir dos dados já carregados.
+
+import {
+  groupsForDay,
+  nowKey,
+  usageOf,
+  USAGE_LABEL,
+  type DoseLog,
+  type Medication,
+} from "@/lib/med-schedule";
+import {
+  byDoctor,
+  gaps,
+  isPast,
+  notesText,
+  parseNotes,
+  spanText,
+  type Appt,
+} from "@/lib/appointments";
+import { buildPdf, buildXlsx, type PdfBlock, type Sheet } from "@/lib/report-files";
+
+export type AreaKey = "remedios" | "como" | "consultas" | "atividades" | "familia";
+
+export const AREAS: { key: AreaKey; title: string; mod: AreaKey | "como" }[] = [
+  { key: "remedios", title: "Remédios", mod: "remedios" },
+  { key: "como", title: "Como estou", mod: "como" },
+  { key: "consultas", title: "Consultas", mod: "consultas" },
+  { key: "atividades", title: "Atividades", mod: "atividades" },
+  { key: "familia", title: "Família", mod: "familia" },
+];
+
+export const PERIODS = [
+  { days: 7, label: "7 dias" },
+  { days: 30, label: "30 dias" },
+  { days: 90, label: "3 meses" },
+  { days: 365, label: "1 ano" },
+];
+
+export type Chart = {
+  title: string;
+  /** true = linha do tempo (dia/semana/mês); senão, comparação entre itens. */
+  time?: boolean;
+  unit?: string;
+  items: { label: string; value: number }[];
+};
+
+export type Report = {
+  area: AreaKey;
+  title: string;
+  period: string;
+  /** Frases curtas (tela, PDF e WhatsApp). */
+  summary: string[];
+  charts: Chart[];
+  sheets: Sheet[];
+  /** Blocos extras do PDF (tabelas), depois do resumo e dos gráficos. */
+  tables: { heading: string; head: string[]; rows: (string | number | null)[][] }[];
+};
+
+const DAY = 86400000;
+const pad = (n: number) => String(n).padStart(2, "0");
+const dKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const fmtDate = (iso: string) => {
+  const d = new Date(iso.length === 10 ? `${iso}T12:00` : iso);
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+};
+const fmtTime = (iso: string) => {
+  const d = new Date(iso);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const shortDay = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+
+export function periodText(days: number, now: Date): string {
+  const from = new Date(now.getTime() - (days - 1) * DAY);
+  return `${fmtDate(dKey(from))} a ${fmtDate(dKey(now))}`;
+}
+
+/** Junta valores por dia (ou por semana/mês quando o período é longo) para o gráfico. */
+function bucketize(
+  points: { at: Date; value: number }[],
+  days: number,
+  now: Date,
+  mode: "sum" | "avg",
+): { label: string; value: number }[] {
+  const unit = days <= 31 ? "day" : days <= 120 ? "week" : "month";
+  const buckets: { key: string; label: string; sum: number; n: number }[] = [];
+  const keyOf = (d: Date) => {
+    if (unit === "day") return dKey(d);
+    if (unit === "month") return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+    const monday = new Date(d);
+    monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return dKey(monday);
+  };
+  const labelOf = (d: Date) => {
+    if (unit === "day") return shortDay(d);
+    if (unit === "month")
+      return d.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(".", "");
+    const monday = new Date(d);
+    monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return `sem. ${shortDay(monday)}`;
+  };
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * DAY);
+    const k = keyOf(d);
+    if (!buckets.some((b) => b.key === k))
+      buckets.push({ key: k, label: labelOf(d), sum: 0, n: 0 });
+  }
+  for (const p of points) {
+    const b = buckets.find((x) => x.key === keyOf(p.at));
+    if (!b) continue;
+    b.sum += p.value;
+    b.n += 1;
+  }
+  return buckets.map((b) => ({
+    label: b.label,
+    value: mode === "avg" ? (b.n ? Math.round((b.sum / b.n) * 10) / 10 : 0) : b.sum,
+  }));
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  taken: "Tomou",
+  skipped: "Não tomou",
+  snoozed: "Adiou",
+  pending: "Sem resposta",
+};
+
+// ---------- Remédios ----------
+
+export function medsReport(
+  meds: Medication[],
+  logs: DoseLog[],
+  days: number,
+  now = new Date(),
+): Report {
+  const nowK = nowKey(now);
+  const doses: { day: Date; time: string; med: Medication; status: string }[] = [];
+  const daily: { at: Date; value: number }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * DAY);
+    const items = groupsForDay(meds, d, logs)
+      .filter((g) => g.scheduledFor <= nowK)
+      .flatMap((g) =>
+        g.items.map((it) => ({ day: d, time: g.time, med: it.med, status: it.status })),
+      );
+    doses.push(...items);
+    if (items.length)
+      daily.push({
+        at: d,
+        value: pct(items.filter((x) => x.status === "taken").length, items.length),
+      });
+  }
+  const taken = doses.filter((d) => d.status === "taken").length;
+  const missed = doses.filter((d) => d.status === "skipped").length;
+  const noAnswer = doses.filter((d) => d.status === "pending").length;
+  const asNeeded = logs.filter((l) => {
+    const m = meds.find((x) => x.id === l.medicationId);
+    return (
+      m?.frequency.type === "as_needed" &&
+      l.status === "taken" &&
+      new Date(l.scheduledFor).getTime() > now.getTime() - days * DAY
+    );
+  });
+  const perMed = meds
+    .map((m) => {
+      const mine = doses.filter((d) => d.med.id === m.id);
+      return { m, total: mine.length, taken: mine.filter((d) => d.status === "taken").length };
+    })
+    .filter((x) => x.total);
+  const summary = [
+    `${meds.length} remédio(s) cadastrado(s).`,
+    doses.length
+      ? `Tomou ${taken} de ${doses.length} doses (${pct(taken, doses.length)}%).`
+      : "Nenhuma dose marcada no período.",
+    ...(missed ? [`Não tomou ${missed} dose(s).`] : []),
+    ...(noAnswer ? [`${noAnswer} dose(s) ficaram sem resposta.`] : []),
+    ...(asNeeded.length
+      ? [`Remédios "só quando precisar": tomou ${asNeeded.length} vez(es).`]
+      : []),
+  ];
+  const doseRows = doses
+    .slice()
+    .reverse()
+    .map((d) => [
+      fmtDate(dKey(d.day)),
+      d.time,
+      d.med.name,
+      d.med.dosage,
+      STATUS_LABEL[d.status] ?? d.status,
+    ]);
+  const medRows = meds.map((m) => [
+    m.name,
+    m.dosage,
+    m.pills,
+    m.frequency.type === "as_needed" ? "Quando precisar" : m.times.join(", "),
+    USAGE_LABEL[usageOf(m)],
+    m.purpose ?? "",
+    m.stock ?? "",
+  ]);
+  const perMedRows = perMed.map((x) => [x.m.name, x.total, x.taken, `${pct(x.taken, x.total)}%`]);
+  return {
+    area: "remedios",
+    title: "Relatório de remédios",
+    period: periodText(days, now),
+    summary,
+    charts: [
+      {
+        title: "Doses tomadas (%)",
+        time: true,
+        unit: "%",
+        items: bucketize(daily, days, now, "avg"),
+      },
+      {
+        title: "Doses tomadas por remédio (%)",
+        unit: "%",
+        items: perMed.map((x) => ({ label: x.m.name, value: pct(x.taken, x.total) })),
+      },
+    ],
+    sheets: [
+      { name: "Doses", rows: [["Dia", "Horário", "Remédio", "Dose", "Situação"], ...doseRows] },
+      { name: "Por remédio", rows: [["Remédio", "Doses", "Tomou", "%"], ...perMedRows] },
+      {
+        name: "Remédios",
+        rows: [
+          ["Remédio", "Dose", "Por vez", "Horários", "Tipo de uso", "Para que serve", "Estoque"],
+          ...medRows,
+        ],
+      },
+    ],
+    tables: [
+      {
+        heading: "Remédios em uso",
+        head: ["Remédio", "Dose", "Horários", "Tipo de uso"],
+        rows: medRows.map((r) => [r[0] ?? "", r[1] ?? "", r[3] ?? "", r[4] ?? ""]),
+      },
+      {
+        heading: "Doses do período",
+        head: ["Dia", "Horário", "Remédio", "Situação"],
+        rows: doseRows.map((r) => [r[0] ?? "", r[1] ?? "", r[2] ?? "", r[4] ?? ""]),
+      },
+    ],
+  };
+}
+
+// ---------- Como estou ----------
+
+export type SymptomRep = {
+  symptom: string;
+  intensity: number | null;
+  body_region?: string | null;
+  factors?: string[] | null;
+  logged_at: string;
+  latitude?: number | null;
+  longitude?: number | null;
+};
+export type VitalRep = {
+  tipo: string;
+  valor: number;
+  valor2?: number | null;
+  unidade: string;
+  medido_em: string;
+};
+
+const VITAL_NAMES: Record<string, string> = {
+  pressao: "Pressão",
+  glicemia: "Glicemia",
+  batimentos: "Batimentos",
+  saturacao: "Saturação",
+  temperatura: "Temperatura",
+  peso: "Peso",
+  passos: "Passos",
+  sono: "Sono",
+};
+
+export function healthReport(
+  symptoms: SymptomRep[],
+  vitals: VitalRep[],
+  days: number,
+  now = new Date(),
+): Report {
+  const since = now.getTime() - days * DAY;
+  const sym = symptoms.filter((s) => new Date(s.logged_at).getTime() > since);
+  const vit = vitals.filter((v) => new Date(v.medido_em).getTime() > since);
+  const real = sym.filter((s) => s.symptom !== "Estou bem");
+  const counts = new Map<string, { n: number; max: number }>();
+  for (const s of real) {
+    const c = counts.get(s.symptom) ?? { n: 0, max: 0 };
+    counts.set(s.symptom, { n: c.n + 1, max: Math.max(c.max, s.intensity ?? 0) });
+  }
+  const top = [...counts.entries()].sort((a, b) => b[1].n - a[1].n);
+  const charts: Chart[] = [
+    {
+      title: "Sintomas anotados",
+      time: true,
+      items: bucketize(
+        real.map((s) => ({ at: new Date(s.logged_at), value: 1 })),
+        days,
+        now,
+        "sum",
+      ),
+    },
+    {
+      title: "Sintomas mais anotados",
+      items: top.slice(0, 8).map(([k, c]) => ({ label: k, value: c.n })),
+    },
+  ];
+  const kinds = [...new Set(vit.map((v) => v.tipo))];
+  const vitalSummary: string[] = [];
+  for (const k of kinds) {
+    const list = vit.filter((v) => v.tipo === k);
+    const avg = list.reduce((a, v) => a + v.valor, 0) / list.length;
+    const avg2 = list.filter((v) => v.valor2 != null);
+    const unit = list[0]?.unidade ?? "";
+    const name = VITAL_NAMES[k] ?? k;
+    vitalSummary.push(
+      k === "pressao" && avg2.length
+        ? `${name}: média ${Math.round(avg)}/${Math.round(avg2.reduce((a, v) => a + (v.valor2 ?? 0), 0) / avg2.length)} ${unit} (${list.length} medições).`
+        : `${name}: média ${Math.round(avg * 10) / 10} ${unit} (${list.length} medições).`,
+    );
+    if (k === "pressao" || k === "glicemia")
+      charts.push({
+        title: `${name} (média${k === "pressao" ? " da máxima" : ""})`,
+        unit: ` ${unit}`,
+        time: true,
+        items: bucketize(
+          list.map((v) => ({ at: new Date(v.medido_em), value: v.valor })),
+          days,
+          now,
+          "avg",
+        ),
+      });
+  }
+  const symRows = sym
+    .slice()
+    .sort((a, b) => b.logged_at.localeCompare(a.logged_at))
+    .map((s) => [
+      fmtDate(s.logged_at),
+      fmtTime(s.logged_at),
+      s.symptom,
+      s.intensity ?? "",
+      s.body_region ?? "",
+      (s.factors ?? []).join(", "),
+      s.latitude != null && s.longitude != null ? `${s.latitude}, ${s.longitude}` : "",
+    ]);
+  const vitRows = vit
+    .slice()
+    .sort((a, b) => b.medido_em.localeCompare(a.medido_em))
+    .map((v) => [
+      fmtDate(v.medido_em),
+      fmtTime(v.medido_em),
+      VITAL_NAMES[v.tipo] ?? v.tipo,
+      v.valor2 != null ? `${v.valor}/${v.valor2}` : v.valor,
+      v.unidade,
+    ]);
+  return {
+    area: "como",
+    title: "Relatório: como estou",
+    period: periodText(days, now),
+    summary: [
+      real.length ? `${real.length} sintoma(s) anotado(s).` : "Nenhum sintoma anotado no período.",
+      ...top
+        .slice(0, 3)
+        .map(([k, c]) => `${k}: ${c.n} vez(es)${c.max ? `, mais forte ${c.max}/10` : ""}.`),
+      ...vitalSummary,
+    ],
+    charts,
+    sheets: [
+      {
+        name: "Sintomas",
+        rows: [
+          [
+            "Dia",
+            "Hora",
+            "Sintoma",
+            "Intensidade (0-10)",
+            "Onde",
+            "Junto com",
+            "Local (lat, long)",
+          ],
+          ...symRows,
+        ],
+      },
+      { name: "Medições", rows: [["Dia", "Hora", "Medição", "Valor", "Unidade"], ...vitRows] },
+      {
+        name: "Resumo por sintoma",
+        rows: [["Sintoma", "Vezes", "Mais forte"], ...top.map(([k, c]) => [k, c.n, c.max || ""])],
+      },
+    ],
+    tables: [
+      {
+        heading: "Sintomas",
+        head: ["Dia", "Hora", "Sintoma", "Intensidade", "Onde"],
+        rows: symRows.map((r) => r.slice(0, 5) as (string | number)[]),
+      },
+      { heading: "Medições", head: ["Dia", "Hora", "Medição", "Valor", "Unidade"], rows: vitRows },
+    ],
+  };
+}
+
+// ---------- Consultas ----------
+
+export function apptsReport(appts: Appt[], days: number, now = new Date()): Report {
+  const since = now.getTime() - days * DAY;
+  const g = gaps(appts);
+  const inPeriod = appts
+    .filter((a) => new Date(a.starts_at).getTime() > since)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const done = inPeriod.filter((a) => isPast(a, now));
+  const next = appts
+    .filter((a) => !isPast(a, now))
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const docs = byDoctor(appts, now);
+  const rows = inPeriod.map((a) => {
+    const n = parseNotes(a.notes);
+    const gap = g[a.id];
+    return [
+      fmtDate(a.starts_at),
+      fmtTime(a.starts_at),
+      a.doctor,
+      a.specialty ?? "",
+      a.place ?? "",
+      gap?.any != null ? gap.any : "",
+      gap?.sameDoctor != null ? gap.sameDoctor : "",
+      notesText(n),
+      n.after?.said ?? "",
+      n.after?.exams ?? "",
+      n.after?.meds ?? "",
+      n.after?.returnDate ? fmtDate(n.after.returnDate) : (n.after?.returnIn ?? ""),
+      a.questions.join(" | "),
+    ];
+  });
+  const docRows = docs.map((d) => [
+    d.doctor,
+    d.specialty ?? "",
+    d.total,
+    d.last ? fmtDate(d.last.starts_at) : "",
+    d.next ? fmtDate(d.next.starts_at) : "",
+    d.avgDays != null ? d.avgDays : "",
+  ]);
+  return {
+    area: "consultas",
+    title: "Relatório de consultas",
+    period: periodText(days, now),
+    summary: [
+      `${done.length} consulta(s) feita(s) no período.`,
+      next[0]
+        ? `Próxima: ${next[0].doctor}, ${fmtDate(next[0].starts_at)} às ${fmtTime(next[0].starts_at).replace(":", "h")}.`
+        : "Nenhuma consulta marcada.",
+      ...docs
+        .filter((d) => d.avgDays != null)
+        .slice(0, 4)
+        .map((d) => `${d.doctor}: em média a cada ${spanText(d.avgDays ?? 0)}.`),
+    ],
+    charts: [
+      {
+        title: "Consultas",
+        time: true,
+        items: bucketize(
+          inPeriod.map((a) => ({ at: new Date(a.starts_at), value: 1 })),
+          days,
+          now,
+          "sum",
+        ),
+      },
+      {
+        title: "Consultas por médico",
+        items: docs.slice(0, 8).map((d) => ({ label: d.doctor, value: d.total })),
+      },
+    ],
+    sheets: [
+      {
+        name: "Consultas",
+        rows: [
+          [
+            "Dia",
+            "Hora",
+            "Médico",
+            "Especialidade",
+            "Endereço",
+            "Dias desde a anterior",
+            "Dias desde a anterior (mesmo médico)",
+            "Observação",
+            "O que o médico disse",
+            "Exames",
+            "Mudança de remédio",
+            "Retorno",
+            "Perguntas",
+          ],
+          ...rows,
+        ],
+      },
+      {
+        name: "Por médico",
+        rows: [
+          [
+            "Médico",
+            "Especialidade",
+            "Consultas",
+            "Última",
+            "Próxima",
+            "Média de dias entre consultas",
+          ],
+          ...docRows,
+        ],
+      },
+    ],
+    tables: [
+      {
+        heading: "Consultas do período",
+        head: ["Dia", "Médico", "Especialidade", "Dias desde a anterior", "Retorno"],
+        rows: rows.map((r) => [r[0] ?? "", r[2] ?? "", r[3] ?? "", r[5] ?? "", r[11] ?? ""]),
+      },
+      {
+        heading: "Por médico",
+        head: ["Médico", "Consultas", "Última", "Próxima", "Média (dias)"],
+        rows: docRows.map((r) => [r[0] ?? "", r[2] ?? "", r[3] ?? "", r[4] ?? "", r[5] ?? ""]),
+      },
+    ],
+  };
+}
+
+// ---------- Atividades ----------
+
+export type ActivityRep = {
+  kind: string;
+  starts_at: string;
+  friend_name?: string | null;
+  friend_phone?: string | null;
+  place?: string | null;
+};
+
+export const ACTIVITY_LABEL: Record<string, string> = {
+  caminhada: "Caminhada",
+  ginastica: "Ginástica",
+  hidroginastica: "Hidroginástica",
+  danca: "Dança",
+  cafe: "Café",
+  jogo: "Jogo",
+  missa: "Missa / Culto",
+  passeio: "Passeio",
+};
+
+export function activitiesReport(acts: ActivityRep[], days: number, now = new Date()): Report {
+  const since = now.getTime() - days * DAY;
+  const list = acts
+    .filter((a) => new Date(a.starts_at).getTime() > since)
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const byKind = new Map<string, number>();
+  for (const a of list) byKind.set(a.kind, (byKind.get(a.kind) ?? 0) + 1);
+  const withFriend = list.filter((a) => a.friend_name || a.friend_phone).length;
+  const rows = list.map((a) => [
+    fmtDate(a.starts_at),
+    fmtTime(a.starts_at),
+    ACTIVITY_LABEL[a.kind] ?? a.kind,
+    a.friend_name ?? "",
+    a.friend_phone ?? "",
+    a.place ?? "",
+  ]);
+  return {
+    area: "atividades",
+    title: "Relatório de atividades",
+    period: periodText(days, now),
+    summary: [
+      list.length
+        ? `${list.length} atividade(s) marcada(s).`
+        : "Nenhuma atividade marcada no período.",
+      ...(withFriend ? [`${withFriend} com amigo ou familiar.`] : []),
+      ...[...byKind.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([k, n]) => `${ACTIVITY_LABEL[k] ?? k}: ${n} vez(es).`),
+    ],
+    charts: [
+      {
+        title: "Atividades",
+        time: true,
+        items: bucketize(
+          list.map((a) => ({ at: new Date(a.starts_at), value: 1 })),
+          days,
+          now,
+          "sum",
+        ),
+      },
+      {
+        title: "Por tipo",
+        items: [...byKind.entries()].map(([k, n]) => ({ label: ACTIVITY_LABEL[k] ?? k, value: n })),
+      },
+    ],
+    sheets: [
+      {
+        name: "Atividades",
+        rows: [["Dia", "Hora", "Atividade", "Amigo", "Celular do amigo", "Local"], ...rows],
+      },
+    ],
+    tables: [
+      {
+        heading: "Atividades",
+        head: ["Dia", "Hora", "Atividade", "Amigo"],
+        rows: rows.map((r) => r.slice(0, 4)),
+      },
+    ],
+  };
+}
+
+// ---------- Família ----------
+
+export type ContactRep = { name: string; relation: string | null; phone: string; priority: number };
+export type CareLinkRep = {
+  name: string;
+  relation: string | null;
+  role: string;
+  member_id: string | null;
+  can_meds: boolean;
+  can_symptoms: boolean;
+  can_vitals: boolean;
+  can_appointments: boolean;
+};
+
+const fmtPhone = (p: string) => {
+  const d = p.replace(/\D/g, "");
+  return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : p;
+};
+
+export function familyReport(
+  contacts: ContactRep[],
+  links: CareLinkRep[],
+  now = new Date(),
+): Report {
+  const sorted = [...contacts].sort((a, b) => a.priority - b.priority);
+  const byRel = new Map<string, number>();
+  for (const c of contacts)
+    byRel.set(c.relation || "Sem parentesco", (byRel.get(c.relation || "Sem parentesco") ?? 0) + 1);
+  const yes = (b: boolean) => (b ? "Sim" : "Não");
+  const contactRows = sorted.map((c, i) => [i + 1, c.name, c.relation ?? "", fmtPhone(c.phone)]);
+  const linkRows = links.map((l) => [
+    l.name,
+    l.relation ?? "",
+    l.role,
+    l.member_id ? "Aceitou" : "Convite enviado",
+    yes(l.can_meds),
+    yes(l.can_symptoms),
+    yes(l.can_vitals),
+    yes(l.can_appointments),
+  ]);
+  return {
+    area: "familia",
+    title: "Relatório da família",
+    period: `Situação em ${fmtDate(dKey(now))}`,
+    summary: [
+      contacts.length
+        ? `${contacts.length} pessoa(s) recebem o SOS. Primeira da lista: ${sorted[0]?.name ?? ""}.`
+        : "Ninguém cadastrado para receber o SOS.",
+      ...(links.length ? [`${links.length} pessoa(s) acompanham pelo app.`] : []),
+    ],
+    charts: [
+      {
+        title: "Contatos por parentesco",
+        items: [...byRel.entries()].map(([k, n]) => ({ label: k, value: n })),
+      },
+    ],
+    sheets: [
+      {
+        name: "Contatos do SOS",
+        rows: [["Ordem", "Nome", "Parentesco", "Celular"], ...contactRows],
+      },
+      {
+        name: "Quem acompanha",
+        rows: [
+          [
+            "Nome",
+            "Parentesco",
+            "Papel",
+            "Situação",
+            "Remédios",
+            "Sintomas",
+            "Medições",
+            "Consultas",
+          ],
+          ...linkRows,
+        ],
+      },
+    ],
+    tables: [
+      {
+        heading: "Contatos do SOS (na ordem)",
+        head: ["Ordem", "Nome", "Parentesco", "Celular"],
+        rows: contactRows,
+      },
+      {
+        heading: "Quem acompanha pelo app",
+        head: ["Nome", "Parentesco", "Situação"],
+        rows: linkRows.map((r) => [r[0] ?? "", r[1] ?? "", r[3] ?? ""]),
+      },
+    ],
+  };
+}
+
+// ---------- Arquivos ----------
+
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+export function fileBase(r: Report, person: string | undefined, now = new Date()): string {
+  return [
+    "cuidar",
+    slug(r.title.replace(/^Relatório( de| da|:)?\s*/i, "")),
+    person ? slug(person.split(" ")[0] ?? "") : "",
+    dKey(now),
+  ]
+    .filter(Boolean)
+    .join("-");
+}
+
+export function reportPdf(r: Report, person: string | undefined, now = new Date()): Uint8Array {
+  const blocks: PdfBlock[] = [
+    { kind: "heading", text: "Resumo" },
+    ...r.summary.map((t) => ({ kind: "text" as const, text: `• ${t}` })),
+    ...r.charts
+      .filter((c) => c.items.length)
+      .map((c) => ({
+        kind: "bars" as const,
+        title: c.title,
+        items: c.items,
+        ...(c.unit ? { unit: c.unit } : {}),
+      })),
+    ...r.tables.flatMap((t) => [
+      { kind: "heading" as const, text: t.heading },
+      { kind: "table" as const, head: t.head, rows: t.rows },
+    ]),
+  ];
+  return buildPdf(
+    { title: `${r.title}${person ? ` — ${person}` : ""}`, subtitle: r.period, blocks },
+    now,
+  );
+}
+
+export function reportXlsx(r: Report, person: string | undefined): Uint8Array {
+  return buildXlsx([
+    {
+      name: "Resumo",
+      rows: [
+        [r.title],
+        [person ? `Pessoa: ${person}` : ""],
+        [`Período: ${r.period}`],
+        [],
+        ...r.summary.map((s) => [s]),
+      ],
+    },
+    ...r.sheets,
+  ]);
+}
+
+/** Texto curto para mandar no WhatsApp junto com o arquivo. */
+export function whatsappText(r: Report, person: string | undefined): string {
+  return [
+    `*${r.title}${person ? ` — ${person}` : ""}*`,
+    r.period,
+    "",
+    ...r.summary.map((s) => `• ${s}`),
+    "",
+    "Enviado pelo Cuidar+",
+  ].join("\n");
+}

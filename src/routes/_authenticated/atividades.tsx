@@ -13,6 +13,7 @@ import {
   Plus,
 } from "lucide-react";
 import { BigButton, Screen, Success, bigBtn } from "@/components/big-ui";
+import { ReportsLink } from "@/components/reports-link";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { profileQuery } from "@/lib/profile";
 import { buildIcs, downloadIcs, whatsappLink } from "@/lib/phone-links";
@@ -185,6 +186,7 @@ function Atividades() {
               </button>
             ))}
           </div>
+          <ReportsLink area="atividades" />
         </div>
       </Screen>
     );

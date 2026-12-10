@@ -16,8 +16,11 @@ import {
   Infinity as InfinityIcon,
   CalendarRange,
   HandHelping,
+  Clock,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
+import { ReportsLink } from "@/components/reports-link";
+import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DoseGroupCard, DoseGroupScreen } from "@/components/dose-group";
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
@@ -488,6 +491,8 @@ function MedForm({ editId, voz }: { editId?: string | undefined; voz: boolean })
   );
   const [err, setErr] = useState<string | null>(null);
   const [wizard, setWizard] = useState(voz);
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [other, setOther] = useState("");
   useEffect(() => {
     if (voz) setWizard(true);
   }, [voz]);
@@ -800,18 +805,39 @@ function MedForm({ editId, voz }: { editId?: string | undefined; voz: boolean })
                     </button>
                   ))}
                 </div>
-                <label className="block text-lg">
-                  Outro horário:
-                  <input
-                    type="time"
-                    className="ml-2 min-h-12 rounded-xl border-2 bg-card px-2 text-lg"
-                    onChange={(e) =>
-                      e.target.value &&
-                      !times.includes(e.target.value) &&
-                      setTimes([...times, e.target.value])
-                    }
-                  />
-                </label>
+                {otherOpen ? (
+                  <div className="space-y-3 rounded-2xl border-2 p-3">
+                    <EasyTime label="Outro horário" value={other} onChange={setOther} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <BigButton
+                        type="button"
+                        variant="secondary"
+                        disabled={!other}
+                        onClick={() => {
+                          if (other && !times.includes(other)) setTimes([...times, other]);
+                          setOther("");
+                          setOtherOpen(false);
+                        }}
+                      >
+                        Adicionar {other ? other.replace(":", "h").replace("h00", "h") : ""}
+                      </BigButton>
+                      <BigButton
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setOther("");
+                          setOtherOpen(false);
+                        }}
+                      >
+                        Cancelar
+                      </BigButton>
+                    </div>
+                  </div>
+                ) : (
+                  <BigButton type="button" variant="outline" onClick={() => setOtherOpen(true)}>
+                    <Clock aria-hidden /> Outro horário
+                  </BigButton>
+                )}
                 {times
                   .filter((t) => !COMMON_TIMES.includes(t))
                   .map((t) => (
@@ -927,6 +953,7 @@ function Historico() {
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
       <Tabs v="historico" />
+      <ReportsLink area="remedios" className="mb-4" />
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >

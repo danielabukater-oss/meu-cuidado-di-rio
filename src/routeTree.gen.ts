@@ -23,6 +23,7 @@ import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authen
 import { Route as AuthenticatedConsultasRouteImport } from './routes/_authenticated/consultas'
 import { Route as AuthenticatedEmBreveRouteImport } from './routes/_authenticated/em-breve'
 import { Route as AuthenticatedFamiliaRouteImport } from './routes/_authenticated/familia'
+import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedRemediosRouteImport } from './routes/_authenticated/remedios'
 import { Route as AuthenticatedSosRouteImport } from './routes/_authenticated/sos'
 
@@ -96,6 +97,11 @@ const AuthenticatedFamiliaRoute = AuthenticatedFamiliaRouteImport.update({
   path: '/familia',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
+  id: '/relatorios',
+  path: '/relatorios',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedRemediosRoute = AuthenticatedRemediosRouteImport.update({
   id: '/remedios',
   path: '/remedios',
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/consultas': typeof AuthenticatedConsultasRoute
   '/em-breve': typeof AuthenticatedEmBreveRoute
   '/familia': typeof AuthenticatedFamiliaRoute
+  '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/remedios': typeof AuthenticatedRemediosRoute
   '/sos': typeof AuthenticatedSosRoute
 }
@@ -138,6 +145,7 @@ export interface FileRoutesByTo {
   '/consultas': typeof AuthenticatedConsultasRoute
   '/em-breve': typeof AuthenticatedEmBreveRoute
   '/familia': typeof AuthenticatedFamiliaRoute
+  '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/remedios': typeof AuthenticatedRemediosRoute
   '/sos': typeof AuthenticatedSosRoute
 }
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/_authenticated/consultas': typeof AuthenticatedConsultasRoute
   '/_authenticated/em-breve': typeof AuthenticatedEmBreveRoute
   '/_authenticated/familia': typeof AuthenticatedFamiliaRoute
+  '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/remedios': typeof AuthenticatedRemediosRoute
   '/_authenticated/sos': typeof AuthenticatedSosRoute
 }
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/consultas'
     | '/em-breve'
     | '/familia'
+    | '/relatorios'
     | '/remedios'
     | '/sos'
   fileRoutesByTo: FileRoutesByTo
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/consultas'
     | '/em-breve'
     | '/familia'
+    | '/relatorios'
     | '/remedios'
     | '/sos'
   id:
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/_authenticated/consultas'
     | '/_authenticated/em-breve'
     | '/_authenticated/familia'
+    | '/_authenticated/relatorios'
     | '/_authenticated/remedios'
     | '/_authenticated/sos'
   fileRoutesById: FileRoutesById
@@ -323,6 +335,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFamiliaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/relatorios': {
+      id: '/_authenticated/relatorios'
+      path: '/relatorios'
+      fullPath: '/relatorios'
+      preLoaderRoute: typeof AuthenticatedRelatoriosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/remedios': {
       id: '/_authenticated/remedios'
       path: '/remedios'
@@ -350,6 +369,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedConsultasRoute: typeof AuthenticatedConsultasRoute
   AuthenticatedEmBreveRoute: typeof AuthenticatedEmBreveRoute
   AuthenticatedFamiliaRoute: typeof AuthenticatedFamiliaRoute
+  AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedRemediosRoute: typeof AuthenticatedRemediosRoute
   AuthenticatedSosRoute: typeof AuthenticatedSosRoute
 }
@@ -364,6 +384,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedConsultasRoute: AuthenticatedConsultasRoute,
   AuthenticatedEmBreveRoute: AuthenticatedEmBreveRoute,
   AuthenticatedFamiliaRoute: AuthenticatedFamiliaRoute,
+  AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedRemediosRoute: AuthenticatedRemediosRoute,
   AuthenticatedSosRoute: AuthenticatedSosRoute,
 }

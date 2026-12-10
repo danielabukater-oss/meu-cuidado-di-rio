@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Users, Phone, MessageCircle, Trash2, Plus, ArrowUp, Siren, Mic } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
+import { ReportsLink } from "@/components/reports-link";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { parsePhone } from "@/lib/voice-tools";
@@ -256,6 +257,7 @@ function Familia() {
             <Plus aria-hidden /> Adicionar pessoa
           </BigButton>
         )}
+        <ReportsLink area="familia" className="mt-3" />
       </DataState>
     </Screen>
   );
