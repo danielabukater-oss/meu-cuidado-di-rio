@@ -12,9 +12,24 @@ export type Appt = {
   notes: string | null;
 };
 
+export type VisitKind = "primeira" | "retorno";
+
+/** Registro da consulta ("Registrar consulta"). Tudo opcional, menos `at`. */
 export type AfterVisit = {
-  /** O que o médico disse. */
+  /** Foi realizada? Sem resposta = pendente de confirmação. */
+  done?: boolean;
+  /** Primeira consulta ou retorno. */
+  kind?: VisitKind;
+  /** Orientações do médico (o que o médico disse). */
   said?: string;
+  /** Recomendações e próximos passos. */
+  next?: string;
+  /** Valor da consulta em reais (opcional). */
+  price?: number;
+  /** Foi paga? */
+  paid?: boolean;
+  /** Observações do registro. */
+  notes?: string;
   /** Exames pedidos. */
   exams?: string;
   /** Mudança de remédio. */
@@ -136,6 +151,123 @@ export const isPast = (a: Appt, now: Date) =>
   new Date(a.starts_at).getTime() < now.getTime() - 3 * 3600000;
 
 const byDate = (a: Appt, b: Appt) => a.starts_at.localeCompare(b.starts_at);
+
+// ---------- Registro, Próximas e Histórico ----------
+
+/** Já foi registrada (a pessoa respondeu se foi realizada)? */
+export const isRegistered = (a: Appt) => typeof parseNotes(a.notes).after?.done === "boolean";
+
+export type VisitStatus = "proxima" | "pendente" | "realizada" | "nao_realizada";
+
+/**
+ * Situação da consulta. Passar da data NÃO quer dizer que foi realizada: fica "pendente"
+ * até a pessoa responder.
+ */
+export function visitStatus(a: Appt, now: Date): VisitStatus {
+  const done = parseNotes(a.notes).after?.done;
+  if (done === true) return "realizada";
+  if (done === false) return "nao_realizada";
+  return isPast(a, now) ? "pendente" : "proxima";
+}
+
+export const STATUS_TEXT: Record<VisitStatus, string> = {
+  proxima: "Marcada",
+  pendente: "Pendente",
+  realizada: "Sim",
+  nao_realizada: "Não",
+};
+
+/** Vai para o Histórico: a data passou, ou já foi registrada e o horário já começou. */
+export const inHistory = (a: Appt, now: Date) =>
+  isPast(a, now) || (isRegistered(a) && new Date(a.starts_at).getTime() <= now.getTime());
+
+/** Próximas: da mais perto para a mais longe. */
+export const upcoming = (appts: Appt[], now: Date) =>
+  appts.filter((a) => !inHistory(a, now)).sort(byDate);
+
+/** Histórico em ordem cronológica (da mais antiga para a mais recente). */
+export const history = (appts: Appt[], now: Date) =>
+  appts.filter((a) => inHistory(a, now)).sort(byDate);
+
+/** Só as consultas registradas, em ordem cronológica; opcional: de um médico. */
+export const registered = (appts: Appt[], doctor?: string) =>
+  appts
+    .filter((a) => isRegistered(a) && (!doctor || doctorKey(a.doctor) === doctorKey(doctor)))
+    .sort(byDate);
+
+/** Médicos que têm consulta registrada (nome mais recente de cada um). */
+export function registeredDoctors(
+  appts: Appt[],
+): { key: string; doctor: string; specialty: string | null; total: number }[] {
+  const m = new Map<
+    string,
+    { key: string; doctor: string; specialty: string | null; total: number }
+  >();
+  for (const a of registered(appts)) {
+    const key = doctorKey(a.doctor) || a.doctor;
+    const prev = m.get(key);
+    m.set(key, {
+      key,
+      doctor: a.doctor,
+      specialty: a.specialty ?? prev?.specialty ?? null,
+      total: (prev?.total ?? 0) + 1,
+    });
+  }
+  return [...m.values()].sort((a, b) => a.doctor.localeCompare(b.doctor, "pt-BR"));
+}
+
+/** Primeira consulta ou retorno: retorno se já houve consulta antes com o mesmo médico. */
+export function defaultKind(
+  appts: Appt[],
+  doctor: string,
+  startsAt: string,
+  id?: string,
+): VisitKind {
+  const k = doctorKey(doctor);
+  if (!k) return "primeira";
+  return appts.some((a) => a.id !== id && doctorKey(a.doctor) === k && a.starts_at < startsAt)
+    ? "retorno"
+    : "primeira";
+}
+
+export const KIND_TEXT: Record<VisitKind, string> = {
+  primeira: "Primeira consulta",
+  retorno: "Retorno",
+};
+
+/** Mesma consulta já cadastrada (mesmo médico, mesmo dia)? Evita duplicar. */
+export function findSameVisit(appts: Appt[], doctor: string, day: string, id?: string) {
+  const k = doctorKey(doctor);
+  return appts.find(
+    (a) => a.id !== id && doctorKey(a.doctor) === k && dayKeyOf(new Date(a.starts_at)) === day,
+  );
+}
+
+/** "150", "150,50", "R$ 1.200,00" → número. Vazio ou inválido → undefined. */
+export function parseMoney(s: string): number | undefined {
+  const t = s.replace(/[^\d.,]/g, "");
+  if (!t) return undefined;
+  const norm = t.includes(",")
+    ? t.replace(/\./g, "").replace(",", ".")
+    : /^\d{1,3}(\.\d{3})+$/.test(t)
+      ? t.replace(/\./g, "")
+      : t;
+  const n = Number(norm);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined;
+}
+
+export const fmtMoney = (n: number) =>
+  n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Texto da coluna "Valor pago". */
+export function paidText(after?: AfterVisit): string {
+  if (!after) return "—";
+  if (after.price != null)
+    return after.paid === false ? `${fmtMoney(after.price)} (não pago)` : fmtMoney(after.price);
+  if (after.paid === true) return "Pago";
+  if (after.paid === false) return "Não pago";
+  return "—";
+}
 
 /** Dias desde a consulta anterior (qualquer médico) e desde a anterior com o mesmo médico. */
 export function gaps(appts: Appt[]): Record<string, { any?: number; sameDoctor?: number }> {
@@ -264,11 +396,11 @@ export function suggestions(appts: Appt[], symptoms: SymptomLite[], now: Date): 
     if (!isPast(a, now)) continue;
     const ago = (t - new Date(a.starts_at).getTime()) / DAY;
     if (ago > 60) continue;
-    if (parseNotes(a.notes).after) continue;
+    if (isRegistered(a)) continue;
     out.push({
       kind: "annotate",
       appt: a,
-      text: `Como foi a consulta com ${a.doctor}? Anote o que o médico disse e quando voltar.`,
+      text: `A consulta com ${a.doctor} foi realizada? Registre como foi e quando voltar.`,
     });
   }
 

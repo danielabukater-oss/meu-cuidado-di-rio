@@ -10,12 +10,17 @@ import {
   type Medication,
 } from "@/lib/med-schedule";
 import {
+  KIND_TEXT,
+  STATUS_TEXT,
   byDoctor,
+  fmtMoney,
   gaps,
   isPast,
   notesText,
+  paidText,
   parseNotes,
   spanText,
+  visitStatus,
   type Appt,
 } from "@/lib/appointments";
 import { buildPdf, buildXlsx, type PdfBlock, type Sheet } from "@/lib/report-files";
@@ -405,7 +410,12 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
   const inPeriod = appts
     .filter((a) => new Date(a.starts_at).getTime() > since)
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-  const done = inPeriod.filter((a) => isPast(a, now));
+  const done = inPeriod.filter((a) => visitStatus(a, now) === "realizada");
+  const pending = inPeriod.filter((a) => visitStatus(a, now) === "pendente");
+  const paidTotal = inPeriod.reduce((sum, a) => {
+    const af = parseNotes(a.notes).after;
+    return af?.price != null && af.paid !== false ? sum + af.price : sum;
+  }, 0);
   const next = appts
     .filter((a) => !isPast(a, now))
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
@@ -427,6 +437,11 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
       n.after?.meds ?? "",
       n.after?.returnDate ? fmtDate(n.after.returnDate) : (n.after?.returnIn ?? ""),
       a.questions.join(" | "),
+      n.after?.kind ? KIND_TEXT[n.after.kind] : "",
+      STATUS_TEXT[visitStatus(a, now)],
+      paidText(n.after) === "—" ? "" : paidText(n.after),
+      n.after?.next ?? "",
+      n.after?.notes ?? "",
     ];
   });
   const docRows = docs.map((d) => [
@@ -442,7 +457,11 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
     title: "Relatório de consultas",
     period: periodText(days, now),
     summary: [
-      `${done.length} consulta(s) feita(s) no período.`,
+      `${done.length} consulta(s) realizada(s) no período.`,
+      ...(pending.length
+        ? [`${pending.length} consulta(s) passada(s) ainda sem confirmar se foi realizada.`]
+        : []),
+      ...(paidTotal > 0 ? [`Total pago em consultas: ${fmtMoney(paidTotal)}.`] : []),
       next[0]
         ? `Próxima: ${next[0].doctor}, ${fmtDate(next[0].starts_at)} às ${fmtTime(next[0].starts_at).replace(":", "h")}.`
         : "Nenhuma consulta marcada.",
@@ -485,6 +504,11 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
             "Mudança de remédio",
             "Retorno",
             "Perguntas",
+            "Tipo",
+            "Realizada",
+            "Valor pago",
+            "Recomendações e próximos passos",
+            "Observações do registro",
           ],
           ...rows,
         ],
@@ -507,8 +531,15 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
     tables: [
       {
         heading: "Consultas do período",
-        head: ["Dia", "Médico", "Especialidade", "Dias desde a anterior", "Retorno"],
-        rows: rows.map((r) => [r[0] ?? "", r[2] ?? "", r[3] ?? "", r[5] ?? "", r[11] ?? ""]),
+        head: ["Dia", "Médico", "Especialidade", "Tipo", "Realizada", "Valor pago"],
+        rows: rows.map((r) => [
+          r[0] ?? "",
+          r[2] ?? "",
+          r[3] ?? "",
+          r[13] ?? "",
+          r[14] ?? "",
+          r[15] ?? "",
+        ]),
       },
       {
         heading: "Por médico",

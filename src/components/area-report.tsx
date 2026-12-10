@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { FileSpreadsheet, FileText, MessageCircle } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { FileSpreadsheet, FileText, MessageCircle, Stethoscope } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -38,7 +38,7 @@ import {
   type SymptomRep,
   type VitalRep,
 } from "@/lib/reports";
-import { MIME, downloadBytes, shareToWhatsApp } from "@/lib/share-file";
+import { MIME, downloadBytes, shareFile, shareToWhatsApp } from "@/lib/share-file";
 
 const chip = (on: boolean) =>
   `press flex min-h-14 items-center justify-center rounded-xl border-2 px-2 text-base font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
@@ -49,36 +49,44 @@ const chip = (on: boolean) =>
  */
 export function AreaReport({ area }: { area: AreaKey }) {
   const [days, setDays] = useState(30);
-  return (
-    <div>
-      {area !== "familia" ? (
-        <div role="group" aria-label="Período" className="mb-5 grid grid-cols-4 gap-2">
-          {PERIODS.map((p) => (
-            <button
-              key={p.days}
-              type="button"
-              aria-pressed={p.days === days}
-              onClick={() => setDays(p.days)}
-              className={chip(p.days === days)}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <AreaData area={area} days={days} />
-    </div>
-  );
+  const picker =
+    area !== "familia" ? (
+      <div role="group" aria-label="Período" className="grid grid-cols-4 gap-2">
+        {PERIODS.map((p) => (
+          <button
+            key={p.days}
+            type="button"
+            aria-pressed={p.days === days}
+            onClick={() => setDays(p.days)}
+            className={chip(p.days === days)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+    ) : null;
+  return <AreaData area={area} days={days} extra={picker} />;
 }
 
 /** Carrega os dados da parte e mostra o relatório. */
-export function AreaData({ area, days }: { area: AreaKey; days: number }) {
-  if (area === "remedios") return <MedsArea days={days} />;
-  if (area === "como") return <HealthArea days={days} />;
-  if (area === "consultas") return <ApptsArea days={days} />;
-  if (area === "atividades") return <ActsArea days={days} />;
-  return <FamilyArea />;
+export function AreaData({
+  area,
+  days,
+  extra,
+}: {
+  area: AreaKey;
+  days: number;
+  /** Aparece logo abaixo dos botões (ex.: escolha do período). */
+  extra?: ReactNode;
+}) {
+  if (area === "remedios") return <MedsArea days={days} extra={extra} />;
+  if (area === "como") return <HealthArea days={days} extra={extra} />;
+  if (area === "consultas") return <ApptsArea days={days} extra={extra} />;
+  if (area === "atividades") return <ActsArea days={days} extra={extra} />;
+  return <FamilyArea extra={extra} />;
 }
+
+type Extra = { extra?: ReactNode };
 
 const sinceFilter = (col: string, days: number) => {
   const d = new Date();
@@ -86,18 +94,18 @@ const sinceFilter = (col: string, days: number) => {
   return [{ col, op: "gte" as const, val: `${dayKey(d)}T00:00` }];
 };
 
-function MedsArea({ days }: { days: number }) {
+function MedsArea({ days, extra }: { days: number } & Extra) {
   const { meds, doses, medications, logs } = useMeds(days);
   return (
     <DataState
       q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
     >
-      <ReportView report={medsReport(medications, logs, days)} />
+      <ReportView report={medsReport(medications, logs, days)} extra={extra} />
     </DataState>
   );
 }
 
-function HealthArea({ days }: { days: number }) {
+function HealthArea({ days, extra }: { days: number } & Extra) {
   const sym = useList<SymptomRep & { id: string }>("symptom_logs", {
     order: "logged_at",
     limit: 2000,
@@ -110,30 +118,30 @@ function HealthArea({ days }: { days: number }) {
   });
   return (
     <DataState q={{ isLoading: sym.isLoading || vit.isLoading, error: sym.error ?? vit.error }}>
-      <ReportView report={healthReport(sym.data ?? [], vit.data ?? [], days)} />
+      <ReportView report={healthReport(sym.data ?? [], vit.data ?? [], days)} extra={extra} />
     </DataState>
   );
 }
 
-function ApptsArea({ days }: { days: number }) {
+function ApptsArea({ days, extra }: { days: number } & Extra) {
   const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
   return (
     <DataState q={q}>
-      <ReportView report={apptsReport(q.data ?? [], days)} />
+      <ReportView report={apptsReport(q.data ?? [], days)} extra={extra} />
     </DataState>
   );
 }
 
-function ActsArea({ days }: { days: number }) {
+function ActsArea({ days, extra }: { days: number } & Extra) {
   const q = useList<ActivityRep & { id: string }>("activities", { order: "starts_at" });
   return (
     <DataState q={q}>
-      <ReportView report={activitiesReport(q.data ?? [], days)} />
+      <ReportView report={activitiesReport(q.data ?? [], days)} extra={extra} />
     </DataState>
   );
 }
 
-function FamilyArea() {
+function FamilyArea({ extra }: Extra) {
   const c = useList<ContactRep & { id: string }>("emergency_contacts", {
     order: "priority",
     ascending: true,
@@ -142,20 +150,20 @@ function FamilyArea() {
   // Quem acompanha é opcional: se a tabela não carregar, o relatório sai só com os contatos.
   return (
     <DataState q={c}>
-      <ReportView report={familyReport(c.data ?? [], l.data ?? [])} />
+      <ReportView report={familyReport(c.data ?? [], l.data ?? [])} extra={extra} />
     </DataState>
   );
 }
 
 /** Resumo + gráficos + botões de PDF, Excel e WhatsApp. */
-export function ReportView({ report }: { report: Report }) {
+export function ReportView({ report, extra }: { report: Report } & Extra) {
   const { data: p } = useQuery(profileQuery);
   const person = p?.full_name ?? undefined;
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const base = fileBase(report, person);
 
-  const run = async (what: "pdf" | "xlsx" | "whats") => {
+  const run = async (what: "pdf" | "xlsx" | "whats" | "medico") => {
     setBusy(true);
     setMsg(null);
     try {
@@ -163,7 +171,18 @@ export function ReportView({ report }: { report: Report }) {
       const bytes = pdf ? reportPdf(report, person) : reportXlsx(report, person);
       const name = `${base}.${pdf ? "pdf" : "xlsx"}`;
       const mime = pdf ? MIME.pdf : MIME.xlsx;
-      if (what === "whats") {
+      if (what === "medico") {
+        const r = await shareFile(
+          bytes,
+          name,
+          mime,
+          `${report.title}${person ? ` — ${person}` : ""}`,
+          `Olá, doutor(a). Segue o ${report.title.toLowerCase()} (${report.period}), feito no Cuidar+.\n\n${whatsappText(report, person)}`,
+        );
+        if (r === "fallback")
+          setMsg({ ok: true, t: "O PDF foi baixado. Anexe o arquivo no e-mail para o médico." });
+        else if (r === "shared") setMsg({ ok: true, t: "Pronto! Escolha como enviar ao médico." });
+      } else if (what === "whats") {
         const r = await shareToWhatsApp(bytes, name, mime, whatsappText(report, person));
         if (r === "fallback")
           setMsg({
@@ -187,6 +206,26 @@ export function ReportView({ report }: { report: Report }) {
 
   return (
     <div className="space-y-5">
+      <div className="grid gap-3">
+        <BigButton variant="primary" loading={busy} onClick={() => void run("medico")}>
+          <Stethoscope aria-hidden /> Enviar para o médico
+        </BigButton>
+        <div className="grid grid-cols-2 gap-3">
+          <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
+            <FileText aria-hidden /> Gerar PDF
+          </BigButton>
+          <BigButton variant="outline" disabled={busy} onClick={() => void run("xlsx")}>
+            <FileSpreadsheet aria-hidden /> Exportar Excel
+          </BigButton>
+        </div>
+        <BigButton variant="secondary" disabled={busy} onClick={() => void run("whats")}>
+          <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
+        </BigButton>
+        {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
+      </div>
+
+      {extra}
+
       <section className="mod-tint space-y-2 rounded-2xl border-2 mod-edge p-4">
         <h2 className="text-2xl font-bold">{report.title}</h2>
         <p className="text-base text-muted-foreground">{report.period}</p>
@@ -196,21 +235,6 @@ export function ReportView({ report }: { report: Report }) {
           ))}
         </ul>
       </section>
-
-      <div className="grid gap-3">
-        <BigButton variant="primary" loading={busy} onClick={() => void run("whats")}>
-          <MessageCircle aria-hidden /> Enviar no WhatsApp (PDF)
-        </BigButton>
-        <div className="grid grid-cols-2 gap-3">
-          <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
-            <FileText aria-hidden /> PDF
-          </BigButton>
-          <BigButton variant="outline" disabled={busy} onClick={() => void run("xlsx")}>
-            <FileSpreadsheet aria-hidden /> Excel
-          </BigButton>
-        </div>
-        {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
-      </div>
 
       {report.charts.map((c) => (
         <ChartCard key={c.title} chart={c} />

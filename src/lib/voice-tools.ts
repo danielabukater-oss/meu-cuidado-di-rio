@@ -189,6 +189,47 @@ export function parseDate(text: string, now: Date = new Date()): string | undefi
   return dateKey(d);
 }
 
+/**
+ * Dia falado no passado (ou hoje): "hoje", "ontem", "anteontem", "segunda-feira" (a última),
+ * "dia 15", "15 de março", "15/03". Devolve "AAAA-MM-DD".
+ */
+export function parsePastDate(text: string, now: Date = new Date()): string | undefined {
+  const t = normalize(text);
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const minus = (n: number) => {
+    const d = new Date(base);
+    d.setDate(d.getDate() - n);
+    return dateKey(d);
+  };
+  if (/\banteontem\b/.test(t)) return minus(2);
+  if (/\bontem\b/.test(t)) return minus(1);
+  if (/\bhoje\b/.test(t)) return minus(0);
+  const wd = WEEKDAYS.findIndex((w) => new RegExp(`\\b${w}\\b`).test(t));
+  if (wd >= 0) return minus((base.getDay() - wd + 7) % 7 || 7);
+  const fut = parseDate(text, now);
+  if (!fut) return undefined;
+  const [y, m, d] = fut.split("-").map(Number);
+  let dt = new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1);
+  if (dt <= base) return fut;
+  const hasMonth =
+    /\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/.test(t) ||
+    MONTHS.some((mo) => new RegExp(`\\b${mo}\\b`).test(t));
+  if (hasMonth)
+    dt = new Date(
+      base.getFullYear() - (dt.getFullYear() > base.getFullYear() ? 0 : 1),
+      dt.getMonth(),
+      dt.getDate(),
+    );
+  else
+    dt = new Date(
+      base.getFullYear(),
+      base.getMonth() - (dt.getDate() > base.getDate() ? 1 : 0),
+      dt.getDate(),
+    );
+  if (dt > base) dt = new Date(dt.getFullYear() - 1, dt.getMonth(), dt.getDate());
+  return dateKey(dt);
+}
+
 export const isSupportedBrowser = () =>
   typeof window !== "undefined" &&
   ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);

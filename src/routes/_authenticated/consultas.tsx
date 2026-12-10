@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 import {
   CalendarDays,
@@ -25,7 +25,7 @@ import { EasyTime } from "@/components/easy-time";
 import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
 import { AreaReport } from "@/components/area-report";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
-import { parseDate } from "@/lib/voice-tools";
+import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
@@ -34,25 +34,40 @@ import { groupsForDay } from "@/lib/med-schedule";
 import { useMeds } from "@/lib/meds-data";
 import { VITAL_LABEL, type VitalReading } from "@/lib/native-health";
 import {
+  KIND_TEXT,
   OBS_TAGS,
   RETURN_OPTIONS,
-  byDoctor,
+  STATUS_TEXT,
   dayKeyOf,
+  daysBetween,
+  defaultKind,
+  findSameVisit,
+  fmtMoney,
   gaps,
-  isPast,
+  history,
+  isRegistered,
   notesText,
+  paidText,
+  parseMoney,
   parseNotes,
+  registered,
+  registeredDoctors,
   returnDateFrom,
   serializeNotes,
   spanText,
   suggestions,
+  upcoming,
+  visitStatus,
+  type AfterVisit,
   type Appt,
   type Suggestion,
+  type VisitKind,
+  type VisitStatus,
 } from "@/lib/appointments";
 
 export const Route = createFileRoute("/_authenticated/consultas")({
   validateSearch: z.object({
-    v: z.enum(["lista", "nova", "resumo", "anotar"]).optional(),
+    v: z.enum(["lista", "nova", "resumo", "anotar", "registrar"]).optional(),
     tab: z.enum(["proximas", "historico", "medicos", "relatorio"]).optional(),
     id: z.string().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
@@ -104,19 +119,26 @@ function Consultas() {
       />
     );
   if (s.v === "resumo" && s.id) return <Resumo id={s.id} />;
-  if (s.v === "anotar" && s.id) return <Anotar id={s.id} voz={s.voz === 1} />;
+  // "anotar" é o nome antigo de "registrar" (links antigos continuam funcionando).
+  if (s.v === "registrar" || (s.v === "anotar" && s.id))
+    return <Registrar id={s.id} voz={s.voz === 1} />;
   return <Lista tab={s.tab ?? "proximas"} />;
 }
 
 // ---------- Lista: Próximas / Histórico / Por médico ----------
 
-function Lista({ tab }: { tab: "proximas" | "historico" | "medicos" | "relatorio" }) {
+type Tab = "proximas" | "historico" | "medicos" | "relatorio";
+
+const fmtDate = (d: string) => new Date(d).toLocaleDateString("pt-BR");
+
+function Lista({ tab }: { tab: Tab }) {
   const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
   const sym = useList<SymptomRow>("symptom_logs", { order: "logged_at", limit: 300 });
   const now = new Date();
   const all = q.data ?? [];
-  const next = all.filter((a) => !isPast(a, now));
-  const past = all.filter((a) => isPast(a, now)).reverse();
+  const next = upcoming(all, now);
+  const past = history(all, now);
+  const pending = past.filter((a) => visitStatus(a, now) === "pendente").length;
   const g = gaps(all);
   const tabs = [
     {
@@ -158,57 +180,140 @@ function Lista({ tab }: { tab: "proximas" | "historico" | "medicos" | "relatorio
   return (
     <Screen title="Minhas consultas" back mod="consultas" icon={CalendarDays} tabs={bar}>
       <DataState q={q}>
-        <div className="space-y-5">
-          <Sugestoes list={suggestions(all, sym.data ?? [], now)} />
-
-          {tab === "proximas" ? (
-            next.length ? (
-              <ul className="space-y-3">
+        {tab === "proximas" ? (
+          <div className="space-y-5">
+            <Link
+              to="/consultas"
+              search={{ v: "nova" }}
+              className={`${bigBtn("primary")} min-h-16 text-xl`}
+            >
+              <Plus aria-hidden /> Marcar consulta
+            </Link>
+            <Link to="/consultas" search={{ v: "registrar" }} className={bigBtn("outline")}>
+              <NotebookPen aria-hidden /> Registrar consulta
+            </Link>
+            {next.length ? (
+              <ul className="space-y-3" aria-label="Consultas marcadas">
                 {next.map((a) => (
-                  <ApptCard key={a.id} a={a} future gap={g[a.id]} />
+                  <ApptCard key={a.id} a={a} now={now} gap={g[a.id]} />
                 ))}
               </ul>
             ) : (
               <p className="text-xl">Nenhuma consulta marcada.</p>
-            )
-          ) : null}
+            )}
+            <Sugestoes list={suggestions(all, sym.data ?? [], now)} />
+          </div>
+        ) : null}
 
-          {tab === "historico" ? (
-            past.length ? (
-              <ul className="space-y-3">
-                {past.slice(0, 50).map((a) => (
-                  <ApptCard key={a.id} a={a} future={false} gap={g[a.id]} />
-                ))}
-              </ul>
+        {tab === "historico" ? (
+          <div className="space-y-5">
+            <Link
+              to="/consultas"
+              search={{ v: "registrar" }}
+              className={`${bigBtn("primary")} min-h-16 text-xl`}
+            >
+              <NotebookPen aria-hidden /> Registrar consulta
+            </Link>
+            {pending ? (
+              <p className="mod-tint rounded-xl border-2 mod-edge p-3 text-lg">
+                ⏳ <b>{pending}</b> consulta(s) esperando você dizer se foi realizada. Toque na
+                linha para registrar.
+              </p>
+            ) : null}
+            {past.length ? (
+              <VisitTable list={past} now={now} caption="Histórico de consultas" />
             ) : (
               <p className="text-xl">Nenhuma consulta no histórico ainda.</p>
-            )
-          ) : null}
+            )}
+          </div>
+        ) : null}
 
-          {tab === "medicos" ? <PorMedico list={all} /> : null}
-
-          <Link to="/consultas" search={{ v: "nova" }} className={bigBtn("primary")}>
-            <Plus aria-hidden /> Marcar consulta
-          </Link>
-        </div>
+        {tab === "medicos" ? <PorMedico list={all} now={now} /> : null}
       </DataState>
     </Screen>
   );
 }
 
+function StatusText({ st }: { st: VisitStatus }) {
+  const icon = { proxima: "📅", pendente: "⏳", realizada: "✅", nao_realizada: "❌" }[st];
+  return (
+    <span className="whitespace-nowrap font-bold">
+      <span aria-hidden>{icon} </span>
+      {STATUS_TEXT[st]}
+    </span>
+  );
+}
+
+/** Tabela cronológica. Tocar na linha abre o registro para ver ou editar. */
+function VisitTable({ list, now, caption }: { list: Appt[]; now: Date; caption: string }) {
+  const nav = Route.useNavigate();
+  const open = (id: string) => void nav({ search: { v: "registrar", id } });
+  return (
+    <div className="space-y-2">
+      <p className="text-base text-muted-foreground">
+        Toque em uma linha para abrir ou editar. Arraste para o lado para ver todas as colunas.
+      </p>
+      <div className="overflow-x-auto rounded-2xl border-2 bg-card">
+        <table className="w-full min-w-[36rem] border-collapse text-left text-base">
+          <caption className="sr-only">{caption}</caption>
+          <thead className="mod-tint">
+            <tr>
+              {["Data", "Médico", "Especialidade", "Tipo", "Realizada", "Valor pago"].map((h) => (
+                <th key={h} scope="col" className="px-3 py-3 font-bold">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((a) => {
+              const af = parseNotes(a.notes).after;
+              return (
+                <tr
+                  key={a.id}
+                  className="cursor-pointer border-t-2 align-top hover:bg-muted"
+                  onClick={() => open(a.id)}
+                >
+                  <td className="whitespace-nowrap px-3 py-3 font-bold">
+                    <Link
+                      to="/consultas"
+                      search={{ v: "registrar", id: a.id }}
+                      className="underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {fmtDate(a.starts_at)}
+                    </Link>
+                  </td>
+                  <td className="px-3 py-3 font-bold">{a.doctor}</td>
+                  <td className="px-3 py-3">{a.specialty ?? "—"}</td>
+                  <td className="px-3 py-3">{af?.kind ? KIND_TEXT[af.kind] : "—"}</td>
+                  <td className="px-3 py-3">
+                    <StatusText st={visitStatus(a, now)} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">{paidText(af)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function ApptCard({
   a,
-  future,
+  now,
   gap,
 }: {
   a: Appt;
-  future: boolean;
+  now: Date;
   gap?: { any?: number; sameDoctor?: number } | undefined;
 }) {
   const { remove } = useSave("appointments");
   const n = parseNotes(a.notes);
   const obs = notesText(n);
-  const after = n.after;
+  const started = new Date(a.starts_at).getTime() <= now.getTime();
   return (
     <li className="space-y-2 rounded-2xl border-2 bg-card p-4">
       <p className="text-2xl font-bold">
@@ -237,69 +342,43 @@ function ApptCard({
         </a>
       ) : null}
       {obs ? <p className="mod-tint rounded-xl p-2 text-lg">📝 {obs}</p> : null}
-      {after ? (
-        <div className="space-y-1 rounded-xl border-2 p-3 text-lg">
-          <p className="font-bold">Depois da consulta</p>
-          {after.said ? <p>O médico disse: {after.said}</p> : null}
-          {after.exams ? <p>Exames: {after.exams}</p> : null}
-          {after.meds ? <p>Remédios: {after.meds}</p> : null}
-          {after.returnDate ? (
-            <p>
-              Voltar: <b>{fmtShort(after.returnDate)}</b>
-              {after.returnIn ? ` (${after.returnIn})` : ""}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
       <div className="grid grid-cols-2 gap-2">
-        {future ? (
-          <BigButton
-            variant="outline"
-            onClick={() =>
-              downloadIcs(
-                "consulta",
-                buildIcs([
-                  {
-                    uid: `consulta-${a.id}`,
-                    title: `Consulta: ${a.doctor}`,
-                    ...(a.place ? { location: a.place } : {}),
-                    ...(obs ? { description: obs } : {}),
-                    start: new Date(a.starts_at),
-                    durationMin: 60,
-                    alarmsMin: [1440, 120],
-                  },
-                ]),
-              )
-            }
-          >
-            <CalendarPlus aria-hidden /> No celular
-          </BigButton>
-        ) : (
+        {started ? (
           <Link
             to="/consultas"
-            search={{ v: "anotar", id: a.id }}
-            className={bigBtn(after ? "outline" : "secondary")}
+            search={{ v: "registrar", id: a.id }}
+            className={`${bigBtn("primary")} col-span-2`}
           >
-            <NotebookPen aria-hidden /> {after ? "Editar anotação" : "Anotar como foi"}
+            <NotebookPen aria-hidden /> Registrar como foi
           </Link>
-        )}
+        ) : null}
+        <BigButton
+          variant="outline"
+          onClick={() =>
+            downloadIcs(
+              "consulta",
+              buildIcs([
+                {
+                  uid: `consulta-${a.id}`,
+                  title: `Consulta: ${a.doctor}`,
+                  ...(a.place ? { location: a.place } : {}),
+                  ...(obs ? { description: obs } : {}),
+                  start: new Date(a.starts_at),
+                  durationMin: 60,
+                  alarmsMin: [1440, 120],
+                },
+              ]),
+            )
+          }
+        >
+          <CalendarPlus aria-hidden /> No celular
+        </BigButton>
         <Link to="/consultas" search={{ v: "resumo", id: a.id }} className={bigBtn("secondary")}>
           <FileText aria-hidden /> Resumo
         </Link>
-        {!future && after?.returnDate ? (
-          <Link
-            to="/consultas"
-            search={prefillOf(a, after.returnDate)}
-            className={`${bigBtn("primary")} col-span-2`}
-          >
-            <CalendarPlus aria-hidden /> Marcar o retorno
-          </Link>
-        ) : null}
-        {future ? (
-          <Link to="/consultas" search={{ v: "nova", id: a.id }} className={bigBtn("outline")}>
-            <Pencil aria-hidden /> Editar
-          </Link>
-        ) : null}
+        <Link to="/consultas" search={{ v: "nova", id: a.id }} className={bigBtn("outline")}>
+          <Pencil aria-hidden /> Editar
+        </Link>
         <BigButton
           variant="outline"
           onClick={() => confirm("Apagar esta consulta?") && void remove.mutateAsync(a.id)}
@@ -311,46 +390,75 @@ function ApptCard({
   );
 }
 
-function PorMedico({ list }: { list: Appt[] }) {
-  const docs = byDoctor(list, new Date());
-  if (!docs.length) return <p className="text-xl">Nenhum médico ainda.</p>;
+/** Por médico: só consultas registradas, em tabela; dá para escolher um médico. */
+function PorMedico({ list, now }: { list: Appt[]; now: Date }) {
+  const docs = registeredDoctors(list);
+  const [sel, setSel] = useState("");
+  const chosen = docs.find((d) => d.key === sel);
+  const rows = registered(list, chosen?.doctor);
+  if (!docs.length)
+    return (
+      <p className="text-xl">
+        Ainda não há consultas registradas. Use “Registrar consulta” em Próximas ou Histórico.
+      </p>
+    );
+  const intervals = rows.slice(1).map((a, i) => daysBetween(rows[i]?.starts_at ?? "", a.starts_at));
+  const avg = intervals.length
+    ? Math.round(intervals.reduce((s, n) => s + n, 0) / intervals.length)
+    : undefined;
+  const done = rows.filter((a) => visitStatus(a, now) === "realizada").length;
+  const paid = rows.reduce((s, a) => {
+    const af = parseNotes(a.notes).after;
+    return af?.price != null && af.paid !== false ? s + af.price : s;
+  }, 0);
   return (
-    <ul className="space-y-3">
-      {docs.map((d) => (
-        <li key={d.key} className="space-y-2 rounded-2xl border-2 bg-card p-4 text-lg">
-          <p className="flex items-center gap-2 text-2xl font-bold">
-            <Stethoscope className="size-7 shrink-0" aria-hidden />
-            {d.doctor}
-          </p>
-          {d.specialty ? <p className="text-muted-foreground">{d.specialty}</p> : null}
+    <div className="space-y-4">
+      <label className="block space-y-2 text-lg font-bold">
+        Escolha o médico
+        <select
+          className="min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg"
+          value={sel}
+          onChange={(e) => setSel(e.target.value)}
+        >
+          <option value="">Todos os médicos</option>
+          {docs.map((d) => (
+            <option key={d.key} value={d.key}>
+              {d.doctor}
+              {d.specialty ? ` — ${d.specialty}` : ""} ({d.total})
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="mod-tint space-y-1 rounded-2xl border-2 mod-edge p-4 text-lg">
+        <p className="flex items-center gap-2 text-2xl font-bold">
+          <Stethoscope className="size-7 shrink-0" aria-hidden />
+          {chosen ? chosen.doctor : "Todos os médicos"}
+        </p>
+        {chosen?.specialty ? <p>{chosen.specialty}</p> : null}
+        <p>
+          <b>{rows.length}</b> registrada(s) · <b>{done}</b> realizada(s)
+        </p>
+        {chosen && avg != null ? (
           <p>
-            <b>{d.total}</b> consulta(s)
-            {d.avgDays != null ? (
-              <>
-                {" "}
-                · em média a cada <b>{spanText(d.avgDays)}</b>
-              </>
-            ) : null}
+            Em média a cada <b>{spanText(avg)}</b>
           </p>
-          {d.last ? <p>Última: {fmtShort(d.last.starts_at)}</p> : null}
-          {d.next ? <p>Próxima: {fmtShort(d.next.starts_at)}</p> : null}
-          {d.intervals.length > 1 ? (
-            <p className="text-base text-muted-foreground">
-              Tempo entre as consultas: {d.intervals.map((n) => spanText(n)).join(" · ")}
-            </p>
-          ) : null}
-          {!d.next && d.last ? (
-            <Link to="/consultas" search={prefillOf(d.last)} className={bigBtn("outline")}>
-              <CalendarPlus aria-hidden /> Marcar com este médico
-            </Link>
-          ) : null}
-        </li>
-      ))}
-    </ul>
+        ) : null}
+        {paid > 0 ? (
+          <p>
+            Total pago: <b>{fmtMoney(paid)}</b>
+          </p>
+        ) : null}
+      </div>
+      <VisitTable
+        list={rows}
+        now={now}
+        caption={chosen ? `Consultas com ${chosen.doctor}` : "Consultas registradas"}
+      />
+    </div>
   );
 }
 
-// ---------- Sugestões automáticas ----------
+// ---------- Sugestões automáticas (só em Próximas, no final) ----------
 
 function Sugestoes({ list }: { list: Suggestion[] }) {
   const { save } = useSave("appointments");
@@ -372,10 +480,10 @@ function Sugestoes({ list }: { list: Suggestion[] }) {
       return (
         <Link
           to="/consultas"
-          search={{ v: "anotar", id: s.appt.id }}
+          search={{ v: "registrar", id: s.appt.id }}
           className={bigBtn("secondary")}
         >
-          <NotebookPen aria-hidden /> Anotar agora
+          <NotebookPen aria-hidden /> Registrar agora
         </Link>
       );
     if (s.kind === "return_due" || s.kind === "long_time")
@@ -427,93 +535,249 @@ function Sugestoes({ list }: { list: Suggestion[] }) {
   );
 }
 
-// ---------- Anotar depois da consulta ----------
+// ---------- Registrar consulta (como foi o atendimento) ----------
 
-function Anotar({ id, voz }: { id: string; voz: boolean }) {
-  const q = useList<Appt>("appointments", {});
-  const a = q.data?.find((x) => x.id === id);
+function Registrar({ id, voz }: { id?: string | undefined; voz: boolean }) {
+  const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
+  const [novo, setNovo] = useState(false);
+  const all = q.data ?? [];
+  const a = id ? all.find((x) => x.id === id) : undefined;
   return (
-    <Screen title="Como foi a consulta?" back mod="consultas" icon={NotebookPen} voice={false}>
+    <Screen title="Registrar consulta" back mod="consultas" icon={NotebookPen} voice={false}>
       <DataState q={q}>
-        {a ? (
-          <AnotarForm key={a.id} a={a} voz={voz} />
-        ) : (
+        {id && !a ? (
           <p className="text-xl">Consulta não encontrada.</p>
+        ) : a || novo ? (
+          <RegistrarForm key={a?.id ?? "nova"} a={a} all={all} voz={voz} />
+        ) : (
+          <Escolher all={all} onNova={() => setNovo(true)} />
         )}
       </DataState>
     </Screen>
   );
 }
 
-function AnotarForm({ a, voz }: { a: Appt; voz: boolean }) {
-  const { save } = useSave("appointments");
+/** Qual consulta registrar: as que já passaram sem resposta primeiro, depois as próximas. */
+function Escolher({ all, onNova }: { all: Appt[]; onNova: () => void }) {
+  const now = new Date();
+  const open = all.filter((a) => !isRegistered(a));
+  const passed = open
+    .filter((a) => new Date(a.starts_at).getTime() <= now.getTime())
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const coming = open
+    .filter((a) => new Date(a.starts_at).getTime() > now.getTime())
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const list = [...passed.slice(0, 8), ...coming.slice(0, 3)];
+  return (
+    <div className="space-y-4">
+      <p className="text-xl font-bold">Qual consulta você quer registrar?</p>
+      {list.length ? (
+        <ul className="space-y-3">
+          {list.map((a) => (
+            <li key={a.id}>
+              <Link
+                to="/consultas"
+                search={{ v: "registrar", id: a.id }}
+                className="press block rounded-2xl border-2 mod-edge bg-card p-4"
+              >
+                <span className="block text-xl font-bold">
+                  {a.doctor}
+                  {a.specialty ? ` — ${a.specialty}` : ""}
+                </span>
+                <span className="block text-lg">
+                  {fmtDate(a.starts_at)} · <StatusText st={visitStatus(a, now)} />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-lg">Nenhuma consulta esperando registro.</p>
+      )}
+      <BigButton variant="outline" onClick={onNova}>
+        <Plus aria-hidden /> Outra consulta (não estava marcada)
+      </BigButton>
+      <p className="text-base text-muted-foreground">
+        Para mudar um registro já feito, abra a consulta na aba Histórico.
+      </p>
+    </div>
+  );
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz: boolean }) {
+  const { save, remove } = useSave("appointments");
   const nav = Route.useNavigate();
-  const n = parseNotes(a.notes);
-  const [said, setSaid] = useState(n.after?.said ?? "");
-  const [exams, setExams] = useState(n.after?.exams ?? "");
-  const [meds, setMeds] = useState(n.after?.meds ?? "");
-  const [returnIn, setReturnIn] = useState(n.after?.returnIn ?? "");
-  const [returnDate, setReturnDate] = useState(n.after?.returnDate ?? "");
+  const n = parseNotes(a?.notes);
+  const af = n.after;
+  const [doctor, setDoctor] = useState(a?.doctor ?? "");
+  const [specialty, setSpecialty] = useState(a?.specialty ?? "");
+  const [date, setDate] = useState(a ? dayKeyOf(new Date(a.starts_at)) : dayKeyOf(new Date()));
+  const [kind, setKind] = useState<VisitKind | undefined>(af?.kind);
+  const [done, setDone] = useState<boolean | undefined>(af?.done);
+  const [said, setSaid] = useState(af?.said ?? "");
+  const [next, setNext] = useState(af?.next ?? "");
+  const [exams, setExams] = useState(af?.exams ?? "");
+  const [meds, setMeds] = useState(af?.meds ?? "");
+  const [returnIn, setReturnIn] = useState(af?.returnIn ?? "");
+  const [returnDate, setReturnDate] = useState(af?.returnDate ?? "");
+  const [price, setPrice] = useState(
+    af?.price != null ? af.price.toFixed(2).replace(".", ",") : "",
+  );
+  const [paid, setPaid] = useState<boolean | undefined>(af?.paid);
+  const [obs, setObs] = useState(af?.notes ?? "");
   const [err, setErr] = useState<string | null>(null);
-  const [savedDate, setSavedDate] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ date?: string; appt: Appt } | null>(null);
   const [wizard, setWizard] = useState(voz);
+  // O assistente de voz pula orientações e retorno quando a consulta não foi realizada.
+  const doneRef = useRef(done);
+  doneRef.current = done;
+
+  /** Dia e hora: mantém a hora da consulta marcada; consulta nova = agora (hoje) ou 9h. */
+  const startsAt = () => {
+    if (a) {
+      const d0 = new Date(a.starts_at);
+      if (dayKeyOf(d0) === date) return a.starts_at;
+      return new Date(`${date}T${pad2(d0.getHours())}:${pad2(d0.getMinutes())}`).toISOString();
+    }
+    const now = new Date();
+    if (date === dayKeyOf(now)) return new Date(now.getTime() - 60000).toISOString();
+    return new Date(`${date}T09:00`).toISOString();
+  };
+  const autoKind = doctor.trim() && date ? defaultKind(all, doctor, startsAt(), a?.id) : undefined;
+  const k = kind ?? autoKind;
 
   const pickReturn = (label: string) => {
     setReturnIn(label);
-    setReturnDate(returnDateFrom(a.starts_at, label) ?? "");
+    setReturnDate(returnDateFrom(startsAt(), label) ?? "");
   };
 
   const salvar = async () => {
-    if (!said.trim() && !exams.trim() && !meds.trim() && !returnDate)
-      return setErr("Escreva pelo menos uma coisa sobre a consulta.");
+    const d = doctor.trim();
+    if (!d || !date) return setErr("Preencha o médico e a data.");
+    if (done === undefined) return setErr("Responda se a consulta foi realizada: Sim ou Não.");
+    if (done && date > dayKeyOf(new Date()))
+      return setErr("Essa data ainda não chegou. Confira a data da consulta.");
+    const value = price.trim() ? parseMoney(price) : undefined;
+    if (price.trim() && value === undefined) return setErr("Não entendi o valor. Ex.: 150,00");
+    // Não duplicar: consulta nova no mesmo dia e com o mesmo médico vira o registro dela.
+    const same = findSameVisit(all, d, date, a?.id);
+    if (a && same) return setErr("Já existe outra consulta com este médico neste dia.");
+    const target = a ?? same;
+    const base = parseNotes(target?.notes);
+    const after: AfterVisit = {
+      ...(base.after ?? {}),
+      done,
+      at: new Date().toISOString(),
+    };
+    const put = <K extends keyof AfterVisit>(key: K, v: AfterVisit[K] | undefined) => {
+      if (v === undefined || v === "") delete after[key];
+      else after[key] = v;
+    };
+    put("kind", k);
+    put("said", said.trim());
+    put("next", next.trim());
+    put("exams", exams.trim());
+    put("meds", meds.trim());
+    put("returnIn", returnIn);
+    put("returnDate", returnDate);
+    put("price", value);
+    put("paid", paid);
+    put("notes", obs.trim());
+    const starts = target && !a ? target.starts_at : startsAt();
     setErr(null);
     try {
       await save.mutateAsync({
-        id: a.id,
-        notes: serializeNotes({
-          ...n,
-          after: {
-            ...(said.trim() ? { said: said.trim() } : {}),
-            ...(exams.trim() ? { exams: exams.trim() } : {}),
-            ...(meds.trim() ? { meds: meds.trim() } : {}),
-            ...(returnIn ? { returnIn } : {}),
-            ...(returnDate ? { returnDate } : {}),
-            at: new Date().toISOString(),
-          },
-        }),
+        ...(target ? { id: target.id } : {}),
+        doctor: d,
+        specialty: specialty.trim() || null,
+        starts_at: starts,
+        notes: serializeNotes({ ...base, after }),
       });
-      void logEvent("info", "Ação: consulta anotada");
-      if (returnDate) setSavedDate(returnDate);
+      void logEvent("info", "Ação: consulta registrada", {
+        extra: { realizada: done, novo: !target },
+      });
+      const appt: Appt = {
+        id: target?.id ?? "",
+        doctor: d,
+        specialty: specialty.trim() || null,
+        place: target?.place ?? null,
+        starts_at: starts,
+        questions: target?.questions ?? [],
+        notes: null,
+      };
+      if (done && returnDate) setSaved({ date: returnDate, appt });
+      else if (!done) setSaved({ appt });
       else void nav({ search: { tab: "historico" } });
     } catch {
       setErr("Não consegui salvar. Tente de novo.");
     }
   };
 
+  const apagar = async () => {
+    if (!a || !confirm("Apagar esta consulta e o registro dela?")) return;
+    try {
+      await remove.mutateAsync(a.id);
+      void nav({ search: { tab: "historico" } });
+    } catch {
+      setErr("Não consegui apagar. Tente de novo.");
+    }
+  };
+
   const steps: WizardStep[] = [
+    ...(a
+      ? []
+      : ([
+          { id: "doctor", kind: "text", ask: "Qual é o nome do médico ou da clínica?" },
+          {
+            id: "specialty",
+            kind: "text",
+            optional: true,
+            ask: "Qual é a especialidade? Se não souber, diga pular.",
+          },
+          {
+            id: "date",
+            kind: "text",
+            ask: "Que dia foi a consulta? Por exemplo: hoje, ontem ou dia quinze.",
+            check: (v) => (parsePastDate(String(v)) ? undefined : "Não entendi o dia."),
+            show: (v) => {
+              const day = parsePastDate(String(v));
+              return day ? fmtDay(day) : String(v);
+            },
+          },
+        ] satisfies WizardStep[])),
+    { id: "done", kind: "yesno", ask: "A consulta foi realizada? Diga sim ou não." },
+    {
+      id: "kind",
+      kind: "choice",
+      optional: true,
+      ask: "Foi a primeira consulta ou um retorno?",
+      options: [
+        { value: "primeira", label: "Primeira consulta", aliases: ["primeira", "primeira vez"] },
+        { value: "retorno", label: "Retorno", aliases: ["volta", "voltei", "retornei"] },
+      ],
+    },
     {
       id: "said",
       kind: "text",
       optional: true,
-      ask: "O que o médico disse? Se não quiser, diga pular.",
+      ask: "Quais foram as orientações do médico? Se não quiser, diga pular.",
+      when: () => doneRef.current !== false,
     },
     {
-      id: "exams",
+      id: "next",
       kind: "text",
       optional: true,
-      ask: "Pediu algum exame? Qual? Se não, diga pular.",
-    },
-    {
-      id: "meds",
-      kind: "text",
-      optional: true,
-      ask: "Mudou algum remédio? Fale o que mudou. Se não mudou, diga pular.",
+      ask: "Quais são as recomendações e os próximos passos? Se não houver, diga pular.",
+      when: () => doneRef.current !== false,
     },
     {
       id: "ret",
       kind: "choice",
       optional: true,
       ask: "Quando voltar? Quinze dias, trinta dias, dois, três ou seis meses, ou um ano?",
+      when: () => doneRef.current !== false,
       options: RETURN_OPTIONS.map((r) => ({
         value: r.label,
         label: r.label,
@@ -528,50 +792,116 @@ function AnotarForm({ a, voz }: { a: Appt; voz: boolean }) {
         ],
       })),
     },
+    {
+      id: "price",
+      kind: "text",
+      optional: true,
+      ask: "Quanto custou a consulta? Fale o valor, ou diga pular.",
+      check: (v) => (parseMoney(String(v)) !== undefined ? undefined : "Não entendi o valor."),
+      show: (v) => {
+        const m = parseMoney(String(v));
+        return m !== undefined ? fmtMoney(m) : String(v);
+      },
+    },
+    { id: "paid", kind: "yesno", optional: true, ask: "A consulta já foi paga? Diga sim ou não." },
   ];
-  const onValue = (k: string, v: WizardValue) => {
-    if (k === "said") setSaid(String(v));
-    if (k === "exams") setExams(String(v));
-    if (k === "meds") setMeds(String(v));
-    if (k === "ret") pickReturn(String(v));
+  const onValue = (id: string, v: WizardValue) => {
+    if (id === "doctor") setDoctor(String(v));
+    if (id === "specialty") setSpecialty(String(v));
+    if (id === "date") setDate(parsePastDate(String(v)) ?? date);
+    if (id === "done" && typeof v === "boolean") {
+      setDone(v);
+      doneRef.current = v;
+    }
+    if (id === "kind") setKind(String(v) === "retorno" ? "retorno" : "primeira");
+    if (id === "said") setSaid(String(v));
+    if (id === "next") setNext(String(v));
+    if (id === "ret") pickReturn(String(v));
+    if (id === "price") {
+      const m = parseMoney(String(v));
+      if (m !== undefined) setPrice(m.toFixed(2).replace(".", ","));
+    }
+    if (id === "paid" && typeof v === "boolean") setPaid(v);
   };
+
   const area = "min-h-24 w-full rounded-xl border-2 border-input bg-card p-3 text-lg";
   const chip = (on: boolean) =>
-    `press min-h-14 rounded-xl border-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+    `press min-h-14 rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  const yesNo = (
+    legend: string,
+    value: boolean | undefined,
+    set: (v: boolean | undefined) => void,
+    hint?: string,
+  ) => (
+    <fieldset className="space-y-2">
+      <legend className="text-lg font-bold">{legend}</legend>
+      {hint ? <p className="text-base text-muted-foreground">{hint}</p> : null}
+      <div className="grid grid-cols-2 gap-2">
+        {([true, false] as const).map((b) => (
+          <button
+            type="button"
+            key={String(b)}
+            aria-pressed={value === b}
+            className={chip(value === b)}
+            onClick={() => set(value === b ? undefined : b)}
+          >
+            {b ? "Sim" : "Não"}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
 
-  if (savedDate)
+  if (saved)
     return (
       <div className="space-y-4">
-        <Success>Anotação salva!</Success>
-        <p className="text-xl">
-          O retorno é por volta de <b>{fmtShort(savedDate)}</b>. Quer marcar agora?
-        </p>
-        <Link to="/consultas" search={prefillOf(a, savedDate)} className={bigBtn("primary")}>
-          <CalendarPlus aria-hidden /> Marcar o retorno
-        </Link>
+        <Success>Registro salvo!</Success>
+        {saved.date ? (
+          <>
+            <p className="text-xl">
+              O retorno é por volta de <b>{fmtShort(saved.date)}</b>. Quer marcar agora?
+            </p>
+            <Link
+              to="/consultas"
+              search={prefillOf(saved.appt, saved.date)}
+              className={bigBtn("primary")}
+            >
+              <CalendarPlus aria-hidden /> Marcar o retorno
+            </Link>
+          </>
+        ) : (
+          <>
+            <p className="text-xl">A consulta não foi realizada. Quer marcar outra data?</p>
+            <Link to="/consultas" search={prefillOf(saved.appt)} className={bigBtn("primary")}>
+              <CalendarPlus aria-hidden /> Marcar de novo
+            </Link>
+          </>
+        )}
         <Link to="/consultas" search={{ tab: "historico" }} className={bigBtn("outline")}>
-          Depois
+          Ver o histórico
         </Link>
       </div>
     );
 
   return (
     <div className="space-y-5">
-      <p className="text-xl">
-        <b>{a.doctor}</b> — {fmt(a.starts_at)}
-      </p>
+      {a ? (
+        <p className="text-xl">
+          <b>{a.doctor}</b> — {fmt(a.starts_at)}
+        </p>
+      ) : null}
       {wizard ? (
         <VoiceWizard
-          title="Anotar a consulta"
+          title="Registrar consulta"
           steps={steps}
-          finishAsk="Pronto. Posso salvar a anotação?"
+          finishAsk="Pronto. Posso salvar o registro?"
           onValue={onValue}
           onFinish={salvar}
           onClose={() => setWizard(false)}
         />
       ) : (
         <BigButton variant="primary" className="min-h-16 text-xl" onClick={() => setWizard(true)}>
-          <Mic aria-hidden /> Anotar falando
+          <Mic aria-hidden /> Registrar falando
         </BigButton>
       )}
       <form
@@ -582,9 +912,56 @@ function AnotarForm({ a, voz }: { a: Appt; voz: boolean }) {
         className="space-y-5"
         noValidate
       >
+        <Field
+          id="reg-doctor"
+          label="Médico"
+          value={doctor}
+          onChange={(e) => setDoctor(e.target.value)}
+          autoComplete="off"
+        />
+        <Field
+          id="reg-specialty"
+          label="Especialidade"
+          value={specialty}
+          onChange={(e) => setSpecialty(e.target.value)}
+          autoComplete="off"
+        />
+        <Field
+          id="reg-date"
+          type="date"
+          label="Data"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+        />
+        <fieldset className="space-y-2">
+          <legend className="text-lg font-bold">Tipo</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(["primeira", "retorno"] as const).map((x) => (
+              <button
+                type="button"
+                key={x}
+                aria-pressed={k === x}
+                className={chip(k === x)}
+                onClick={() => setKind(x)}
+              >
+                {KIND_TEXT[x]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {yesNo(
+          "Foi realizada?",
+          done,
+          setDone,
+          "Enquanto não responder, a consulta fica pendente.",
+        )}
         <label className="block space-y-2 text-lg font-bold">
-          O que o médico disse
+          Orientações do médico
           <textarea className={area} value={said} onChange={(e) => setSaid(e.target.value)} />
+        </label>
+        <label className="block space-y-2 text-lg font-bold">
+          Recomendações e próximos passos
+          <textarea className={area} value={next} onChange={(e) => setNext(e.target.value)} />
         </label>
         <label className="block space-y-2 text-lg font-bold">
           Exames pedidos
@@ -625,10 +1002,28 @@ function AnotarForm({ a, voz }: { a: Appt; voz: boolean }) {
             </p>
           ) : null}
         </fieldset>
+        <Field
+          id="reg-price"
+          label="Valor da consulta (opcional)"
+          inputMode="decimal"
+          placeholder="Ex.: 150,00"
+          value={price}
+          onChange={(e) => setPrice(e.target.value)}
+        />
+        {yesNo("Foi paga?", paid, setPaid)}
+        <label className="block space-y-2 text-lg font-bold">
+          Observações
+          <textarea className={area} value={obs} onChange={(e) => setObs(e.target.value)} />
+        </label>
         {err ? <ErrorBox>{err}</ErrorBox> : null}
         <BigButton type="submit" loading={save.isPending}>
-          Salvar anotação
+          Salvar registro
         </BigButton>
+        {a ? (
+          <BigButton type="button" variant="outline" onClick={() => void apagar()}>
+            <Trash2 aria-hidden /> Apagar consulta
+          </BigButton>
+        ) : null}
       </form>
     </div>
   );
@@ -696,16 +1091,18 @@ function Nova({
         <DataState q={list}>{null}</DataState>
       </Screen>
     );
-  return <NovaForm key={r?.id ?? "nova"} voz={voz} r={r} prefill={prefill} />;
+  return <NovaForm key={r?.id ?? "nova"} voz={voz} r={r} all={list.data ?? []} prefill={prefill} />;
 }
 
 function NovaForm({
   voz,
   r,
+  all,
   prefill,
 }: {
   voz: boolean;
   r?: Appt | undefined;
+  all: Appt[];
   prefill: {
     doctor?: string | undefined;
     specialty?: string | undefined;
@@ -737,6 +1134,9 @@ function NovaForm({
   const salvar = async () => {
     const d = doctor.trim();
     if (!d || !date || !time) return setErr("Preencha médico, dia e horário.");
+    // Não duplicar: mesmo médico no mesmo dia já está cadastrado.
+    if (findSameVisit(all, d, date, r?.id))
+      return setErr("Já existe uma consulta com este médico neste dia. Abra ela para editar.");
     setErr(null);
     try {
       await save.mutateAsync({

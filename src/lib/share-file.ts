@@ -46,3 +46,32 @@ export async function shareToWhatsApp(
   );
   return "fallback";
 }
+
+/**
+ * Envia o arquivo pela lista de compartilhar do celular (e-mail, WhatsApp, etc.), para a
+ * pessoa escolher para quem mandar (ex.: o médico). Onde não dá, baixa o arquivo e abre o
+ * e-mail com o texto pronto.
+ */
+export async function shareFile(
+  bytes: Uint8Array,
+  name: string,
+  mime: string,
+  subject: string,
+  text: string,
+): Promise<"shared" | "cancelled" | "fallback"> {
+  try {
+    const file = new File([bytes as BlobPart], name, { type: mime });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.share && nav.canShare?.({ files: [file] })) {
+      await nav.share({ files: [file], text, title: subject });
+      return "shared";
+    }
+  } catch (e) {
+    if ((e as Error)?.name === "AbortError") return "cancelled";
+  }
+  downloadBytes(bytes, name, mime);
+  window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+    `${text}\n\n(O arquivo ${name} foi baixado no celular: anexe no e-mail.)`,
+  )}`;
+  return "fallback";
+}
