@@ -77,6 +77,17 @@ function Home() {
         </Link>
       </header>
 
+      <div className="mt-4">
+        <section aria-label="Falar com o Cuidar+" className="space-y-3">
+          {done ? <Success>{done}</Success> : null}
+          <VoiceButton
+            label="Falar com o Cuidar+"
+            onConfirm={onVoice}
+            accept={["alarm", "activity", "took_medicine", "symptom"]}
+          />
+        </section>
+      </div>
+
       <NextDose />
 
       <nav aria-label="Partes do Cuidar+" className="mt-5">
@@ -114,15 +125,6 @@ function Home() {
           })}
         </ul>
       </nav>
-
-      <section aria-label="Falar com o Cuidar+" className="mt-5 space-y-3">
-        {done ? <Success>{done}</Success> : null}
-        <VoiceButton
-          label="Falar com o Cuidar+"
-          onConfirm={onVoice}
-          accept={["alarm", "activity", "took_medicine", "symptom"]}
-        />
-      </section>
 
       {/* SOS fica separado, abaixo do conteúdo, para não ser tocado sem querer.
           Ao tocar, ainda há 5 segundos para cancelar. */}
