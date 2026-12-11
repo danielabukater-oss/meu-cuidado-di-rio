@@ -396,11 +396,15 @@ export type Database = {
       }
       symptom_logs: {
         Row: {
+          accuracy_m: number | null
           body_region: string | null
+          entry_id: string | null
           factors: string[]
           id: string
           intensity: number | null
+          latitude: number | null
           logged_at: string
+          longitude: number | null
           note: string | null
           owner_id: string
           recorded_by: string | null
@@ -408,22 +412,30 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          accuracy_m?: number | null
           body_region?: string | null
+          entry_id?: string | null
           factors?: string[]
           id?: string
           intensity?: number | null
+          latitude?: number | null
           logged_at?: string
+          longitude?: number | null
           note?: string | null
           owner_id: string
           recorded_by?: string | null
           symptom: string
         }
         Update: {
+          accuracy_m?: number | null
           body_region?: string | null
+          entry_id?: string | null
           factors?: string[]
           id?: string
           intensity?: number | null
+          latitude?: number | null
           logged_at?: string
+          longitude?: number | null
           note?: string | null
           owner_id?: string
           recorded_by?: string | null
