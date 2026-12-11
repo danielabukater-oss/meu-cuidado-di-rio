@@ -156,7 +156,11 @@ function FamilyArea({ extra }: Extra) {
 }
 
 /** Resumo + gráficos + botões de PDF, Excel e WhatsApp. */
-export function ReportView({ report, extra }: { report: Report } & Extra) {
+export function ReportView({
+  report,
+  extra,
+  children,
+}: { report: Report; children?: ReactNode } & Extra) {
   const { data: p } = useQuery(profileQuery);
   const person = p?.full_name ?? undefined;
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
@@ -236,6 +240,8 @@ export function ReportView({ report, extra }: { report: Report } & Extra) {
         </ul>
       </section>
 
+      {children}
+
       {report.charts.map((c) => (
         <ChartCard key={c.title} chart={c} />
       ))}
@@ -243,7 +249,7 @@ export function ReportView({ report, extra }: { report: Report } & Extra) {
   );
 }
 
-function ChartCard({ chart }: { chart: Chart }) {
+export function ChartCard({ chart }: { chart: Chart }) {
   const items = chart.items;
   const has = items.some((i) => i.value > 0);
   const fmt = (v: unknown) =>

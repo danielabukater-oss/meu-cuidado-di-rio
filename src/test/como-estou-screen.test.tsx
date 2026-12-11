@@ -1,0 +1,226 @@
+// Teste de tela de "Como estou" com um banco de mentira em memória:
+// "Se sentindo" grava um registro com vários sintomas × lugares, o histórico edita sem
+// duplicar, e Relatório e Medições abrem.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider, createMemoryHistory, createRouter } from "@tanstack/react-router";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+type Row = Record<string, unknown>;
+const db: Record<string, Row[]> = {};
+const USER = { id: "u1", email: "maria@example.com" };
+
+function builder(table: string) {
+  const rows = () => (db[table] ??= []);
+  const filters: ((r: Row) => boolean)[] = [];
+  let op: { kind: string; v?: unknown; o?: { onConflict?: string } | undefined } = {
+    kind: "select",
+  };
+  let range: [number, number] | null = null;
+  const run = () => {
+    const list = rows();
+    if (op.kind === "insert") {
+      for (const r of [op.v].flat() as Row[]) list.push({ id: crypto.randomUUID(), ...r });
+      return { data: null, error: null };
+    }
+    if (op.kind === "upsert") {
+      const keys = (op.o?.onConflict ?? "id").split(",");
+      for (const r of [op.v].flat() as Row[]) {
+        const hit = list.find((x) => keys.every((k) => x[k] === r[k]));
+        if (hit) Object.assign(hit, r);
+        else list.push({ id: crypto.randomUUID(), ...r });
+      }
+      return { data: null, error: null };
+    }
+    const hits = list.filter((r) => filters.every((f) => f(r)));
+    if (op.kind === "update") {
+      hits.forEach((h) => Object.assign(h, op.v));
+      return { data: null, error: null };
+    }
+    if (op.kind === "delete") {
+      db[table] = list.filter((r) => !hits.includes(r));
+      return { data: null, error: null };
+    }
+    const out = range ? hits.slice(range[0], range[1] + 1) : hits;
+    return { data: out.map((r) => ({ ...r })), error: null };
+  };
+  const q: Record<string, unknown> = {
+    select: () => q,
+    insert: (v: unknown) => ((op = { kind: "insert", v }), q),
+    upsert: (v: unknown, o?: { onConflict?: string }) => ((op = { kind: "upsert", v, o }), q),
+    update: (v: unknown) => ((op = { kind: "update", v }), q),
+    delete: () => ((op = { kind: "delete" }), q),
+    eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
+    gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), q),
+    lte: (c: string, v: string) => (filters.push((r) => String(r[c]) <= v), q),
+    order: () => q,
+    limit: () => q,
+    range: (a: number, b: number) => ((range = [a, b]), q),
+    maybeSingle: () => Promise.resolve({ data: run().data?.[0] ?? null, error: null }),
+    single: () => Promise.resolve({ data: run().data?.[0] ?? null, error: null }),
+    then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
+      Promise.resolve(run()).then(res, rej),
+  };
+  return q;
+}
+
+vi.mock("@/integrations/supabase/client", () => {
+  const supabase = {
+    from: (t: string) => builder(t),
+    rpc: () => Promise.resolve({ data: null, error: null }),
+    auth: {
+      getUser: () => Promise.resolve({ data: { user: USER }, error: null }),
+      getSession: () =>
+        Promise.resolve({ data: { session: { user: USER, access_token: "x" } }, error: null }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    },
+    functions: { invoke: () => Promise.resolve({ data: null, error: null }) },
+    channel: () => ({ on: () => ({ subscribe: () => ({}) }), subscribe: () => ({}) }),
+    removeChannel: () => {},
+  };
+  return { supabase };
+});
+
+const today = (() => {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+})();
+
+async function open(path: string) {
+  const { routeTree } = await import("@/routeTree.gen");
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createRouter({
+    routeTree,
+    context: { queryClient },
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  await act(async () => {
+    await router.load();
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+beforeEach(() => {
+  for (const k of Object.keys(db)) delete db[k];
+  db["profiles"] = [{ id: "u1", full_name: "Maria Silva", consent_at: "2026-01-01T00:00:00Z" }];
+  db["symptom_logs"] = [];
+  db["vital_signs"] = [];
+  vi.stubGlobal("confirm", () => true);
+  // Os gráficos usam ResizeObserver (existe no celular, não no jsdom).
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(cleanup);
+
+const click = async (el: HTMLElement) => {
+  await act(async () => {
+    fireEvent.click(el);
+  });
+};
+
+describe("Como estou — Se sentindo", () => {
+  it("vários sintomas e lugares, Outro, intensidade por par e um registro só", async () => {
+    await open("/como-estou");
+    expect(
+      await screen.findByRole("link", { name: /Se sentindo/ }, { timeout: 5000 }),
+    ).toBeTruthy();
+    await click(screen.getByRole("button", { name: /Dor de cabeça/ }));
+    await click(screen.getByRole("button", { name: /Tontura/ }));
+    await click(screen.getByRole("button", { name: "Cabeça" }));
+    await click(screen.getByRole("button", { name: "Costas" }));
+    expect(screen.getByText("Dor de cabeça — Cabeça")).toBeTruthy();
+    expect(screen.getByText("Tontura — Costas")).toBeTruthy();
+
+    // "Outro" com descrição
+    await click(screen.getAllByRole("button", { name: /Outro$/ })[0]!);
+    fireEvent.change(screen.getByLabelText(/Outro sintoma/), { target: { value: "coceira" } });
+    await click(screen.getByRole("button", { name: /Acrescentar/ }));
+    expect(screen.getByText("Coceira — Cabeça")).toBeTruthy();
+
+    // Intensidade individual (0 a 10)
+    const less = screen.getByRole("button", { name: "Menos forte: Tontura — Costas" });
+    for (let i = 0; i < 7; i++) await click(less);
+    await click(screen.getByRole("button", { name: "Fiz esforço" }));
+    await click(screen.getByRole("button", { name: "Há 30 min" }));
+
+    await click(screen.getByRole("button", { name: /Salvar 3 sintomas/ }));
+    await waitFor(() => expect(db["symptom_logs"]).toHaveLength(6));
+    const rows = db["symptom_logs"]!;
+    expect(new Set(rows.map((r) => r["entry_id"])).size).toBe(1);
+    expect(rows.every((r) => (r["factors"] as string[])[0] === "Fiz esforço")).toBe(true);
+    expect(
+      rows.find((r) => r["symptom"] === "Tontura" && r["body_region"] === "Costas")!["intensity"],
+    ).toBe(0);
+    expect(rows.find((r) => r["symptom"] === "Coceira")).toBeTruthy();
+    const ago = Date.now() - new Date(String(rows[0]!["logged_at"])).getTime();
+    expect(Math.round(ago / 60000)).toBe(30);
+    await screen.findByText(/Anotado!/);
+  }, 30000);
+});
+
+describe("Como estou — Histórico, Relatório e Medições", () => {
+  it("cartões por dia, editar sem duplicar, relatório com filtros e medições iguais", async () => {
+    const at = new Date(Date.now() - 60000).toISOString();
+    db["symptom_logs"] = [
+      {
+        id: "a",
+        owner_id: "u1",
+        entry_id: "E",
+        symptom: "Dor de cabeça",
+        body_region: "Cabeça",
+        intensity: 6,
+        factors: ["Dormi mal"],
+        note: "depois do almoço",
+        logged_at: at,
+      },
+      {
+        id: "b",
+        owner_id: "u1",
+        entry_id: "E",
+        symptom: "Tontura",
+        body_region: "Cabeça",
+        intensity: 3,
+        factors: ["Dormi mal"],
+        note: "depois do almoço",
+        logged_at: at,
+      },
+    ];
+    await open("/como-estou?v=historico");
+    await screen.findByText(/^Hoje,/, {}, { timeout: 5000 });
+    expect(screen.getByText(/1 registro\(s\) · mais forte 6\/10/)).toBeTruthy();
+    expect(screen.getByText("Observação: depois do almoço")).toBeTruthy();
+    expect(screen.getByText("Junto com: Dormi mal")).toBeTruthy();
+
+    await click(screen.getByRole("button", { name: /Editar/ }));
+    await screen.findByText("Corrigir o registro");
+    await click(screen.getByRole("button", { name: "Mais forte: Tontura — Cabeça" }));
+    await click(screen.getByRole("button", { name: /Salvar correção/ }));
+    await screen.findByText(/Registro corrigido/);
+    expect(db["symptom_logs"]).toHaveLength(2);
+    expect(db["symptom_logs"]!.find((r) => r["id"] === "b")!["intensity"]).toBe(4);
+    cleanup();
+
+    await open("/como-estou?v=relatorio");
+    await screen.findByText("Mapa do corpo", {}, { timeout: 5000 });
+    expect(screen.getByText("Frequência de cada sintoma")).toBeTruthy();
+    expect(screen.getByText("Regiões mais afetadas")).toBeTruthy();
+    await click(screen.getByRole("button", { name: /Mais filtros/ }));
+    expect(screen.getByRole("group", { name: "Intensidade" })).toBeTruthy();
+    cleanup();
+
+    await open("/como-estou?v=medir");
+    await screen.findByText("O que você mediu?", {}, { timeout: 5000 });
+  }, 40000);
+});
