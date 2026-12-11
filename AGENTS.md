@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Git workflow
+
+- Every code change goes to the repository's `main` branch. Never create, switch to, or work on another branch. Why: Lovable syncs only `main`, so work on any other branch never reaches the app.
