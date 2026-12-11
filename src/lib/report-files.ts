@@ -215,7 +215,15 @@ export function buildXlsx(sheets: Sheet[]): Uint8Array {
 export type PdfBlock =
   | { kind: "heading"; text: string }
   | { kind: "text"; text: string }
-  | { kind: "table"; head: string[]; rows: Cell[][] }
+  | {
+      kind: "table";
+      head: string[];
+      rows: Cell[][];
+      /** Largura relativa de cada coluna (ex.: [2, 3, 1]). Padrão: iguais. */
+      widths?: number[];
+      /** Linhas a destacar em negrito (índices de `rows`). */
+      boldRows?: number[];
+    }
   | { kind: "bars"; title: string; items: { label: string; value: number }[]; unit?: string };
 
 export type PdfDoc = { title: string; subtitle?: string; blocks: PdfBlock[] };
@@ -327,14 +335,22 @@ export function buildPdf(doc: PdfDoc, now = new Date()): Uint8Array {
       }
     } else if (b.kind === "table") {
       const n = Math.max(1, b.head.length);
-      const colW = CW / n;
+      const ws = b.widths?.length === n ? b.widths : Array.from({ length: n }, () => 1);
+      const total = ws.reduce((a, x) => a + x, 0) || 1;
+      const colW = ws.map((w) => (w / total) * CW);
+      const colX = colW.map((_, i) => M + colW.slice(0, i).reduce((a, x) => a + x, 0));
       const size = n > 5 ? 9 : 10.5;
       const row = (cells: Cell[], bold: boolean, shade: boolean) => {
         ensure(18);
         y -= 16;
         if (shade) rect(M, y - 4, CW, 16, 0.92);
         cells.forEach((c, i) =>
-          text(cut(c == null ? "" : String(c), size, colW - 6), M + i * colW + 3, size, bold),
+          text(
+            cut(c == null ? "" : String(c), size, (colW[i] ?? CW) - 6),
+            (colX[i] ?? M) + 3,
+            size,
+            bold,
+          ),
         );
       };
       y -= 4;
@@ -345,7 +361,7 @@ export function buildPdf(doc: PdfDoc, now = new Date()): Uint8Array {
           newPage();
           row(b.head, true, true);
         }
-        row(r, false, i % 2 === 1);
+        row(r, b.boldRows?.includes(i) ?? false, i % 2 === 1);
       });
       y -= 6;
     } else if (b.kind === "bars") {

@@ -1,6 +1,36 @@
 # Pendente no Lovable (precisa de crédito)
 
-Só falta **uma** mensagem no Lovable, para o banco de dados. Todo o resto já está na `main`.
+Faltam **duas** mensagens no Lovable, só de banco de dados (uma por vez). Todo o resto já
+está na `main`.
+
+## 1. Remédios: "Não respondido" automático e histórico de correções
+
+Sem ela, o app funciona: a Agenda, o Histórico e os Relatórios já mostram "Não respondido"
+para a dose de um dia que passou sem resposta (o app calcula na hora). Com ela, o banco grava
+isso sozinho às 00h05 (Brasília), mesmo com o app fechado, e guarda cada correção (aparece
+em "Alterações" no Histórico).
+
+O SQL (`docs/remedios-nao-respondido.sql`) foi testado num Postgres 16: roda duas vezes sem
+erro; marca diário, dias da semana e "de X em X horas" iguais ao app; não mexe em dose
+tomada/não tomada, nem em "quando precisar", remédio desativado ou que já acabou.
+
+### Mensagem para colar no chat do Lovable
+
+```
+Tarefa curta, só banco de dados. NÃO altere telas nem componentes.
+
+1. Crie e aplique uma migration com o conteúdo exato do arquivo
+   docs/remedios-nao-respondido.sql (já está no repositório). Ele:
+   - aceita o status 'missed' em dose_logs;
+   - cria a tabela dose_log_changes (só leitura pelo app, RLS can_access 'meds') e o
+     gatilho que grava cada mudança de status;
+   - cria a função mark_missed_doses() e agenda no pg_cron todo dia 03:05 UTC.
+2. Regenere os tipos do Supabase (src/integrations/supabase/types.ts).
+
+Só isso. O código que usa isso já está pronto e funciona com ou sem esta migration.
+```
+
+## 2. Como estou: vários sintomas no mesmo registro
 
 Sem ela, o app funciona, mas em "Como estou" vários sintomas anotados juntos não aparecem
 no mesmo cartão e não há o botão "Ver no mapa".

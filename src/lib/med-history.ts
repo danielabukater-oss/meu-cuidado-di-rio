@@ -29,6 +29,7 @@ export const HIST_TEXT: Record<HistStatus, string> = {
   taken: "Tomado",
   skipped: "Não tomado",
   snoozed: "Adiado",
+  missed: "Não respondido",
   missing: "Sem registro",
 };
 
@@ -36,6 +37,7 @@ export const HIST_ICON: Record<HistStatus, string> = {
   taken: "✅",
   skipped: "❌",
   snoozed: "⏰",
+  missed: "⚠️",
   missing: "⚠️",
 };
 

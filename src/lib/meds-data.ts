@@ -1,4 +1,7 @@
-import { useList, useSave } from "@/lib/db";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useRef, useState } from "react";
+import { adjustStock, isMissing, useList, useSave } from "@/lib/db";
+import { logEvent } from "@/lib/logger";
 import {
   dayKey,
   type DoseLog,
@@ -28,6 +31,18 @@ export type DoseRow = {
   medication_id: string;
   scheduled_for: string;
   status: Exclude<DoseStatus, "pending">;
+  recorded_at?: string | null;
+};
+
+/** Mudança de resposta (tabela dose_log_changes, criada por docs/remedios-nao-respondido.sql). */
+export type DoseChangeRow = {
+  id: string;
+  medication_id: string;
+  scheduled_for: string;
+  old_status: string | null;
+  new_status: string;
+  old_recorded_at: string | null;
+  changed_at: string;
 };
 
 export const toMedication = (r: MedRow): Medication => ({
@@ -49,53 +64,173 @@ export const toLog = (d: DoseRow): DoseLog => ({
   medicationId: d.medication_id,
   scheduledFor: d.scheduled_for,
   status: d.status,
+  recordedAt: d.recorded_at ?? null,
 });
 
 /** Remédios ativos + doses dos últimos N dias. */
 export function useMeds(days = 1) {
   const since = new Date();
   since.setDate(since.getDate() - (days - 1));
+  return useMedsRange(dayKey(since));
+}
+
+/** Remédios + doses com data prevista entre `from` e `to` (AAAA-MM-DD, `to` opcional). */
+export function useMedsRange(from: string, to?: string) {
   const meds = useList<MedRow>("medications", { order: "name", ascending: true });
   const doses = useList<DoseRow>("dose_logs", {
-    filters: [{ col: "scheduled_for", op: "gte", val: `${dayKey(since)}T00:00` }],
+    filters: [
+      { col: "scheduled_for", op: "gte", val: `${from}T00:00` },
+      ...(to ? [{ col: "scheduled_for", op: "lte" as const, val: `${to}T23:59` }] : []),
+    ],
+    order: "scheduled_for",
+    ascending: true,
+    all: true,
   });
+  const rows = meds.data ?? [];
   return {
     meds,
     doses,
-    medications: (meds.data ?? []).filter((m) => m.active).map(toMedication),
+    /** Só os ativos (agenda). */
+    medications: rows.filter((m) => m.active).map(toMedication),
+    /** Todos, inclusive desativados (histórico e relatórios). */
+    allMedications: rows.map(toMedication),
     logs: (doses.data ?? []).map(toLog),
-    rows: meds.data ?? [],
+    rows,
   };
 }
 
-export function useDoseActions() {
+/** Mudanças de resposta (correções). Se a tabela ainda não existe, volta lista vazia. */
+export function useDoseChanges(from: string) {
+  const q = useList<DoseChangeRow>("dose_log_changes", {
+    filters: [{ col: "scheduled_for", op: "gte", val: `${from}T00:00` }],
+    order: "changed_at",
+    all: true,
+  });
+  return { ...q, data: isMissing(q.error) ? [] : (q.data ?? []) };
+}
+
+export type Answer = "taken" | "skipped" | "snoozed";
+
+/** Quanto muda o estoque: −comprimidos ao virar "tomado", +comprimidos ao deixar de ser. */
+export function stockDelta(prev: string | undefined, next: Answer, pills: number): number {
+  if (next === "taken" && prev !== "taken") return -pills;
+  if (next !== "taken" && prev === "taken") return pills;
+  return 0;
+}
+export type AnswerItem = {
+  medicationId: string;
+  scheduledFor: string;
+  /** O que está gravado agora (para saber se mexe no estoque). */
+  prev?: DoseStatus | "missed" | "pending" | undefined;
+  /** Comprimidos por vez (estoque). */
+  pills?: number;
+};
+
+/**
+ * Responder doses (Tomei / Não tomei / Adiar), uma ou várias.
+ *
+ * Correções feitas aqui (causa dos problemas dos botões):
+ * - Erro ao salvar era engolido (a tela não mudava e nada avisava). Agora devolve ok/erro.
+ * - Dois toques seguidos gravavam duas vezes e descontavam o estoque duas vezes. Agora cada
+ *   dose fica travada enquanto salva, e o estoque só muda quando a resposta muda de verdade
+ *   (tomei → não tomei devolve o comprimido ao estoque).
+ * - A tela só mudava depois de recarregar a lista. Agora muda na hora (e volta se falhar),
+ *   e a lista é recarregada do banco depois de salvar, em todas as abas.
+ * - Uma linha por remédio e horário (chave única no banco): responder de novo corrige,
+ *   não duplica.
+ */
+export function useDoseAnswer() {
+  const qc = useQueryClient();
   const { upsert } = useSave("dose_logs");
-  const meds = useSave("medications");
+  const lock = useRef(new Set<string>());
+  const [busy, setBusy] = useState<string[]>([]);
+
+  const answer = useCallback(
+    async (items: AnswerItem[], status: Answer): Promise<boolean> => {
+      const todo = items.filter(
+        (i) => !lock.current.has(`${i.medicationId}|${i.scheduledFor}`) && i.prev !== status,
+      );
+      if (!todo.length) return true;
+      const keys = todo.map((i) => `${i.medicationId}|${i.scheduledFor}`);
+      keys.forEach((k) => lock.current.add(k));
+      setBusy((b) => [...b, ...keys]);
+      const at = new Date().toISOString();
+      // Mostra na hora em todas as listas carregadas.
+      qc.setQueriesData<DoseRow[]>({ queryKey: ["dose_logs"] }, (old) => {
+        if (!Array.isArray(old)) return old;
+        const next = [...old];
+        for (const i of todo) {
+          const idx = next.findIndex(
+            (r) => r.medication_id === i.medicationId && r.scheduled_for === i.scheduledFor,
+          );
+          const row: DoseRow = {
+            id: idx >= 0 ? next[idx]!.id : `tmp-${i.medicationId}-${i.scheduledFor}`,
+            medication_id: i.medicationId,
+            scheduled_for: i.scheduledFor,
+            status,
+            recorded_at: at,
+          };
+          if (idx >= 0) next[idx] = row;
+          else next.push(row);
+        }
+        return next;
+      });
+      try {
+        await upsert.mutateAsync({
+          onConflict: "medication_id,scheduled_for",
+          rows: todo.map((i) => ({
+            medication_id: i.medicationId,
+            scheduled_for: i.scheduledFor,
+            status,
+            recorded_at: at,
+          })),
+        });
+        // Estoque: só quando a resposta muda de/para "tomado".
+        for (const i of todo) {
+          const delta = stockDelta(i.prev, status, i.pills ?? 1);
+          if (delta) await adjustStock(i.medicationId, delta).catch(() => undefined);
+        }
+        void qc.invalidateQueries({ queryKey: ["medications"] });
+        void qc.invalidateQueries({ queryKey: ["dose_log_changes"] });
+        void logEvent(
+          "info",
+          status === "taken"
+            ? "Ação: remédio marcado como tomado"
+            : status === "skipped"
+              ? "Ação: remédio marcado como não tomado"
+              : "Ação: remédio adiado",
+          {
+            extra: {
+              doses: todo.length,
+              correcao: todo.some((i) => i.prev === "taken" || i.prev === "skipped"),
+            },
+          },
+        );
+        return true;
+      } catch {
+        void qc.invalidateQueries({ queryKey: ["dose_logs"] });
+        return false;
+      } finally {
+        keys.forEach((k) => lock.current.delete(k));
+        setBusy((b) => b.filter((k) => !keys.includes(k)));
+      }
+    },
+    [qc, upsert],
+  );
+
+  return { answer, busy, isBusy: (key: string) => busy.includes(key) };
+}
+
+/** Compatível com a tela inicial: marca várias doses de uma vez. */
+export function useDoseActions() {
+  const { answer, busy } = useDoseAnswer();
   return {
-    mark: (
-      items: {
-        medicationId: string;
-        scheduledFor: string;
-        status: Exclude<DoseStatus, "pending">;
-      }[],
-    ) =>
-      upsert.mutateAsync({
-        onConflict: "medication_id,scheduled_for",
-        rows: items.map((i) => ({
-          medication_id: i.medicationId,
-          scheduled_for: i.scheduledFor,
-          status: i.status,
-          recorded_at: new Date().toISOString(),
-        })),
-      }),
-    /** Desconta do estoque quando a pessoa toma. */
-    consumeStock: (row: MedRow) =>
-      row.stock != null
-        ? meds.save.mutateAsync({
-            id: row.id,
-            stock: Math.max(0, Number(row.stock) - (Number(row.pills) || 1)),
-          })
-        : Promise.resolve(),
-    pending: upsert.isPending,
+    mark: async (items: { medicationId: string; scheduledFor: string; status: Answer }[]) => {
+      const st = items[0]?.status;
+      if (!st) return;
+      const ok = await answer(items, st);
+      if (!ok) throw new Error("Não consegui salvar a resposta.");
+    },
+    pending: busy.length > 0,
   };
 }

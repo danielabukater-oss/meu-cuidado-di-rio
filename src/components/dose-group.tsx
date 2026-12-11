@@ -17,6 +17,7 @@ const statusText: Record<DoseStatus, string> = {
   taken: "Tomei ✓",
   skipped: "Não tomei",
   snoozed: "Adiado 15 min",
+  missed: "Não respondido",
 };
 
 /** Cartão resumido de um grupo (para a tela Hoje e a tela inicial). */
@@ -54,7 +55,7 @@ export function DoseGroupScreen({
   elderName: string;
   familyPhone?: string | null;
   onTakeAll: () => void;
-  onItem: (medicationId: string, status: Exclude<DoseStatus, "pending">) => void;
+  onItem: (medicationId: string, status: "taken" | "skipped" | "snoozed") => void;
 }) {
   const late = shouldAlertFamily(group, now);
   return (
@@ -91,7 +92,7 @@ export function DoseGroupScreen({
                 <p className="text-lg font-bold">{statusText[status]}</p>
               </div>
             </div>
-            {status === "pending" || status === "snoozed" ? (
+            {status === "pending" || status === "snoozed" || status === "missed" ? (
               <div className="grid grid-cols-3 gap-2">
                 <BigButton variant="secondary" onClick={() => onItem(med.id, "taken")}>
                   <Check aria-hidden /> TOMEI
@@ -103,7 +104,23 @@ export function DoseGroupScreen({
                   <X aria-hidden /> NÃO TOMEI
                 </BigButton>
               </div>
-            ) : null}
+            ) : (
+              // Já respondido: dá para corrigir (troca para a outra resposta).
+              <BigButton
+                variant="outline"
+                onClick={() => onItem(med.id, status === "taken" ? "skipped" : "taken")}
+              >
+                {status === "taken" ? (
+                  <>
+                    <X aria-hidden /> Corrigir: não tomei
+                  </>
+                ) : (
+                  <>
+                    <Check aria-hidden /> Corrigir: tomei
+                  </>
+                )}
+              </BigButton>
+            )}
           </li>
         ))}
       </ul>

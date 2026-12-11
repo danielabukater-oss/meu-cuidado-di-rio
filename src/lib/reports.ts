@@ -127,6 +127,7 @@ const STATUS_LABEL: Record<string, string> = {
   taken: "Tomou",
   skipped: "Não tomou",
   snoozed: "Adiou",
+  missed: "Não respondido",
   pending: "Sem resposta",
 };
 
@@ -157,7 +158,7 @@ export function medsReport(
   }
   const taken = doses.filter((d) => d.status === "taken").length;
   const missed = doses.filter((d) => d.status === "skipped").length;
-  const noAnswer = doses.filter((d) => d.status === "pending").length;
+  const noAnswer = doses.filter((d) => d.status === "pending" || d.status === "missed").length;
   const asNeeded = logs.filter((l) => {
     const m = meds.find((x) => x.id === l.medicationId);
     return (

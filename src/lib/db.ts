@@ -19,6 +19,7 @@ type Q = {
   lte: (c: string, v: unknown) => Q;
   order: (c: string, o?: { ascending?: boolean }) => Q;
   limit: (n: number) => Q;
+  range: (a: number, b: number) => Q;
   then: Promise<{ data: unknown; error: { code?: string; message: string } | null }>["then"];
 };
 const from = (t: string) => (supabase as unknown as { from: (t: string) => Q }).from(t);
@@ -45,7 +46,16 @@ export async function myId(): Promise<string> {
   return id;
 }
 
-export type ListOpts = { order?: string; ascending?: boolean; limit?: number; filters?: Filter[] };
+export type ListOpts = {
+  order?: string;
+  ascending?: boolean;
+  limit?: number;
+  filters?: Filter[];
+  /** Busca tudo em páginas de 1000 (o servidor devolve no máximo 1000 por vez). */
+  all?: boolean;
+};
+
+const PAGE = 1000;
 
 /** Lista registros do idoso logado. */
 export function useList<T extends Row>(table: string, opts: ListOpts = {}) {
@@ -54,9 +64,24 @@ export function useList<T extends Row>(table: string, opts: ListOpts = {}) {
     retry: (n, e) => !(e instanceof TableMissing) && n < 2,
     queryFn: async () => {
       const owner = await myId();
-      let q = from(table).select("*").eq("owner_id", owner);
-      for (const f of opts.filters ?? []) q = q[f.op](f.col, f.val);
-      if (opts.order) q = q.order(opts.order, { ascending: opts.ascending ?? false });
+      const base = () => {
+        let q = from(table).select("*").eq("owner_id", owner);
+        for (const f of opts.filters ?? []) q = q[f.op](f.col, f.val);
+        if (opts.order) q = q.order(opts.order, { ascending: opts.ascending ?? false });
+        return q;
+      };
+      if (opts.all) {
+        const out: T[] = [];
+        for (let page = 0; page < 50; page++) {
+          const { data, error } = await base().range(page * PAGE, page * PAGE + PAGE - 1);
+          check(error, `carregar ${table}`);
+          const rows = (data ?? []) as T[];
+          out.push(...rows);
+          if (rows.length < PAGE) break;
+        }
+        return out;
+      }
+      let q = base();
       if (opts.limit) q = q.limit(opts.limit);
       const { data, error } = await q;
       check(error, `carregar ${table}`);
@@ -108,3 +133,19 @@ export function useSave(table: string) {
 }
 
 export const isMissing = (e: unknown) => e instanceof TableMissing;
+
+/**
+ * Soma `delta` ao estoque de um remédio lendo o valor atual do banco (não o da tela),
+ * para dois toques seguidos não descontarem duas vezes do mesmo número.
+ */
+export async function adjustStock(medicationId: string, delta: number): Promise<void> {
+  if (!delta) return;
+  const { data, error } = await from("medications").select("stock").eq("id", medicationId);
+  check(error, "ler estoque");
+  const cur = (data as { stock: number | string | null }[] | null)?.[0]?.stock;
+  if (cur == null) return;
+  const { error: e2 } = await from("medications")
+    .update({ stock: Math.max(0, Number(cur) + delta) })
+    .eq("id", medicationId);
+  check(e2, "salvar estoque");
+}

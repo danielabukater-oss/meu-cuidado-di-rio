@@ -1,0 +1,211 @@
+// Teste de tela dos Remédios com um banco de mentira em memória:
+// Tomei / Não tomei grava uma linha só, corrige sem duplicar, mexe no estoque uma vez,
+// e as quatro abas abrem sem erro.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider, createMemoryHistory, createRouter } from "@tanstack/react-router";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+type Row = Record<string, unknown>;
+const db: Record<string, Row[]> = {};
+const USER = { id: "u1", email: "maria@example.com" };
+
+function builder(table: string) {
+  const rows = () => (db[table] ??= []);
+  const filters: ((r: Row) => boolean)[] = [];
+  let op: { kind: string; v?: unknown; o?: { onConflict?: string } | undefined } = {
+    kind: "select",
+  };
+  let range: [number, number] | null = null;
+  const run = () => {
+    const list = rows();
+    if (op.kind === "insert") {
+      for (const r of [op.v].flat() as Row[]) list.push({ id: crypto.randomUUID(), ...r });
+      return { data: null, error: null };
+    }
+    if (op.kind === "upsert") {
+      const keys = (op.o?.onConflict ?? "id").split(",");
+      for (const r of [op.v].flat() as Row[]) {
+        const hit = list.find((x) => keys.every((k) => x[k] === r[k]));
+        if (hit) Object.assign(hit, r);
+        else list.push({ id: crypto.randomUUID(), ...r });
+      }
+      return { data: null, error: null };
+    }
+    const hits = list.filter((r) => filters.every((f) => f(r)));
+    if (op.kind === "update") {
+      hits.forEach((h) => Object.assign(h, op.v));
+      return { data: null, error: null };
+    }
+    if (op.kind === "delete") {
+      db[table] = list.filter((r) => !hits.includes(r));
+      return { data: null, error: null };
+    }
+    const out = range ? hits.slice(range[0], range[1] + 1) : hits;
+    return { data: out.map((r) => ({ ...r })), error: null };
+  };
+  const q: Record<string, unknown> = {
+    select: () => q,
+    insert: (v: unknown) => ((op = { kind: "insert", v }), q),
+    upsert: (v: unknown, o?: { onConflict?: string }) => ((op = { kind: "upsert", v, o }), q),
+    update: (v: unknown) => ((op = { kind: "update", v }), q),
+    delete: () => ((op = { kind: "delete" }), q),
+    eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
+    gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), q),
+    lte: (c: string, v: string) => (filters.push((r) => String(r[c]) <= v), q),
+    order: () => q,
+    limit: () => q,
+    range: (a: number, b: number) => ((range = [a, b]), q),
+    maybeSingle: () => Promise.resolve({ data: run().data?.[0] ?? null, error: null }),
+    single: () => Promise.resolve({ data: run().data?.[0] ?? null, error: null }),
+    then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
+      Promise.resolve(run()).then(res, rej),
+  };
+  return q;
+}
+
+vi.mock("@/integrations/supabase/client", () => {
+  const supabase = {
+    from: (t: string) => builder(t),
+    rpc: () => Promise.resolve({ data: null, error: null }),
+    auth: {
+      getUser: () => Promise.resolve({ data: { user: USER }, error: null }),
+      getSession: () =>
+        Promise.resolve({ data: { session: { user: USER, access_token: "x" } }, error: null }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    },
+    functions: { invoke: () => Promise.resolve({ data: null, error: null }) },
+    channel: () => ({ on: () => ({ subscribe: () => ({}) }), subscribe: () => ({}) }),
+    removeChannel: () => {},
+  };
+  return { supabase };
+});
+
+const today = (() => {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+})();
+
+async function open(path: string) {
+  const { routeTree } = await import("@/routeTree.gen");
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createRouter({
+    routeTree,
+    context: { queryClient },
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  await act(async () => {
+    await router.load();
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+beforeEach(() => {
+  for (const k of Object.keys(db)) delete db[k];
+  db["profiles"] = [{ id: "u1", full_name: "Maria Silva", consent_at: "2026-01-01T00:00:00Z" }];
+  db["medications"] = [
+    {
+      id: "m1",
+      owner_id: "u1",
+      name: "Losartana",
+      dosage: "50 mg",
+      pills: 1,
+      purpose: "pressão",
+      photo_url: null,
+      times: ["00:00", "23:59"],
+      frequency: { type: "daily" },
+      start_date: "2026-01-01",
+      end_date: null,
+      stock: 30,
+      doctor: null,
+      active: true,
+      is_example: false,
+    },
+  ];
+  db["dose_logs"] = [];
+});
+afterEach(cleanup);
+
+describe("Remédios — Agenda", () => {
+  it("Tomei grava uma linha, corrige sem duplicar e o estoque muda uma vez", async () => {
+    await open("/remedios");
+    const first = (
+      await screen.findAllByRole("group", { name: "Responder Losartana" }, { timeout: 5000 })
+    )[0]!;
+    const tomei = within(first).getByRole("button", { name: /Tomei/ });
+    await act(async () => {
+      fireEvent.click(tomei);
+      fireEvent.click(tomei); // toque duplo
+    });
+    await waitFor(() => expect(db["dose_logs"]).toHaveLength(1));
+    expect(db["dose_logs"]![0]).toMatchObject({
+      medication_id: "m1",
+      scheduled_for: `${today}T00:00`,
+      status: "taken",
+      owner_id: "u1",
+    });
+    await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(29));
+    await screen.findByText(/Anotado que você tomou/);
+
+    // Corrigir para "Não tomei": mesma linha, estoque devolvido.
+    const again = (await screen.findAllByRole("group", { name: "Responder Losartana" }))[0]!;
+    await act(async () => {
+      fireEvent.click(within(again).getByRole("button", { name: /Não tomei/ }));
+    });
+    await waitFor(() => expect(db["dose_logs"]![0]!["status"]).toBe("skipped"));
+    expect(db["dose_logs"]).toHaveLength(1);
+    await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(30));
+  }, 30000);
+
+  it("mostra dose de ontem sem resposta e aceita resposta tardia", async () => {
+    await open("/remedios?v=agenda");
+    await screen.findByText("Ficaram sem resposta", {}, { timeout: 5000 });
+    const groups = screen.getAllByRole("group", { name: "Responder Losartana" });
+    // Os 2 de hoje + os de dias anteriores
+    expect(groups.length).toBeGreaterThan(2);
+    const late = groups.at(-1)!;
+    await act(async () => {
+      fireEvent.click(within(late).getByRole("button", { name: /Tomei/ }));
+    });
+    await waitFor(() => expect(db["dose_logs"]).toHaveLength(1));
+    expect(String(db["dose_logs"]![0]!["scheduled_for"]) < `${today}T00:00`).toBe(true);
+    await screen.findByText(/Anotado que você tomou \(resposta tardia\)/);
+  }, 30000);
+});
+
+describe("Remédios — outras abas", () => {
+  it("Remédios mostra o sino; Histórico e Relatórios abrem com cartões e filtros", async () => {
+    db["dose_logs"] = [
+      {
+        id: "d1",
+        owner_id: "u1",
+        medication_id: "m1",
+        scheduled_for: `${today}T00:00`,
+        status: "taken",
+        recorded_at: new Date().toISOString(),
+      },
+    ];
+    await open("/remedios?v=lista");
+    await screen.findByRole("button", { name: /Alarme de Losartana: ligado/ }, { timeout: 5000 });
+    expect(screen.queryByRole("group", { name: "Responder Losartana" })).toBeNull();
+    cleanup();
+
+    await open("/remedios?v=historico");
+    await screen.findByText(/tomou 1 de/, {}, { timeout: 5000 });
+    expect(screen.getAllByText("Tomado").length).toBeGreaterThan(0);
+    cleanup();
+
+    await open("/remedios?v=relatorio");
+    await screen.findByText(/Adesão:/, {}, { timeout: 5000 });
+    expect(screen.getByRole("button", { name: /Gerar PDF/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Exportar Excel/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /WhatsApp/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Enviar para o médico/ })).toBeInTheDocument();
+  }, 30000);
+});

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 import {
   Pill,
@@ -19,24 +19,31 @@ import {
   History,
   Bell,
   BellOff,
+  BellRing,
   CheckCheck,
   X,
+  ChevronDown,
+  ChevronUp,
+  AlertTriangle,
+  FileSpreadsheet,
+  FileText,
+  MessageCircle,
+  Stethoscope,
+  Filter,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
-import { AreaReport } from "@/components/area-report";
 import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
-import { DoseGroupCard, DoseGroupScreen } from "@/components/dose-group";
+import { DoseGroupScreen } from "@/components/dose-group";
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
-import { buildIcs, downloadIcs } from "@/lib/phone-links";
+import { buildIcs, downloadIcs, type IcsEvent } from "@/lib/phone-links";
 import { profileQuery } from "@/lib/profile";
 import {
   addDays,
   dayKey,
-  groupDone,
   groupsForDay,
   isAsNeededOn,
   LOW_STOCK_DAYS,
@@ -46,17 +53,51 @@ import {
   timesForDay,
   usageOf,
   USAGE_LABEL,
-  type DoseGroup,
+  type DoseLog,
   type Frequency,
   type Medication,
   type UsageKind,
 } from "@/lib/med-schedule";
-import { toMedication, useDoseActions, useMeds, type MedRow } from "@/lib/meds-data";
-import { HIST_ICON, HIST_TEXT, alarmOn, doseHistory, withAlarm } from "@/lib/med-history";
+import {
+  toMedication,
+  useDoseAnswer,
+  useDoseChanges,
+  useMeds,
+  useMedsRange,
+  type Answer,
+  type DoseChangeRow,
+  type MedRow,
+} from "@/lib/meds-data";
+import { alarmOn, withAlarm } from "@/lib/med-history";
+import {
+  STATE_TEXT,
+  answerText,
+  brDate,
+  brTime,
+  buildDoses,
+  byDay,
+  dayTitle,
+  filterDoses,
+  fmtPct,
+  slotsOf,
+  summarize,
+  type DoseEntry,
+  type DoseState,
+} from "@/lib/med-doses";
+import {
+  medReportFile,
+  medReportPdf,
+  medReportText,
+  medReportXlsx,
+  reportable,
+  type MedReportInput,
+} from "@/lib/med-report";
+import { MIME, downloadBytes, shareFile, shareToWhatsApp } from "@/lib/share-file";
 
 export const Route = createFileRoute("/_authenticated/remedios")({
   validateSearch: z.object({
-    v: z.enum(["hoje", "lista", "novo", "historico", "relatorio"]).optional(),
+    // "hoje" continua valendo (links antigos e comandos de voz) e abre a Agenda.
+    v: z.enum(["agenda", "hoje", "lista", "novo", "historico", "relatorio"]).optional(),
     id: z.string().optional(),
     g: z.string().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
@@ -68,22 +109,20 @@ export const Route = createFileRoute("/_authenticated/remedios")({
 
 function Remedios() {
   const s = Route.useSearch();
-  const v = s.v ?? "hoje";
+  const v = s.v ?? "agenda";
+  useInAppAlarms();
   if (v === "novo") return <MedForm editId={s.id} voz={s.voz === 1} />;
   if (v === "lista") return <MedList />;
   if (v === "historico") return <Historico />;
-  if (v === "relatorio")
-    return (
-      <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="relatorio" />}>
-        <AreaReport area="remedios" />
-      </Screen>
-    );
-  return <Hoje group={s.g} voz={s.voz === 1} />;
+  if (v === "relatorio") return <Relatorios />;
+  return <Agenda group={s.g} voz={s.voz === 1} />;
 }
 
-function Tabs({ v }: { v: string }) {
+type TabKey = "agenda" | "lista" | "historico" | "relatorio";
+
+function Tabs({ v }: { v: TabKey }) {
   const items = [
-    { v: "hoje", t: "Agenda", i: CalendarCheck },
+    { v: "agenda", t: "Agenda", i: CalendarCheck },
     { v: "lista", t: "Remédios", i: Pill },
     { v: "historico", t: "Histórico", i: History },
   ] as const;
@@ -115,98 +154,202 @@ function Tabs({ v }: { v: string }) {
 const lista = (xs: string[]) =>
   xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}` : (xs[0] ?? "");
 
-function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
-  const { meds, doses, medications, logs, rows } = useMeds(1);
+/** Relógio da tela: atualiza a cada minuto (a Agenda vira o dia sozinha à meia-noite). */
+function useNow(stepMs = 60000) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), stepMs);
+    const vis = () => document.visibilityState === "visible" && setNow(new Date());
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", vis);
+    };
+  }, [stepMs]);
+  return now;
+}
+
+/** Registro avulso de remédio "só quando precisar" (hora exata em que tomou). */
+function asNeededEntry(r: MedRow, today: string): DoseEntry {
+  const sf = nowKey(new Date());
+  return {
+    key: `${r.id}|${sf}`,
+    medId: r.id,
+    name: r.name,
+    dosage: r.dosage,
+    pills: Number(r.pills) || 1,
+    purpose: r.purpose,
+    scheduledFor: sf,
+    date: today,
+    time: sf.slice(11),
+    label: "",
+    state: "pending",
+    answeredAt: null,
+    late: false,
+    asNeeded: true,
+    future: false,
+  };
+}
+
+const pillsText = (n: number) =>
+  `${String(n).replace(".", ",")} ${n === 1 ? "comprimido" : "comprimidos"}`;
+
+/** Selo colorido da situação da dose. */
+function StateBadge({ d }: { d: Pick<DoseEntry, "state" | "late"> }) {
+  const cls: Record<DoseState, string> = {
+    taken: "border-success bg-success text-white",
+    skipped: "border-destructive bg-destructive text-destructive-foreground",
+    missed: "border-amber-600 bg-amber-100 text-amber-900",
+    pending: "border-primary bg-card text-primary",
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <span
+        className={`inline-flex items-center gap-1 rounded-full border-2 px-3 py-0.5 text-base font-bold ${cls[d.state]}`}
+      >
+        {d.state === "taken" ? <Check className="size-5" aria-hidden /> : null}
+        {d.state === "skipped" ? <X className="size-5" aria-hidden /> : null}
+        {d.state === "missed" ? <AlertTriangle className="size-5" aria-hidden /> : null}
+        {d.state === "pending" ? <Clock className="size-5" aria-hidden /> : null}
+        {STATE_TEXT[d.state]}
+      </span>
+      {d.late ? (
+        <span className="rounded-full border-2 border-amber-600 px-2 py-0.5 text-sm font-bold text-amber-900">
+          Resposta tardia
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Botões Tomei / Não tomei de UMA dose (servem para responder e para corrigir). */
+function AnswerButtons({
+  d,
+  busy,
+  onAnswer,
+}: {
+  d: DoseEntry;
+  busy: boolean;
+  onAnswer: (d: DoseEntry, a: Answer) => void;
+}) {
+  const pick = (on: boolean, good: boolean) =>
+    `press flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 px-2 text-lg font-bold disabled:opacity-60 [&_svg]:size-6 ${
+      on
+        ? good
+          ? "border-success bg-success text-white"
+          : "border-destructive bg-destructive text-destructive-foreground"
+        : "bg-card"
+    }`;
+  return (
+    <div role="group" aria-label={`Responder ${d.name}`} className="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        aria-pressed={d.state === "taken"}
+        disabled={busy}
+        className={pick(d.state === "taken", true)}
+        onClick={() => onAnswer(d, "taken")}
+      >
+        <Check aria-hidden /> Tomei
+      </button>
+      <button
+        type="button"
+        aria-pressed={d.state === "skipped"}
+        disabled={busy}
+        className={pick(d.state === "skipped", false)}
+        onClick={() => onAnswer(d, "skipped")}
+      >
+        <X aria-hidden /> Não tomei
+      </button>
+    </div>
+  );
+}
+
+/** Liga a resposta da tela ao banco (mesma lógica para botões e voz). */
+function useAnswerFlow(logs: DoseLog[]) {
+  const { answer, isBusy } = useDoseAnswer();
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const prevOf = (medId: string, sf: string) =>
+    logs.find((l) => l.medicationId === medId && l.scheduledFor === sf)?.status;
+  const run = async (doses: DoseEntry[], a: Answer, today: string) => {
+    const ok = await answer(
+      doses.map((d) => ({
+        medicationId: d.medId,
+        scheduledFor: d.scheduledFor,
+        prev: prevOf(d.medId, d.scheduledFor),
+        pills: d.pills,
+      })),
+      a,
+    );
+    const late = doses.some((d) => d.date < today);
+    const corr = doses.some((d) => d.state === "taken" || d.state === "skipped");
+    if (!ok) setMsg({ ok: false, t: "Não consegui salvar. Confira a internet e toque de novo." });
+    else
+      setMsg({
+        ok: true,
+        t:
+          a === "taken"
+            ? `${corr ? "Corrigido" : "Pronto"}! Anotado que você tomou${late ? " (resposta tardia)" : ""}.`
+            : a === "skipped"
+              ? `${corr ? "Corrigido" : "Anotado"}: não tomou${late ? " (resposta tardia)" : ""}.`
+              : "Vou lembrar de novo em 15 minutos.",
+      });
+    return ok;
+  };
+  return { run, msg, setMsg, isBusy };
+}
+
+function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
+  const now = useNow();
+  const today = dayKey(now);
+  const from = addDays(today, -7);
+  const to = addDays(today, 3);
+  const { meds, doses, allMedications, medications, logs, rows } = useMedsRange(from);
   const { data: p } = useQuery(profileQuery);
-  const act = useDoseActions();
   const nav = Route.useNavigate();
-  const [msg, setMsg] = useState<string | null>(null);
+  const flow = useAnswerFlow(logs);
   const [wizard, setWizard] = useState(voz);
-  // Pedido por voz feito com a tela já aberta: abre o assistente.
   useEffect(() => {
     if (voz) setWizard(true);
   }, [voz]);
-  const now = new Date();
-  const groups = groupsForDay(medications, now, logs);
-  const open = groups.find((g) => g.time === group);
-  const asNeeded = rows.filter((r) => isAsNeededOn(toMed(r), now));
-  // Grupo da vez: o primeiro já no horário e ainda não resolvido (para "tomei" por voz).
+
+  const all = useMemo(
+    () => buildDoses(allMedications, logs, from, to, now),
+    [allMedications, logs, from, to, now],
+  );
+  const todayDoses = all.filter((d) => d.date === today && !d.asNeeded);
+  const slots = slotsOf(todayDoses);
   const nowHM = nowKey(now).slice(11);
-  const current = groups.find((g) => !groupDone(g) && g.time <= nowHM);
+  // Ficaram sem resposta nos últimos 3 dias (os mais antigos: aba Histórico → Corrigir).
+  const lateDays = byDay(
+    all.filter(
+      (d) => d.date < today && d.date >= addDays(today, -3) && d.state === "missed" && !d.asNeeded,
+    ),
+  );
+  const asNeeded = rows.filter((r) => isAsNeededOn(toMedication(r), now));
+  const low = rows.filter((r) => {
+    const d = stockDaysLeft(toMedication(r));
+    return r.active && d !== undefined && d <= LOW_STOCK_DAYS;
+  });
 
-  const mark = async (
-    ids: string[],
-    status: "taken" | "skipped" | "snoozed",
-    scheduledFor: string,
-  ) => {
-    await act.mark(ids.map((medicationId) => ({ medicationId, scheduledFor, status })));
-    if (status === "taken")
-      for (const id of ids) {
-        const r = rows.find((x) => x.id === id);
-        if (r) await act.consumeStock(r);
-      }
-    void logEvent(
-      "info",
-      status === "taken"
-        ? "Ação: remédio marcado como tomado"
-        : status === "skipped"
-          ? "Ação: remédio marcado como não tomado"
-          : "Ação: remédio adiado",
-    );
-    setMsg(
-      status === "taken"
-        ? "Pronto! Anotado que você tomou."
-        : status === "skipped"
-          ? "Anotado que não tomou."
-          : "Vou lembrar de novo em 15 minutos.",
-    );
-    if (status === "snoozed" && "Notification" in window && Notification.permission === "granted") {
-      setTimeout(
-        () =>
-          new Notification("Cuidar+: hora do remédio", {
-            body: "Você pediu para lembrar de novo.",
-          }),
-        15 * 60000,
-      );
-    }
-  };
+  const answer = (ds: DoseEntry[], a: Answer) => void flow.run(ds, a, today);
 
-  /** "Só quando precisar": registra a hora exata em que tomou. */
-  const tookNow = (r: MedRow) => mark([r.id], "taken", nowKey(new Date()));
+  // Tela do horário (aberta pelo alarme ou pela tela inicial).
+  const open = groupsForDay(medications, now, logs).find((g) => g.time === group);
+  // Remédios da vez para a voz: horário aberto ou os já no horário e sem resposta.
+  const dueForVoice = open
+    ? todayDoses.filter((d) => d.time === open.time && d.state === "pending")
+    : todayDoses.filter((d) => d.state === "pending" && d.time <= nowHM);
 
-  const exportIcs = () => {
-    const withBell = medications.filter((m) => alarmOn(m.frequency));
-    const events = groupsForDay(withBell, now).map((g) => {
-      const [h, m] = g.time.split(":").map(Number);
-      const start = new Date();
-      start.setHours(h ?? 8, m ?? 0, 0, 0);
-      return {
-        uid: `med-${g.time}`,
-        title: `Cuidar+: ${g.label} — ${g.items.length} remédio(s)`,
-        description: g.items.map((i) => `${i.med.name} ${i.med.dosage}`).join(", "),
-        start,
-        rrule: "FREQ=DAILY",
-        alarmsMin: [0],
-      };
-    });
-    if (!events.length) {
-      setMsg("Todos os alarmes estão desligados. Ligue na aba Remédios.");
-      return;
-    }
-    downloadIcs("cuidar-remedios", buildIcs(events));
-    setMsg(
-      "Toque em Adicionar no calendário do celular. Ele vai tocar em cada horário (só os remédios com alarme ligado).",
-    );
-  };
-
-  const voiceGroup = open ?? current;
   const doseWizard = wizard ? (
     <DoseWizard
-      group={voiceGroup}
+      due={dueForVoice}
       asNeeded={asNeeded}
-      onTookGroup={(g, ids) => mark(ids, "taken", g.scheduledFor)}
-      onSkipGroup={(g, ids) => mark(ids, "skipped", g.scheduledFor)}
-      onTookAsNeeded={(r) => tookNow(r)}
+      onAnswer={async (d, a) => {
+        await flow.run([d], a, today);
+      }}
+      onTookAsNeeded={async (r) => {
+        await flow.run([asNeededEntry(r, today)], "taken", today);
+      }}
       onClose={() => setWizard(false)}
     />
   ) : (
@@ -215,46 +358,56 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
     </BigButton>
   );
 
+  const msgBox = flow.msg ? (
+    flow.msg.ok ? (
+      <Success>{flow.msg.t}</Success>
+    ) : (
+      <ErrorBox>{flow.msg.t}</ErrorBox>
+    )
+  ) : null;
+
   if (open) {
+    const entryOf = (medId: string) =>
+      todayDoses.find((d) => d.medId === medId && d.time === open.time);
     return (
       <Screen title="Hora do remédio" back mod="remedios" icon={Pill} voice={!wizard}>
         {doseWizard}
-        {msg ? (
-          <div className="mb-4">
-            <Success>{msg}</Success>
-          </div>
-        ) : null}
+        {msgBox ? <div className="mb-4">{msgBox}</div> : null}
         <DoseGroupScreen
           group={open}
           now={now}
           elderName={p?.full_name?.split(" ")[0] ?? "Seu familiar"}
           familyPhone={p?.emergency_phone ?? null}
           onTakeAll={() =>
-            void mark(
-              open.items
-                .filter((i) => i.status === "pending" || i.status === "snoozed")
-                .map((i) => i.med.id),
+            answer(
+              todayDoses.filter((d) => d.time === open.time && d.state === "pending"),
               "taken",
-              open.scheduledFor,
             )
           }
-          onItem={(id, st) => void mark([id], st, open.scheduledFor)}
+          onItem={(id, st) => {
+            const e = entryOf(id);
+            if (e) answer([e], st);
+          }}
         />
         <BigButton
           variant="outline"
           className="mt-5"
-          onClick={() => void nav({ search: { v: "hoje" } })}
+          onClick={() => void nav({ search: { v: "agenda" } })}
         >
-          Ver todos os horários
+          Ver a agenda do dia
         </BigButton>
       </Screen>
     );
   }
 
-  const low = rows.filter((r) => {
-    const d = stockDaysLeft({ ...toMed(r) });
-    return d !== undefined && d <= LOW_STOCK_DAYS;
-  });
+  const lastAsNeeded = (id: string) =>
+    logs
+      .filter(
+        (l) => l.medicationId === id && l.status === "taken" && l.scheduledFor.startsWith(today),
+      )
+      .map((l) => l.scheduledFor)
+      .sort()
+      .at(-1);
 
   return (
     <Screen
@@ -263,62 +416,55 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
       mod="remedios"
       icon={Pill}
       voice={!wizard}
-      tabs={<Tabs v="hoje" />}
+      tabs={<Tabs v="agenda" />}
     >
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
         <div className="space-y-4">
-          {groups.length || asNeeded.length ? doseWizard : null}
-          {msg ? <Success>{msg}</Success> : null}
+          {slots.length || asNeeded.length ? doseWizard : null}
+          {msgBox}
           {low.map((r) => (
             <ErrorBox key={r.id}>Está acabando: {r.name}. Peça para comprar mais.</ErrorBox>
           ))}
-          {groups.length === 0 && asNeeded.length === 0 ? (
-            <p className="text-xl">
-              Nenhum remédio para hoje.{" "}
-              {rows.length === 0 ? "Peça a um familiar para cadastrar." : ""}
-            </p>
-          ) : groups.length ? (
-            <section aria-label="Hoje" className="space-y-3">
-              <h2 className="text-2xl font-bold first-letter:uppercase">
-                Hoje,{" "}
-                {now.toLocaleDateString("pt-BR", {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                })}
-              </h2>
-              {groups.map((g) => (
-                <AgendaGroup
-                  key={g.time}
-                  g={g}
-                  onOpen={() => void nav({ search: { v: "hoje", g: g.time } })}
-                  onItem={(id, st) => void mark([id], st, g.scheduledFor)}
-                  onAll={() =>
-                    void mark(
-                      g.items
-                        .filter((i) => i.status === "pending" || i.status === "snoozed")
-                        .map((i) => i.med.id),
-                      "taken",
-                      g.scheduledFor,
-                    )
-                  }
-                />
-              ))}
-            </section>
-          ) : null}
+
+          <section aria-label="Hoje" className="space-y-3">
+            <h2 className="text-2xl font-bold first-letter:uppercase">
+              Hoje,{" "}
+              {now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
+            </h2>
+            {slots.length === 0 && asNeeded.length === 0 ? (
+              <p className="text-xl">
+                Nenhum remédio para hoje.{" "}
+                {rows.length === 0 ? "Peça a um familiar para cadastrar na aba Remédios." : ""}
+              </p>
+            ) : null}
+            {slots.map((s) => (
+              <SlotCard
+                key={s.time}
+                time={s.time}
+                label={s.label}
+                doses={s.doses}
+                isBusy={flow.isBusy}
+                onAnswer={(d, a) => answer([d], a)}
+                onAll={() =>
+                  answer(
+                    s.doses.filter((d) => d.state === "pending"),
+                    "taken",
+                  )
+                }
+                onOpen={() => void nav({ search: { v: "agenda", g: s.time } })}
+              />
+            ))}
+          </section>
+
           {asNeeded.length ? (
             <section className="space-y-3 rounded-2xl border-2 p-4">
               <h2 className="flex items-center gap-2 text-2xl font-bold">
                 <HandHelping className="size-8" aria-hidden /> Só quando precisar
               </h2>
               {asNeeded.map((r) => {
-                const last = logs
-                  .filter((l) => l.medicationId === r.id && l.status === "taken")
-                  .map((l) => l.scheduledFor)
-                  .sort()
-                  .at(-1);
+                const last = lastAsNeeded(r.id);
                 return (
                   <div key={r.id} className="space-y-2 rounded-xl border-2 bg-card p-3">
                     <p className="text-xl font-bold">
@@ -327,10 +473,13 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
                     {r.purpose ? <p className="text-lg">Para: {r.purpose}</p> : null}
                     {last ? (
                       <p className="text-lg text-muted-foreground">
-                        Tomou hoje às {last.slice(11).replace(":", "h")}
+                        Tomou hoje às {brTime(last.slice(11))}
                       </p>
                     ) : null}
-                    <BigButton variant="secondary" onClick={() => void tookNow(r)}>
+                    <BigButton
+                      variant="secondary"
+                      onClick={() => void flow.run([asNeededEntry(r, today)], "taken", today)}
+                    >
                       <Check aria-hidden /> TOMEI AGORA
                     </BigButton>
                   </div>
@@ -338,88 +487,99 @@ function Hoje({ group, voz }: { group?: string | undefined; voz: boolean }) {
               })}
             </section>
           ) : null}
-          <ProximosDias medications={medications} now={now} />
-          {groups.length ? (
-            <BigButton variant="secondary" onClick={exportIcs}>
-              <CalendarPlus aria-hidden /> Colocar alarmes no meu celular
-            </BigButton>
+
+          {lateDays.length ? (
+            <section
+              aria-label="Ficaram sem resposta"
+              className="space-y-3 rounded-2xl border-2 border-amber-600 p-4"
+            >
+              <h2 className="flex items-center gap-2 text-2xl font-bold">
+                <AlertTriangle className="size-8 text-amber-700" aria-hidden /> Ficaram sem resposta
+              </h2>
+              <p className="text-lg">
+                Se lembrar, responda agora. Fica anotado como resposta tardia, com a data certa da
+                dose. Dias mais antigos: aba Histórico.
+              </p>
+              {lateDays.map((day) => (
+                <div key={day.date} className="space-y-2">
+                  <h3 className="text-xl font-bold">{dayTitle(day.date, today)}</h3>
+                  {day.doses.map((d) => (
+                    <div key={d.key} className="space-y-2 rounded-xl border-2 bg-card p-3">
+                      <p className="text-xl font-bold">
+                        {brTime(d.time)} — {d.name}
+                      </p>
+                      <p className="text-lg">{d.dosage}</p>
+                      <AnswerButtons
+                        d={d}
+                        busy={flow.isBusy(d.key)}
+                        onAnswer={(x, a) => answer([x], a)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </section>
           ) : null}
-          <Link to="/remedios" search={{ v: "novo" }} className={bigBtn("outline")}>
-            <Plus aria-hidden /> Cadastrar remédio
-          </Link>
+
+          <ProximosDias doses={all.filter((d) => d.date > today && !d.asNeeded)} today={today} />
         </div>
       </DataState>
     </Screen>
   );
 }
 
-/** Um horário da Agenda: cada remédio com TOMEI / NÃO TOMEI (confirmação individual). */
-function AgendaGroup({
-  g,
-  onOpen,
-  onItem,
+/** Um horário da Agenda ("Café da manhã – 08h00"), com Tomei / Não tomei em cada remédio. */
+function SlotCard({
+  time,
+  label,
+  doses,
+  isBusy,
+  onAnswer,
   onAll,
+  onOpen,
 }: {
-  g: DoseGroup;
-  onOpen: () => void;
-  onItem: (medicationId: string, status: "taken" | "skipped") => void;
+  time: string;
+  label: string;
+  doses: DoseEntry[];
+  isBusy: (key: string) => boolean;
+  onAnswer: (d: DoseEntry, a: Answer) => void;
   onAll: () => void;
+  onOpen: () => void;
 }) {
-  const pend = g.items.filter((i) => i.status === "pending" || i.status === "snoozed");
-  const done = groupDone(g);
-  const pick = (on: boolean, good: boolean) =>
-    `press flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 px-2 text-lg font-bold [&_svg]:size-6 ${
-      on
-        ? good
-          ? "border-success bg-success text-white"
-          : "border-destructive bg-destructive text-destructive-foreground"
-        : "bg-card"
-    }`;
+  const pend = doses.filter((d) => d.state === "pending");
+  const done = pend.length === 0;
   return (
     <section
-      aria-label={`${g.label}, ${g.time.replace(":", "h")}`}
+      aria-label={`${label}, ${brTime(time)}`}
       className={`space-y-3 rounded-2xl border-2 p-4 ${done ? "border-success bg-success-soft" : "border-primary bg-card"}`}
     >
       <button type="button" onClick={onOpen} className="flex w-full items-center gap-4 text-left">
-        <span className="text-3xl font-bold tabular-nums">{g.time.replace(":", "h")}</span>
+        <span className="text-3xl font-bold tabular-nums">{brTime(time)}</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-xl font-bold">{g.label}</span>
+          <span className="block text-xl font-bold">
+            {label} – {brTime(time)}
+          </span>
           <span className="block text-lg">
-            {done ? "Tudo anotado ✓" : `${pend.length} para confirmar`}
+            {done ? "Tudo respondido ✓" : `${pend.length} para responder`}
           </span>
         </span>
         <Clock className="size-8 shrink-0 text-primary" aria-hidden />
       </button>
       <ul className="space-y-3">
-        {g.items.map(({ med, status }) => (
-          <li key={med.id} className="space-y-2 rounded-xl border-2 bg-card p-3">
-            <p className="text-xl font-bold">{med.name}</p>
-            <p className="text-lg">
-              {med.dosage} — {med.pills} {med.pills === 1 ? "comprimido" : "comprimidos"}
-              {status === "snoozed" ? " — adiado" : ""}
-            </p>
-            <div
-              role="group"
-              aria-label={`Confirmar ${med.name}`}
-              className="grid grid-cols-2 gap-2"
-            >
-              <button
-                type="button"
-                aria-pressed={status === "taken"}
-                className={pick(status === "taken", true)}
-                onClick={() => status !== "taken" && onItem(med.id, "taken")}
-              >
-                <Check aria-hidden /> Tomei
-              </button>
-              <button
-                type="button"
-                aria-pressed={status === "skipped"}
-                className={pick(status === "skipped", false)}
-                onClick={() => status !== "skipped" && onItem(med.id, "skipped")}
-              >
-                <X aria-hidden /> Não tomei
-              </button>
+        {doses.map((d) => (
+          <li key={d.key} className="space-y-2 rounded-xl border-2 bg-card p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <p className="text-xl font-bold">{d.name}</p>
+              <StateBadge d={d} />
             </div>
+            <p className="text-lg">
+              {d.dosage} — tomar {pillsText(d.pills)}
+            </p>
+            {d.purpose ? <p className="text-lg text-muted-foreground">Para: {d.purpose}</p> : null}
+            {d.answeredAt ? (
+              <p className="text-base text-muted-foreground">Respondido {answerText(d)}</p>
+            ) : null}
+            <AnswerButtons d={d} busy={isBusy(d.key)} onAnswer={onAnswer} />
           </li>
         ))}
       </ul>
@@ -432,75 +592,68 @@ function AgendaGroup({
   );
 }
 
-/** Próximos 3 dias da Agenda, agrupados por horário (só para ver). */
-function ProximosDias({ medications, now }: { medications: Medication[]; now: Date }) {
-  const days = [1, 2, 3].map((i) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() + i);
-    return { i, d, groups: groupsForDay(medications, d) };
-  });
-  if (!days.some((x) => x.groups.length)) return null;
+/** Próximos 3 dias da Agenda, por horário (só para ver). */
+function ProximosDias({ doses, today }: { doses: DoseEntry[]; today: string }) {
+  const days = [1, 2, 3].map((i) => addDays(today, i));
+  if (!doses.length) return null;
   return (
     <section aria-label="Próximos dias" className="space-y-3">
       <h2 className="flex items-center gap-2 text-2xl font-bold">
         <CalendarRange className="size-8" aria-hidden /> Próximos dias
       </h2>
-      {days.map(({ i, d, groups }) => (
-        <div key={i} className="space-y-2 rounded-2xl border-2 bg-card p-4">
-          <h3 className="text-xl font-bold first-letter:uppercase">
-            {i === 1 ? "Amanhã, " : ""}
-            {d.toLocaleDateString("pt-BR", {
-              weekday: i === 1 ? undefined : "long",
-              day: "numeric",
-              month: "long",
-            })}
-          </h3>
-          {groups.length ? (
-            <ul className="space-y-2">
-              {groups.map((g) => (
-                <li key={g.time} className="flex gap-3 text-lg">
-                  <span className="w-16 shrink-0 font-bold tabular-nums">
-                    {g.time.replace(":", "h")}
-                  </span>
-                  <span>{g.items.map((it) => `${it.med.name} (${it.med.dosage})`).join(", ")}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-lg text-muted-foreground">Nenhum remédio.</p>
-          )}
-        </div>
-      ))}
+      {days.map((k) => {
+        const slots = slotsOf(doses.filter((d) => d.date === k));
+        return (
+          <div key={k} className="space-y-2 rounded-2xl border-2 bg-card p-4">
+            <h3 className="text-xl font-bold">{dayTitle(k, today)}</h3>
+            {slots.length ? (
+              <ul className="space-y-2">
+                {slots.map((s) => (
+                  <li key={s.time} className="text-lg">
+                    <span className="font-bold">
+                      {s.label} – {brTime(s.time)}:
+                    </span>{" "}
+                    {s.doses.map((d) => `${d.name} (${d.dosage})`).join(", ")}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-lg text-muted-foreground">Nenhum remédio.</p>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }
 
-/** Assistente por voz da hora do remédio: "Você tomou?" SIM / NÃO. */
+/**
+ * Assistente por voz: pergunta remédio por remédio ("Você tomou a Losartana 50 mg?").
+ * Assim cada resposta vai para o remédio certo, com a mesma lógica dos botões.
+ */
 function DoseWizard({
-  group,
+  due,
   asNeeded,
-  onTookGroup,
-  onSkipGroup,
+  onAnswer,
   onTookAsNeeded,
   onClose,
 }: {
-  group: DoseGroup | undefined;
+  due: DoseEntry[];
   asNeeded: MedRow[];
-  onTookGroup: (g: DoseGroup, ids: string[]) => Promise<void>;
-  onSkipGroup: (g: DoseGroup, ids: string[]) => Promise<void>;
+  onAnswer: (d: DoseEntry, a: Answer) => Promise<void>;
   onTookAsNeeded: (r: MedRow) => Promise<void>;
   onClose: () => void;
 }) {
-  const pend = group?.items.filter((i) => i.status === "pending" || i.status === "snoozed") ?? [];
-  const [ans, setAns] = useState<{ took?: boolean; extra?: string }>({});
-  const steps: WizardStep[] = [];
-  if (group && pend.length)
-    steps.push({
-      id: "took",
-      kind: "yesno",
-      ask: `${group.label}, ${group.time.replace(":", "h")}: ${lista(pend.map((i) => i.med.name))}. Você tomou ${pend.length > 1 ? "todos" : ""}?`,
-      show: (v) => (v ? "tomei" : "não tomei"),
-    });
+  // Congela a lista quando o assistente abre (a tela muda a cada resposta salva).
+  const [list] = useState(due);
+  const ans = useRef<Record<string, boolean>>({});
+  const extra = useRef<string | undefined>(undefined);
+  const steps: WizardStep[] = list.map((d) => ({
+    id: `took:${d.key}`,
+    kind: "yesno",
+    ask: `${d.label}, ${brTime(d.time)}: você tomou ${d.name} ${d.dosage}?`,
+    show: (v) => (v ? `tomei ${d.name}` : `não tomei ${d.name}`),
+  }));
   if (asNeeded.length)
     steps.push({
       id: "extra",
@@ -512,7 +665,7 @@ function DoseWizard({
   if (!steps.length)
     return (
       <div className="mb-4 space-y-2">
-        <Success>Nenhum remédio esperando agora.</Success>
+        <Success>Nenhum remédio esperando resposta agora.</Success>
         <BigButton variant="outline" onClick={onClose}>
           Fechar
         </BigButton>
@@ -522,15 +675,21 @@ function DoseWizard({
     <VoiceWizard
       title="Remédios de agora"
       steps={steps}
-      finishAsk="Posso anotar?"
-      onValue={(id, v) =>
-        setAns((a) => (id === "took" ? { ...a, took: v === true } : { ...a, extra: String(v) }))
+      finishAsk={
+        list.length
+          ? `Vou anotar: ${lista(list.filter((d) => ans.current[d.key] !== undefined).map((d) => `${d.name} ${ans.current[d.key] ? "tomado" : "não tomado"}`))}. Posso anotar?`
+          : "Posso anotar?"
       }
+      onValue={(id, v) => {
+        if (id === "extra") extra.current = String(v);
+        else ans.current[id.slice(5)] = v === true;
+      }}
       onFinish={async () => {
-        const ids = pend.map((i) => i.med.id);
-        if (group && ids.length && ans.took !== undefined)
-          await (ans.took ? onTookGroup(group, ids) : onSkipGroup(group, ids));
-        const r = asNeeded.find((x) => x.id === ans.extra);
+        for (const d of list) {
+          const a = ans.current[d.key];
+          if (a !== undefined) await onAnswer(d, a ? "taken" : "skipped");
+        }
+        const r = asNeeded.find((x) => x.id === extra.current);
         if (r) await onTookAsNeeded(r);
         onClose();
       }}
@@ -539,40 +698,162 @@ function DoseWizard({
   );
 }
 
-const toMed = (r: MedRow) => ({
-  id: r.id,
-  name: r.name,
-  dosage: r.dosage,
-  pills: Number(r.pills) || 1,
-  times: r.times,
-  frequency: r.frequency ?? ({ type: "daily" } as Frequency),
-  startDate: r.start_date,
-  endDate: r.end_date,
-  stock: r.stock == null ? null : Number(r.stock),
-  active: r.active,
-});
+/** Descrição da frequência ("Todo dia às 08h e 20h"). */
+function scheduleText(r: MedRow): string {
+  const f = r.frequency ?? { type: "daily" };
+  if (f.type === "as_needed") return "Só quando precisar (sem alarme)";
+  if (f.type === "interval")
+    return `A cada ${f.everyHours} horas, a partir das ${brTime(f.firstTime)}`;
+  const hs = lista([...(r.times ?? [])].sort().map(brTime));
+  if (f.type === "weekdays")
+    return `${lista(f.days.map((d) => WEEK[d] ?? "")).toLowerCase()}, às ${hs}`;
+  return `Todo dia às ${hs}`;
+}
+
+/** Eventos de calendário (com alarme) de um remédio, respeitando horários, dias e fim. */
+function alarmEvents(r: MedRow, now = new Date()): IcsEvent[] {
+  const m = toMedication(r);
+  if (m.frequency.type === "as_needed" || m.active === false) return [];
+  const startKey = m.startDate > dayKey(now) ? m.startDate : dayKey(now);
+  const [y, mo, da] = startKey.split("-").map(Number);
+  const base = new Date(y ?? 2000, (mo ?? 1) - 1, da ?? 1);
+  const times =
+    m.frequency.type === "interval"
+      ? timesForDay({ ...m, startDate: "0000-01-01", endDate: null }, base)
+      : [...new Set(m.times)].sort();
+  const rrule = rruleFor(m.frequency, m.endDate);
+  return times.map((t) => {
+    const [h, mi] = t.split(":").map(Number);
+    const start = new Date(base);
+    start.setHours(h ?? 8, mi ?? 0, 0, 0);
+    // Semana: o primeiro evento precisa cair num dia marcado.
+    if (m.frequency.type === "weekdays" && m.frequency.days.length)
+      while (!m.frequency.days.includes(start.getDay())) start.setDate(start.getDate() + 1);
+    return {
+      uid: `med-${r.id}-${t}`,
+      title: `Cuidar+: ${r.name} ${r.dosage}`,
+      description: `Tomar ${pillsText(Number(r.pills) || 1)}${r.purpose ? ` — para ${r.purpose}` : ""}. Depois responda no Cuidar+: Tomei ou Não tomei.`,
+      start,
+      rrule,
+      alarmsMin: [0],
+    };
+  });
+}
+
+/** Pede a permissão de notificação do celular (quando ainda não foi respondida). */
+async function askNotify(): Promise<"granted" | "denied" | "unsupported"> {
+  if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
+  if (Notification.permission === "granted") return "granted";
+  if (Notification.permission === "denied") return "denied";
+  try {
+    const p = await Notification.requestPermission();
+    return p === "granted" ? "granted" : "denied";
+  } catch {
+    return "denied";
+  }
+}
+
+/**
+ * Enquanto o app está aberto, avisa na hora de cada remédio com alarme ligado
+ * (notificação do celular). Com o app fechado, quem toca é o alarme do calendário.
+ */
+function useInAppAlarms() {
+  const { medications, logs } = useMeds(1);
+  const now = useNow();
+  const day = dayKey(now);
+  const sig = JSON.stringify([
+    day,
+    medications.map((m) => [m.id, m.times, m.frequency]),
+    logs.map((l) => [l.medicationId, l.scheduledFor, l.status]),
+  ]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission !== "granted") return;
+    const withBell = medications.filter((m) => alarmOn(m.frequency));
+    const t0 = Date.now();
+    const timers = groupsForDay(withBell, new Date(), logs).flatMap((g) => {
+      const [h, mi] = g.time.split(":").map(Number);
+      const at = new Date();
+      at.setHours(h ?? 0, mi ?? 0, 0, 0);
+      const wait = at.getTime() - t0;
+      const pend = g.items.filter((i) => i.status === "pending" || i.status === "snoozed");
+      if (wait <= 0 || !pend.length) return [];
+      return [
+        setTimeout(() => {
+          try {
+            new Notification(`Cuidar+: ${g.label} – ${brTime(g.time)}`, {
+              body: pend.map((i) => `${i.med.name} ${i.med.dosage}`).join(", "),
+              tag: `cuidar-${g.scheduledFor}`,
+            });
+          } catch {
+            /* alguns celulares só notificam pelo service worker */
+          }
+        }, wait),
+      ];
+    });
+    return () => timers.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+}
 
 function MedList() {
   const { meds, rows } = useMeds(1);
   const { save, remove } = useSave("medications");
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [bellOpen, setBellOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const toggleAlarm = async (r: MedRow) => {
-    const on = !alarmOn(r.frequency);
+
+  const setAlarm = async (r: MedRow, on: boolean) => {
     try {
+      if (on) {
+        const p = await askNotify();
+        if (p === "denied")
+          setMsg({
+            ok: false,
+            t: "O celular não deixou o Cuidar+ avisar. O alarme do calendário continua funcionando: toque em “Colocar no calendário do celular”.",
+          });
+      }
       await save.mutateAsync({ id: r.id, frequency: withAlarm(r.frequency, on) });
       void logEvent(
         "info",
         on ? "Ação: alarme do remédio ligado" : "Ação: alarme do remédio desligado",
       );
-      setMsg({
-        ok: true,
-        t: `Alarme de ${r.name} ${on ? "ligado" : "desligado"}. Para o celular saber, toque em "Colocar alarmes no meu celular" na Agenda.`,
-      });
+      setMsg((m) =>
+        m && !m.ok && on
+          ? m
+          : {
+              ok: true,
+              t: on
+                ? `Alarme de ${r.name} ligado. Para tocar mesmo com o app fechado, toque em “Colocar no calendário do celular”.`
+                : `Alarme de ${r.name} desligado. Se já estava no calendário do celular, apague o evento “Cuidar+: ${r.name}” lá.`,
+            },
+      );
     } catch {
       setMsg({ ok: false, t: "Não consegui mudar o alarme. Tente de novo." });
     }
   };
+
+  const toCalendar = (list: MedRow[]) => {
+    const events = list.filter((r) => alarmOn(r.frequency)).flatMap((r) => alarmEvents(r));
+    if (!events.length) {
+      setMsg({ ok: false, t: "Nenhum alarme ligado para colocar no celular." });
+      return;
+    }
+    downloadIcs(
+      list.length === 1 ? `cuidar-alarme-${list[0]!.name}` : "cuidar-alarmes-remedios",
+      buildIcs(events),
+    );
+    void logEvent("info", "Ação: alarmes dos remédios enviados ao calendário");
+    setMsg({
+      ok: true,
+      t: "Toque em Adicionar no calendário do celular. Ele vai tocar em cada horário.",
+    });
+  };
+
+  const withBells = rows.filter(
+    (r) => r.active && alarmOn(r.frequency) && usageOf(toMedication(r)) !== "as_needed",
+  );
+
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="lista" />}>
       <DataState q={meds}>
@@ -587,51 +868,82 @@ function MedList() {
         {rows.length === 0 ? <p className="text-xl">Nenhum remédio cadastrado ainda.</p> : null}
         <ul className="space-y-3">
           {rows.map((r) => {
-            const m = toMed(r);
+            const m = toMedication(r);
             const uso = usageOf(m);
+            const on = uso !== "as_needed" && alarmOn(r.frequency);
             return (
               <li key={r.id} className="space-y-2 rounded-2xl border-2 bg-card p-4">
-                <p className="text-2xl font-bold">
-                  {r.name}{" "}
-                  {r.is_example ? (
-                    <span className="text-base text-muted-foreground">(EXEMPLO)</span>
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-2xl font-bold">
+                      {r.name}{" "}
+                      {r.is_example ? (
+                        <span className="text-base text-muted-foreground">(EXEMPLO)</span>
+                      ) : null}
+                    </p>
+                    <p className="text-lg">
+                      {r.dosage} — {pillsText(Number(r.pills) || 1)} por vez
+                    </p>
+                  </div>
+                  {uso !== "as_needed" ? (
+                    <button
+                      type="button"
+                      aria-label={`Alarme de ${r.name}: ${on ? "ligado" : "desligado"}. Configurar`}
+                      aria-expanded={bellOpen === r.id}
+                      onClick={() => setBellOpen(bellOpen === r.id ? null : r.id)}
+                      className={`press flex size-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 text-xs font-bold [&_svg]:size-8 ${
+                        on ? "mod-solid mod-edge" : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {on ? <BellRing aria-hidden /> : <BellOff aria-hidden />}
+                      {on ? "Ligado" : "Desligado"}
+                    </button>
                   ) : null}
-                </p>
-                <p className="text-lg">
-                  {r.dosage} — {r.pills} por vez —{" "}
-                  {uso === "as_needed"
-                    ? "quando precisar"
-                    : timesForDay(m, new Date()).join(", ") || "sem horário hoje"}
-                </p>
+                </div>
+                <p className="text-lg">{scheduleText(r)}</p>
                 <p className="text-lg font-semibold">
                   {USAGE_LABEL[uso]}
-                  {uso === "period" && r.end_date
-                    ? ` — até ${r.end_date.split("-").reverse().join("/")}`
-                    : ""}
+                  {uso === "period" && r.end_date ? ` — até ${brDate(r.end_date)}` : ""}
                 </p>
                 {r.purpose ? (
                   <p className="text-lg text-muted-foreground">Para: {r.purpose}</p>
                 ) : null}
                 {r.stock != null ? <p className="text-lg">Estoque: {r.stock}</p> : null}
-                {uso !== "as_needed" ? (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={alarmOn(r.frequency)}
-                    disabled={save.isPending}
-                    onClick={() => void toggleAlarm(r)}
-                    className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 text-left text-lg font-bold [&_svg]:size-7 ${
-                      alarmOn(r.frequency) ? "mod-tint mod-edge" : "bg-muted"
-                    }`}
-                  >
-                    {alarmOn(r.frequency) ? <Bell aria-hidden /> : <BellOff aria-hidden />}
-                    <span className="flex-1">
-                      Alarme {alarmOn(r.frequency) ? "ligado" : "desligado"}
-                    </span>
-                    <span className="text-base font-semibold underline">
-                      {alarmOn(r.frequency) ? "Desligar" : "Ligar"}
-                    </span>
-                  </button>
+                {bellOpen === r.id && uso !== "as_needed" ? (
+                  <div className="space-y-3 rounded-xl border-2 mod-edge p-3">
+                    <p className="flex items-center gap-2 text-xl font-bold">
+                      <Bell className="size-7" aria-hidden /> Alarme de {r.name}
+                    </p>
+                    <p className="text-lg">Toca: {scheduleText(r)}.</p>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      disabled={save.isPending}
+                      onClick={() => void setAlarm(r, !on)}
+                      className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 text-left text-lg font-bold [&_svg]:size-7 ${
+                        on ? "mod-tint mod-edge" : "bg-muted"
+                      }`}
+                    >
+                      {on ? <Bell aria-hidden /> : <BellOff aria-hidden />}
+                      <span className="flex-1">Alarme {on ? "ligado" : "desligado"}</span>
+                      <span className="text-base font-semibold underline">
+                        {on ? "Desligar" : "Ligar"}
+                      </span>
+                    </button>
+                    {on ? (
+                      <BigButton variant="secondary" onClick={() => toCalendar([r])}>
+                        <CalendarPlus aria-hidden /> Colocar no calendário do celular
+                      </BigButton>
+                    ) : null}
+                    <Link
+                      to="/remedios"
+                      search={{ v: "novo", id: r.id }}
+                      className={bigBtn("outline")}
+                    >
+                      <Clock aria-hidden /> Mudar horários
+                    </Link>
+                  </div>
                 ) : null}
                 <div className="grid grid-cols-2 gap-2">
                   <Link
@@ -654,10 +966,21 @@ function MedList() {
                     </BigButton>
                   )}
                 </div>
+                {confirm === r.id ? (
+                  <p className="text-base text-destructive">
+                    Apagar também apaga o histórico deste remédio. Se ele só parou de ser usado,
+                    prefira Editar e colocar a data de fim.
+                  </p>
+                ) : null}
               </li>
             );
           })}
         </ul>
+        {withBells.length > 1 ? (
+          <BigButton variant="secondary" className="mt-4" onClick={() => toCalendar(withBells)}>
+            <CalendarPlus aria-hidden /> Colocar todos os alarmes no celular
+          </BigButton>
+        ) : null}
       </DataState>
     </Screen>
   );
@@ -1075,7 +1398,7 @@ function MedForm({ editId, voz }: { editId?: string | undefined; voz: boolean })
           </div>
         ) : (
           <p className="rounded-xl border-2 p-3 text-lg">
-            Sem horário fixo. Na tela Hoje vai aparecer o botão TOMEI AGORA, que anota a hora.
+            Sem horário fixo. Na Agenda vai aparecer o botão TOMEI AGORA, que anota a hora.
           </p>
         )}
 
@@ -1151,79 +1474,544 @@ function MedForm({ editId, voz }: { editId?: string | undefined; voz: boolean })
   );
 }
 
+// ---------- Filtros (Histórico e Relatórios) ----------
+
+const chipCls = (on: boolean) =>
+  `press flex min-h-14 items-center justify-center gap-1 rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+
+const STATES: DoseState[] = ["taken", "skipped", "missed"];
+
+type Filters = { from: string; to: string; medIds: string[]; states: DoseState[] };
+
+function FilterPanel({
+  f,
+  set,
+  meds,
+  today,
+  periods,
+  open,
+  onToggle,
+}: {
+  f: Filters;
+  set: (f: Filters) => void;
+  meds: { id: string; name: string }[];
+  today: string;
+  periods: { days: number; label: string }[];
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const input = "min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg";
+  const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
+  const n = (f.medIds.length ? 1 : 0) + (f.states.length ? 1 : 0);
+  return (
+    <section className="space-y-3 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
+      <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
+        {periods.map((p) => {
+          const fromK = addDays(today, -(p.days - 1));
+          const on = f.from === fromK && f.to === today;
+          return (
+            <button
+              key={p.days}
+              type="button"
+              aria-pressed={on}
+              className={chipCls(on)}
+              onClick={() => set({ ...f, from: fromK, to: today })}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="press flex min-h-14 w-full items-center gap-2 rounded-xl border-2 px-3 text-left text-lg font-bold"
+      >
+        <Filter className="size-6" aria-hidden />
+        <span className="flex-1">
+          Mais filtros{n ? ` (${n} escolhido${n > 1 ? "s" : ""})` : ""}: datas, remédio e situação
+        </span>
+        {open ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+      </button>
+      {open ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-lg font-bold">
+              De
+              <input
+                type="date"
+                className={input}
+                value={f.from}
+                max={f.to}
+                onChange={(e) => e.target.value && set({ ...f, from: e.target.value })}
+              />
+            </label>
+            <label className="text-lg font-bold">
+              Até
+              <input
+                type="date"
+                className={input}
+                value={f.to}
+                min={f.from}
+                max={today}
+                onChange={(e) => e.target.value && set({ ...f, to: e.target.value })}
+              />
+            </label>
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-bold">Remédios</legend>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-pressed={!f.medIds.length}
+                className={chipCls(!f.medIds.length)}
+                onClick={() => set({ ...f, medIds: [] })}
+              >
+                Todos
+              </button>
+              {meds.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={f.medIds.includes(m.id)}
+                  className={chipCls(f.medIds.includes(m.id))}
+                  onClick={() => set({ ...f, medIds: toggle(f.medIds, m.id) })}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-bold">Situação</legend>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-pressed={!f.states.length}
+                className={chipCls(!f.states.length)}
+                onClick={() => set({ ...f, states: [] })}
+              >
+                Todas
+              </button>
+              {STATES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={f.states.includes(s)}
+                  className={chipCls(f.states.includes(s))}
+                  onClick={() => set({ ...f, states: toggle(f.states, s) })}
+                >
+                  {STATE_TEXT[s]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Contadores do dia: "3 tomadas · 1 não tomada · 1 sem resposta". */
+function DayCounts({ doses }: { doses: DoseEntry[] }) {
+  const s = summarize(doses);
+  const items = [
+    { n: s.taken, t: s.taken === 1 ? "tomada" : "tomadas", c: "text-success" },
+    { n: s.skipped, t: s.skipped === 1 ? "não tomada" : "não tomadas", c: "text-destructive" },
+    { n: s.missed, t: "sem resposta", c: "text-amber-800" },
+    ...(s.pending ? [{ n: s.pending, t: s.pending === 1 ? "pendente" : "pendentes", c: "" }] : []),
+  ];
+  return (
+    <span className="flex flex-wrap gap-x-3 gap-y-1 text-base font-bold">
+      {items.map((i) => (
+        <span key={i.t} className={i.c}>
+          {i.n} {i.t}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const changeText = (c: DoseChangeRow) => {
+  const t = (s: string | null) =>
+    s === "taken"
+      ? "Tomado"
+      : s === "skipped"
+        ? "Não tomado"
+        : s === "missed"
+          ? "Não respondido"
+          : s === "snoozed"
+            ? "Adiado"
+            : "Sem resposta";
+  const at = new Date(c.changed_at);
+  return `${at.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${brTime(
+    at.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+  )}: ${t(c.old_status)} → ${t(c.new_status)}`;
+};
+
+/** Uma dose no Histórico: dados, situação e "Corrigir". */
+function DoseCard({
+  d,
+  changes,
+  busy,
+  onAnswer,
+}: {
+  d: DoseEntry;
+  changes: DoseChangeRow[];
+  busy: boolean;
+  onAnswer: (d: DoseEntry, a: Answer) => void;
+}) {
+  const [edit, setEdit] = useState(false);
+  return (
+    <li className="space-y-2 rounded-xl border-2 bg-card p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-xl font-bold">
+          <span className="tabular-nums">{d.asNeeded ? "" : `${brTime(d.time)} · `}</span>
+          {d.name}
+        </p>
+        <StateBadge d={d} />
+      </div>
+      <p className="text-lg">
+        {d.dosage}
+        {d.asNeeded
+          ? ` — quando precisar, tomou às ${brTime(d.time)}`
+          : ` — previsto ${brDate(d.date)} às ${brTime(d.time)}`}
+      </p>
+      {d.answeredAt ? (
+        <p className="text-base text-muted-foreground">Confirmado {answerText(d)}</p>
+      ) : null}
+      {changes.length ? (
+        <details className="text-base">
+          <summary className="cursor-pointer font-semibold">Alterações ({changes.length})</summary>
+          <ul className="mt-1 list-disc pl-6">
+            {changes.map((c) => (
+              <li key={c.id}>{changeText(c)}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {d.future ? null : edit || d.state === "missed" || d.state === "pending" ? (
+        <AnswerButtons
+          d={d}
+          busy={busy}
+          onAnswer={(x, a) => {
+            onAnswer(x, a);
+            setEdit(false);
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setEdit(true)}
+          className="press flex min-h-12 items-center gap-2 rounded-xl border-2 px-3 text-lg font-bold [&_svg]:size-5"
+        >
+          <Pencil aria-hidden /> Corrigir
+        </button>
+      )}
+    </li>
+  );
+}
+
 function Historico() {
-  const { meds, doses, medications, logs, rows: medRows } = useMeds(30);
-  const [days, setDays] = useState(7);
-  const now = new Date();
-  const rows = doseHistory(medRows.map(toMedication), medications, logs, days, now);
-  const taken = rows.filter((r) => r.status === "taken").length;
-  const chip = (on: boolean) =>
-    `press flex min-h-14 items-center justify-center rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  const now = useNow();
+  const today = dayKey(now);
+  const [f, setF] = useState<Filters>({
+    from: addDays(today, -6),
+    to: today,
+    medIds: [],
+    states: [],
+  });
+  const [more, setMore] = useState(false);
+  const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
+  const { meds, doses, allMedications, logs, rows } = useMedsRange(f.from, f.to);
+  const changes = useDoseChanges(f.from);
+  const flow = useAnswerFlow(logs);
+  const list = useMemo(
+    () =>
+      filterDoses(
+        buildDoses(allMedications, logs, f.from, f.to, now).filter((d) => !d.future),
+        { medIds: f.medIds, states: f.states },
+      ),
+    [allMedications, logs, f, now],
+  );
+  const days = byDay(list);
+  const total = summarize(list);
+  const isOpen = (k: string, i: number) => openDays[k] ?? i === 0;
+
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="historico" />}>
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
         <div className="space-y-4">
-          <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
-            {[1, 7, 30].map((n) => (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={days === n}
-                onClick={() => setDays(n)}
-                className={chip(days === n)}
-              >
-                {n === 1 ? "Hoje" : `${n} dias`}
-              </button>
-            ))}
-          </div>
-          <p className="text-2xl font-bold">
-            {days === 1 ? "Hoje" : `Últimos ${days} dias`}: tomou {taken} de {rows.length}.
+          <FilterPanel
+            f={f}
+            set={setF}
+            meds={rows.map((r) => ({ id: r.id, name: r.name }))}
+            today={today}
+            periods={[
+              { days: 1, label: "Hoje" },
+              { days: 7, label: "7 dias" },
+              { days: 30, label: "30 dias" },
+            ]}
+            open={more}
+            onToggle={() => setMore(!more)}
+          />
+          {flow.msg ? (
+            flow.msg.ok ? (
+              <Success>{flow.msg.t}</Success>
+            ) : (
+              <ErrorBox>{flow.msg.t}</ErrorBox>
+            )
+          ) : null}
+          <p className="text-xl font-bold">
+            {brDate(f.from)} a {brDate(f.to)}: tomou {total.taken} de {total.expected}
+            {total.expected ? ` (${fmtPct(total.adherence)})` : ""}.
           </p>
-          {rows.length ? (
-            <>
-              <p className="text-base text-muted-foreground">
-                Da mais antiga para a mais recente. Arraste para o lado para ver todas as colunas.
-              </p>
-              <div className="overflow-x-auto rounded-2xl border-2 bg-card">
-                <table className="w-full min-w-[32rem] border-collapse text-left text-base">
-                  <caption className="sr-only">Histórico dos remédios</caption>
-                  <thead className="mod-tint">
-                    <tr>
-                      {["Medicamento", "Dose", "Data", "Horário", "Situação"].map((h) => (
-                        <th key={h} scope="col" className="px-3 py-3 font-bold">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) => (
-                      <tr key={r.key} className="border-t-2 align-top">
-                        <td className="px-3 py-3 font-bold">{r.name}</td>
-                        <td className="px-3 py-3">{r.dosage}</td>
-                        <td className="whitespace-nowrap px-3 py-3">
-                          {r.date.split("-").reverse().join("/")}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 tabular-nums">
-                          {r.time.replace(":", "h")}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 font-bold">
-                          <span aria-hidden>{HIST_ICON[r.status]} </span>
-                          {HIST_TEXT[r.status]}
-                        </td>
-                      </tr>
+          {days.length === 0 ? (
+            <p className="text-xl">Nenhuma dose neste período e filtros.</p>
+          ) : null}
+          {days.map((day, i) => {
+            const open = isOpen(day.date, i);
+            return (
+              <section key={day.date} className="rounded-2xl border-2 bg-card">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpenDays({ ...openDays, [day.date]: !open })}
+                  className="press flex w-full items-center gap-3 p-4 text-left"
+                >
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="block text-xl font-bold">{dayTitle(day.date, today)}</span>
+                    <DayCounts doses={day.doses} />
+                  </span>
+                  {open ? (
+                    <ChevronUp className="size-8 shrink-0" aria-hidden />
+                  ) : (
+                    <ChevronDown className="size-8 shrink-0" aria-hidden />
+                  )}
+                </button>
+                {open ? (
+                  <ul className="space-y-2 px-3 pb-3">
+                    {day.doses.map((d) => (
+                      <DoseCard
+                        key={d.key}
+                        d={d}
+                        busy={flow.isBusy(d.key)}
+                        changes={changes.data.filter(
+                          (c) => c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
+                        )}
+                        onAnswer={(x, a) => void flow.run([x], a, today)}
+                      />
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          ) : (
-            <p className="text-xl">Nenhuma dose neste período.</p>
-          )}
+                  </ul>
+                ) : null}
+              </section>
+            );
+          })}
         </div>
       </DataState>
     </Screen>
+  );
+}
+
+// ---------- Relatórios ----------
+
+function Relatorios() {
+  const now = useNow();
+  const today = dayKey(now);
+  const [f, setF] = useState<Filters>({
+    from: addDays(today, -29),
+    to: today,
+    medIds: [],
+    states: [],
+  });
+  const [more, setMore] = useState(true);
+  const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const { data: p } = useQuery(profileQuery);
+  const { meds, doses, allMedications, logs, rows } = useMedsRange(f.from, f.to);
+  const list = useMemo(
+    () =>
+      filterDoses(reportable(buildDoses(allMedications, logs, f.from, f.to, now)), {
+        medIds: f.medIds,
+        states: f.states,
+      }),
+    [allMedications, logs, f, now],
+  );
+  const s = summarize(list);
+  const input: MedReportInput = {
+    person: p?.full_name ?? undefined,
+    from: f.from,
+    to: f.to,
+    doses: list,
+    medNames: rows.filter((r) => f.medIds.includes(r.id)).map((r) => r.name),
+    states: f.states,
+  };
+
+  const run = async (what: "pdf" | "xlsx" | "whats" | "medico") => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const i = { ...input, now: new Date() };
+      const pdf = what !== "xlsx";
+      const bytes = pdf ? medReportPdf(i) : medReportXlsx(i);
+      const name = medReportFile(i, pdf ? "pdf" : "xlsx");
+      const mime = pdf ? MIME.pdf : MIME.xlsx;
+      if (what === "medico") {
+        const r = await shareFile(
+          bytes,
+          name,
+          mime,
+          `Relatório de medicamentos${i.person ? ` — ${i.person}` : ""}`,
+          `Olá, doutor(a). Segue o relatório de uso dos medicamentos (${brDate(i.from)} a ${brDate(i.to)}), feito no Cuidar+.\n\n${medReportText(i)}`,
+        );
+        setMsg(
+          r === "fallback"
+            ? { ok: true, t: "O PDF foi baixado. Anexe o arquivo no e-mail para o médico." }
+            : r === "shared"
+              ? { ok: true, t: "Pronto! Escolha como enviar ao médico." }
+              : null,
+        );
+      } else if (what === "whats") {
+        const r = await shareToWhatsApp(bytes, name, mime, medReportText(i));
+        setMsg(
+          r === "fallback"
+            ? { ok: true, t: "O PDF foi baixado. No WhatsApp, toque no clipe e anexe o arquivo." }
+            : r === "shared"
+              ? { ok: true, t: "Pronto! Escolha a conversa no WhatsApp." }
+              : null,
+        );
+      } else {
+        downloadBytes(bytes, name, mime);
+        setMsg({ ok: true, t: `Arquivo ${pdf ? "PDF" : "Excel"} salvo no celular.` });
+      }
+      void logEvent("info", "Ação: relatório gerado", { extra: { parte: "remedios", tipo: what } });
+    } catch {
+      setMsg({ ok: false, t: "Não consegui gerar o arquivo. Tente de novo." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const days = byDay(list);
+  return (
+    <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="relatorio" />}>
+      <DataState
+        q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
+      >
+        <div className="space-y-4">
+          <FilterPanel
+            f={f}
+            set={setF}
+            meds={rows.map((r) => ({ id: r.id, name: r.name }))}
+            today={today}
+            periods={[
+              { days: 7, label: "7 dias" },
+              { days: 30, label: "30 dias" },
+              { days: 90, label: "3 meses" },
+            ]}
+            open={more}
+            onToggle={() => setMore(!more)}
+          />
+
+          <div className="grid gap-3">
+            <BigButton variant="primary" loading={busy} onClick={() => void run("medico")}>
+              <Stethoscope aria-hidden /> Enviar para o médico
+            </BigButton>
+            <div className="grid grid-cols-2 gap-3">
+              <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
+                <FileText aria-hidden /> Gerar PDF
+              </BigButton>
+              <BigButton variant="outline" disabled={busy} onClick={() => void run("xlsx")}>
+                <FileSpreadsheet aria-hidden /> Exportar Excel
+              </BigButton>
+            </div>
+            <BigButton variant="secondary" disabled={busy} onClick={() => void run("whats")}>
+              <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
+            </BigButton>
+            <p className="text-base text-muted-foreground">
+              Os arquivos usam o período, os remédios e a situação escolhidos acima.
+            </p>
+            {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
+          </div>
+
+          <section className="mod-tint mod-edge space-y-2 rounded-2xl border-2 p-4">
+            <h2 className="text-2xl font-bold">Resumo</h2>
+            <p className="text-base text-muted-foreground">
+              {brDate(f.from)} a {brDate(f.to)}
+            </p>
+            <dl className="grid grid-cols-2 gap-2 text-lg">
+              <SumItem t="Doses previstas" v={s.expected} />
+              <SumItem t="Tomadas" v={s.taken} />
+              <SumItem t="Não tomadas" v={s.skipped} />
+              <SumItem t="Não respondidas" v={s.missed} />
+            </dl>
+            <p className="text-2xl font-bold">Adesão: {fmtPct(s.adherence)}</p>
+            <p className="text-base">
+              Não tomadas: {fmtPct(s.skippedPct)} · Sem resposta: {fmtPct(s.missedPct)}. Doses
+              futuras e as de hoje ainda no prazo não entram no cálculo.
+            </p>
+          </section>
+
+          {days.length === 0 ? (
+            <p className="text-xl">Nenhuma dose neste período e filtros.</p>
+          ) : null}
+          {days.map((day) => {
+            const open = openDays[day.date] ?? false;
+            return (
+              <section key={day.date} className="rounded-2xl border-2 bg-card">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpenDays({ ...openDays, [day.date]: !open })}
+                  className="press flex w-full items-center gap-3 p-4 text-left"
+                >
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="block text-xl font-bold">{dayTitle(day.date, today)}</span>
+                    <DayCounts doses={day.doses} />
+                  </span>
+                  {open ? (
+                    <ChevronUp className="size-8 shrink-0" aria-hidden />
+                  ) : (
+                    <ChevronDown className="size-8 shrink-0" aria-hidden />
+                  )}
+                </button>
+                {open ? (
+                  <ul className="space-y-2 px-3 pb-3">
+                    {day.doses.map((d) => (
+                      <li key={d.key} className="space-y-1 rounded-xl border-2 p-3">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <p className="text-lg font-bold">
+                            {d.asNeeded ? "" : `${brTime(d.time)} · `}
+                            {d.name}
+                          </p>
+                          <StateBadge d={d} />
+                        </div>
+                        <p className="text-base">
+                          {d.dosage}
+                          {d.answeredAt ? ` — confirmado ${answerText(d)}` : ""}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
+      </DataState>
+    </Screen>
+  );
+}
+
+function SumItem({ t, v }: { t: string; v: ReactNode }) {
+  return (
+    <div className="rounded-xl border-2 bg-card p-2">
+      <dt className="text-base">{t}</dt>
+      <dd className="text-2xl font-bold">{v}</dd>
+    </div>
   );
 }

@@ -41,9 +41,21 @@ export type Medication = {
   active?: boolean;
 };
 
-export type DoseStatus = "pending" | "taken" | "skipped" | "snoozed";
+/**
+ * Situação gravada de uma dose. "missed" (Não respondido) é gravado pelo banco quando o dia
+ * acaba sem resposta (ver docs/remedios-nao-respondido.sql); enquanto isso não existe no
+ * banco, o app calcula a mesma situação em src/lib/med-doses.ts.
+ */
+export type DoseStatus = "pending" | "taken" | "skipped" | "snoozed" | "missed";
 
-export type DoseLog = { medicationId: string; scheduledFor: string; status: DoseStatus }; // scheduledFor ISO local "2026-12-10T08:00"
+export type DoseLog = {
+  medicationId: string;
+  /** ISO local "2026-12-10T08:00" */
+  scheduledFor: string;
+  status: DoseStatus;
+  /** Quando a resposta foi registrada (ISO com fuso). */
+  recordedAt?: string | null;
+};
 
 export type GroupItem = { med: Medication; status: DoseStatus };
 export type DoseGroup = { time: string; label: string; scheduledFor: string; items: GroupItem[] };
