@@ -1,10 +1,8 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Users, Phone, MessageCircle, Trash2, Plus, ArrowUp, Siren, Mic } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
-import { AreaReport } from "@/components/area-report";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { parsePhone } from "@/lib/voice-tools";
@@ -50,29 +48,6 @@ const RELATIONS = [
   { value: "Cuidadora", label: "Cuidadora" },
   { value: "Cuidador", label: "Cuidador" },
 ];
-
-function FamiliaTabs({ v }: { v: "contatos" | "relatorio" }) {
-  return (
-    <ModuleTabs label="Partes de Minha família">
-      <Link
-        to="/familia"
-        search={{ v: "contatos" }}
-        aria-current={v === "contatos" ? "page" : undefined}
-        className={tabCls(v === "contatos")}
-      >
-        <Users aria-hidden /> Contatos
-      </Link>
-      <Link
-        to="/familia"
-        search={{ v: "relatorio" }}
-        aria-current={v === "relatorio" ? "page" : undefined}
-        className={tabCls(v === "relatorio")}
-      >
-        <ReportTabLabel />
-      </Link>
-    </ModuleTabs>
-  );
-}
 
 function Familia() {
   const { voz, v } = Route.useSearch();
@@ -166,28 +141,11 @@ function Familia() {
     await save.mutateAsync({ id: prev.id, priority: c.priority });
   };
 
-  if (v === "relatorio")
-    return (
-      <Screen
-        title="Minha família"
-        back
-        mod="familia"
-        icon={Users}
-        tabs={<FamiliaTabs v="relatorio" />}
-      >
-        <AreaReport area="familia" />
-      </Screen>
-    );
+  // O relatório agora fica na área Relatórios (barra de baixo); links antigos vão para lá.
+  if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "familia" }} replace />;
 
   return (
-    <Screen
-      title="Minha família"
-      back
-      mod="familia"
-      icon={Users}
-      voice={!wizard}
-      tabs={<FamiliaTabs v="contatos" />}
-    >
+    <Screen title="Minha família" back mod="familia" icon={Users} voice={!wizard}>
       <p className="mb-4 text-lg">
         <Siren className="mr-1 inline size-6 text-destructive" aria-hidden />
         Estas pessoas recebem o pedido de ajuda do SOS, na ordem da lista.

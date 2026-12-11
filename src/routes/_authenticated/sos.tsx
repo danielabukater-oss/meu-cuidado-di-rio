@@ -106,7 +106,7 @@ function Sos() {
       (where ? ` Localização: ${where}` : "");
     const grave = fired.level === "maxima";
     return (
-      <Screen title={grave ? "Emergência grave" : "Pedido de ajuda"} mod="sos" icon={Siren}>
+      <Screen title={grave ? "Emergência grave" : "Pedido de ajuda"} back mod="sos" icon={Siren}>
         <div className="space-y-4">
           <p
             role="alert"
@@ -209,7 +209,7 @@ function Sos() {
 
   if (count !== null) {
     return (
-      <Screen title="Vou pedir ajuda" mod="sos" icon={Siren}>
+      <Screen title="Vou pedir ajuda" back mod="sos" icon={Siren}>
         <div className="space-y-6 text-center">
           <p className="text-2xl font-bold">Pedindo ajuda em</p>
           <p className="text-8xl font-bold text-destructive" aria-live="assertive">

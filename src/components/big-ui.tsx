@@ -1,6 +1,6 @@
 import type { ReactNode, ButtonHTMLAttributes } from "react";
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2, AlertTriangle, ArrowLeft, Loader2, type LucideIcon } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Home, Loader2, type LucideIcon } from "lucide-react";
 import { VoiceFirst } from "@/components/voice-first";
 import type { ModKey } from "@/lib/modules";
 import { cn } from "@/lib/utils";
@@ -70,15 +70,23 @@ export function Screen({
   const showVoice = voice ?? (!!mod && mod !== "sos");
   return (
     <div className={cn("mx-auto w-full max-w-xl", mod ? `mod-${mod}` : "")}>
+      {back || tabs ? (
+        // Fica fixo no topo ao rolar: casinha (volta ao início) + abas da parte.
+        <div className="sticky top-0 z-30 flex items-stretch gap-2 border-b-2 bg-background/95 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] shadow-sm backdrop-blur">
+          {back ? (
+            <Link
+              to="/app"
+              aria-label="Voltar para o início"
+              className="press flex min-h-16 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 bg-card text-sm font-bold"
+            >
+              <Home className="size-7" aria-hidden />
+              Início
+            </Link>
+          ) : null}
+          {tabs ? <div className="min-w-0 flex-1">{tabs}</div> : null}
+        </div>
+      ) : null}
       <header className={cn("px-4 pb-5 pt-4", mod ? "mod-tint border-b-4 mod-edge" : "")}>
-        {back ? (
-          <Link
-            to="/app"
-            className="press mb-3 inline-flex min-h-14 items-center gap-2 rounded-2xl border-2 bg-card px-4 text-lg font-bold"
-          >
-            <ArrowLeft className="size-7" aria-hidden /> Início
-          </Link>
-        ) : null}
         <div className="flex items-center gap-4">
           {Icon ? (
             <span
@@ -91,11 +99,6 @@ export function Screen({
           <h1 className="text-3xl font-bold leading-tight">{title}</h1>
         </div>
       </header>
-      {tabs ? (
-        <div className="sticky top-0 z-30 border-b-2 bg-background/95 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] shadow-sm backdrop-blur">
-          {tabs}
-        </div>
-      ) : null}
       <div className="px-4 py-6">
         {showVoice ? <VoiceFirst /> : null}
         {children}

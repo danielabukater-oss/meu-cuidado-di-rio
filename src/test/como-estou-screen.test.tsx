@@ -149,9 +149,15 @@ describe("Como estou — Se sentindo", () => {
     await click(screen.getByRole("button", { name: /Acrescentar/ }));
     expect(screen.getByText("Coceira — Cabeça")).toBeTruthy();
 
-    // Intensidade individual (0 a 10)
-    const less = screen.getByRole("button", { name: "Menos forte: Tontura — Costas" });
-    for (let i = 0; i < 7; i++) await click(less);
+    // Escala 1 (menor) a 10 (maior), em ordem crescente
+    const scale = screen.getByRole("group", { name: "Força: Tontura — Costas" });
+    expect(
+      within(scale)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    await click(within(scale).getByRole("button", { name: "1 de 10: Tontura — Costas" }));
+    await click(screen.getByRole("button", { name: "9 de 10: Dor de cabeça — Cabeça" }));
     await click(screen.getByRole("button", { name: "Fiz esforço" }));
     await click(screen.getByRole("button", { name: "Há 30 min" }));
 
@@ -162,7 +168,12 @@ describe("Como estou — Se sentindo", () => {
     expect(rows.every((r) => (r["factors"] as string[])[0] === "Fiz esforço")).toBe(true);
     expect(
       rows.find((r) => r["symptom"] === "Tontura" && r["body_region"] === "Costas")!["intensity"],
-    ).toBe(0);
+    ).toBe(1);
+    expect(
+      rows.find((r) => r["symptom"] === "Dor de cabeça" && r["body_region"] === "Cabeça")![
+        "intensity"
+      ],
+    ).toBe(9);
     expect(rows.find((r) => r["symptom"] === "Coceira")).toBeTruthy();
     const ago = Date.now() - new Date(String(rows[0]!["logged_at"])).getTime();
     expect(Math.round(ago / 60000)).toBe(30);
@@ -205,13 +216,28 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
 
     await click(screen.getByRole("button", { name: /Editar/ }));
     await screen.findByText("Corrigir o registro");
-    await click(screen.getByRole("button", { name: "Mais forte: Tontura — Cabeça" }));
+    await click(screen.getByRole("button", { name: "4 de 10: Tontura — Cabeça" }));
     await click(screen.getByRole("button", { name: /Salvar correção/ }));
     await screen.findByText(/Registro corrigido/);
     expect(db["symptom_logs"]).toHaveLength(2);
     expect(db["symptom_logs"]!.find((r) => r["id"] === "b")!["intensity"]).toBe(4);
+
+    // Registro antigo gravado com 0 aparece como 1 (o menor), sem inversão.
+    cleanup();
+    db["symptom_logs"]!.push({
+      id: "old",
+      owner_id: "u1",
+      symptom: "Cansaço",
+      body_region: null,
+      intensity: 0,
+      factors: [],
+      logged_at: new Date(Date.now() - 120000).toISOString(),
+    });
+    await open("/como-estou?v=historico");
+    await screen.findByText("1/10 (leve)", {}, { timeout: 5000 });
     cleanup();
 
+    // Link antigo do relatório leva à área Relatórios, seção Como estou.
     await open("/como-estou?v=relatorio");
     await screen.findByText("Mapa do corpo", {}, { timeout: 5000 });
     expect(screen.getByText("Frequência de cada sintoma")).toBeTruthy();

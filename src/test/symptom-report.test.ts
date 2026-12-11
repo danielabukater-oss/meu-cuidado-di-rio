@@ -7,6 +7,8 @@ import {
   groupByDay,
   groupEntries,
   intensityLabel,
+  normalizeRows,
+  inRange,
   pairsOf,
   situations,
   symptomReport,
@@ -41,7 +43,7 @@ describe("como estou — registros", () => {
       () => `id${i++}`,
     );
     expect(r.map((x) => x.entry_id)).toEqual(["E1", "E1"]);
-    expect(r.map((x) => x.intensity)).toEqual([0, 10]);
+    expect(r.map((x) => x.intensity)).toEqual([1, 10]);
     expect(r.every((x) => x.factors?.[0] === "Estresse" && x.note === "x")).toBe(true);
   });
   it("editar apaga só as linhas antigas daquele registro", () => {
@@ -58,25 +60,42 @@ describe("como estou — registros", () => {
     expect(e).toHaveLength(2);
   });
   it("agrupa por dia com título e maior intensidade", () => {
-    const e = groupEntries([row({ intensity: 3 }), row({ intensity: 8 }), row({ logged_at: at(10), entry_id: "x" })]);
+    const e = groupEntries([
+      row({ intensity: 3 }),
+      row({ intensity: 8 }),
+      row({ logged_at: at(10), entry_id: "x" }),
+    ]);
     const d = groupByDay(e, "2026-12-11");
     expect(d[0]?.title).toBe("Hoje, 11/12");
     expect(d[0]?.max).toBe(8);
     expect(d[1]?.title).toBe("Ontem, 10/12");
   });
   it("rótulos de intensidade", () => {
-    expect([0, 2, 5, 9].map(intensityLabel)).toEqual(["sem dor", "leve", "moderada", "forte"]);
+    expect([1, 3, 5, 9].map(intensityLabel)).toEqual(["leve", "leve", "moderada", "forte"]);
   });
 });
 
 describe("como estou — filtros e gráficos", () => {
   const rows = [
-    row({ symptom: "Dor", body_region: "Cabeça", intensity: 8, factors: ["Estresse"], entry_id: "A" }),
+    row({
+      symptom: "Dor",
+      body_region: "Cabeça",
+      intensity: 8,
+      factors: ["Estresse"],
+      entry_id: "A",
+    }),
     row({ symptom: "Tontura", intensity: 2, entry_id: "B", logged_at: at(1) }),
     row({ symptom: "Dor", body_region: "Costas", intensity: 5, entry_id: "C", logged_at: at(9) }),
   ];
   it("filtros combinados", () => {
-    const base = { from: "2026-12-05", to: "2026-12-11", symptoms: [], regions: [], factors: [], intensity: "all" as const };
+    const base = {
+      from: "2026-12-05",
+      to: "2026-12-11",
+      symptoms: [],
+      regions: [],
+      factors: [],
+      intensity: "all" as const,
+    };
     expect(filterRows(rows, base)).toHaveLength(2);
     expect(filterRows(rows, { ...base, regions: ["Cabeça"] })).toHaveLength(1);
     expect(filterRows(rows, { ...base, intensity: "7-10" })).toHaveLength(1);
@@ -93,9 +112,49 @@ describe("como estou — filtros e gráficos", () => {
     expect(c.last30PerWeek.n).toBe(Math.round((3 / 30) * 7 * 10) / 10);
   });
   it("relatório usa os filtros", () => {
-    const r = symptomReport(rows, [], { from: "2026-12-05", to: "2026-12-11", symptoms: ["Dor"], regions: [], factors: [], intensity: "all" }, new Date(2026, 11, 11, 20));
+    const r = symptomReport(
+      rows,
+      [],
+      {
+        from: "2026-12-05",
+        to: "2026-12-11",
+        symptoms: ["Dor"],
+        regions: [],
+        factors: [],
+        intensity: "all",
+      },
+      new Date(2026, 11, 11, 20),
+    );
     expect(r.period).toBe("05/12/2026 a 11/12/2026");
     const freq = r.charts.find((c) => c.title === "Frequência de cada sintoma");
     expect(freq?.items).toEqual([{ label: "Dor", value: 2 }]);
+  });
+});
+
+describe("como estou — escala 1 a 10", () => {
+  it("registro antigo com 0 conta como 1 (o menor), sem inverter os outros", () => {
+    const r = normalizeRows([
+      row({ intensity: 0 }),
+      row({ intensity: 1 }),
+      row({ intensity: 10 }),
+      row({ intensity: null }),
+    ]);
+    expect(r.map((x) => x.intensity)).toEqual([1, 1, 10, null]);
+  });
+  it("filtro de intensidade: leve é 1 a 3, forte é 7 a 10", () => {
+    expect([1, 3, 4].map((n) => inRange(n, "1-3"))).toEqual([true, true, false]);
+    expect([6, 7, 10].map((n) => inRange(n, "7-10"))).toEqual([false, true, true]);
+  });
+  it("relatório lê o 0 antigo como 1", () => {
+    const rep = symptomReport([row({ intensity: 0 })], [], {
+      from: "2026-12-01",
+      to: "2026-12-11",
+      symptoms: [],
+      regions: [],
+      factors: [],
+      intensity: "1-3",
+    });
+    const sheet = rep.sheets.find((x) => x.name === "Sintomas")!;
+    expect(sheet.rows[1]?.[4]).toBe(1);
   });
 });

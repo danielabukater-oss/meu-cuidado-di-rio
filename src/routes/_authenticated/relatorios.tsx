@@ -1,64 +1,69 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { BarChart3 } from "lucide-react";
+import { BarChart3, CalendarDays, HeartPulse, Pill, Users } from "lucide-react";
 import { Screen } from "@/components/big-ui";
-import { AreaData } from "@/components/area-report";
-import { AREAS, PERIODS, type AreaKey } from "@/lib/reports";
+import { ModuleTabs, tabCls } from "@/components/module-tabs";
+import { AreaReport } from "@/components/area-report";
+import { MedReportView } from "@/components/med-report-view";
+import { SymptomReportView } from "@/components/symptom-report-view";
 
+// Área Relatórios (botão do meio da barra de baixo). Junta os relatórios que antes ficavam
+// dentro de cada parte do app, cada um com os mesmos filtros, gráficos e botões de antes.
 export const Route = createFileRoute("/_authenticated/relatorios")({
   validateSearch: z.object({
     p: z.enum(["remedios", "como", "consultas", "atividades", "familia"]).optional(),
+    /** Antigo: período escolhido. Mantido para links antigos continuarem abrindo. */
     d: z.number().optional(),
   }),
-  head: () => ({ meta: [{ title: "Relatórios e gráficos — Cuidar+" }] }),
+  head: () => ({ meta: [{ title: "Relatórios — Cuidar+" }] }),
   component: Relatorios,
 });
 
-const MOD: Record<AreaKey, "remedios" | "como" | "consultas" | "atividades" | "familia"> = {
-  remedios: "remedios",
-  como: "como",
-  consultas: "consultas",
-  atividades: "atividades",
-  familia: "familia",
-};
+const SECTIONS = [
+  { key: "remedios", title: "Remédios", icon: Pill },
+  { key: "como", title: "Como estou", icon: HeartPulse },
+  { key: "consultas", title: "Consultas", icon: CalendarDays },
+  { key: "familia", title: "Família", icon: Users },
+] as const;
+type Section = (typeof SECTIONS)[number]["key"];
 
 function Relatorios() {
   const s = Route.useSearch();
-  const area: AreaKey = s.p ?? "remedios";
-  const days = PERIODS.some((p) => p.days === s.d) ? (s.d ?? 30) : 30;
-  const chip = (on: boolean) =>
-    `press min-h-14 rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  // Atividades continua com o relatório dentro da própria parte.
+  if (s.p === "atividades")
+    return <Navigate to="/atividades" search={{ v: "relatorio" }} replace />;
+  const area: Section = s.p ?? "remedios";
   return (
-    <Screen title="Relatórios e gráficos" back mod={MOD[area]} icon={BarChart3}>
-      <nav aria-label="Escolha a parte" className="mb-4 grid grid-cols-2 gap-2">
-        {AREAS.map((a) => (
-          <Link
-            key={a.key}
-            to="/relatorios"
-            search={{ p: a.key, d: days }}
-            aria-current={a.key === area ? "page" : undefined}
-            className={`${chip(a.key === area)} flex items-center justify-center`}
-          >
-            {a.title}
-          </Link>
-        ))}
-      </nav>
-      {area !== "familia" ? (
-        <nav aria-label="Período" className="mb-5 grid grid-cols-4 gap-2">
-          {PERIODS.map((p) => (
+    <Screen
+      title="Relatórios"
+      back
+      mod={area}
+      icon={BarChart3}
+      tabs={
+        <ModuleTabs label="Escolha o relatório">
+          {SECTIONS.map((x) => (
             <Link
-              key={p.days}
+              key={x.key}
               to="/relatorios"
-              search={{ p: area, d: p.days }}
-              aria-current={p.days === days ? "page" : undefined}
-              className={`${chip(p.days === days)} flex items-center justify-center text-base`}
+              search={{ p: x.key }}
+              aria-current={x.key === area ? "page" : undefined}
+              className={`mod-${x.key} ${tabCls(x.key === area)}`}
             >
-              {p.label}
+              <x.icon aria-hidden /> {x.title}
             </Link>
           ))}
-        </nav>
-      ) : null}
-      <AreaData area={area} days={days} />
+        </ModuleTabs>
+      }
+    >
+      {area === "remedios" ? (
+        <MedReportView />
+      ) : area === "como" ? (
+        <SymptomReportView />
+      ) : area === "consultas" ? (
+        <AreaReport area="consultas" />
+      ) : (
+        <AreaReport area="familia" />
+      )}
     </Screen>
   );
 }

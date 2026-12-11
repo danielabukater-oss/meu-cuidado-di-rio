@@ -3,7 +3,7 @@ import { BarChart3 } from "lucide-react";
 
 /**
  * Abas de cada parte do app. Ficam no topo da tela e não saem do lugar ao rolar
- * (use pela prop `tabs` do Screen). A última aba é sempre "Relatórios".
+ * (use pela prop `tabs` do Screen). Os relatórios ficam na área Relatórios (barra de baixo).
  */
 export function ModuleTabs({ children, label }: { children: ReactNode; label: string }) {
   return (

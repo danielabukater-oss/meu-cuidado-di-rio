@@ -1,6 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
   Pill,
@@ -25,17 +25,13 @@ import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
-  FileSpreadsheet,
-  FileText,
-  MessageCircle,
-  Stethoscope,
-  Filter,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
+import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
+import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/components/med-ui";
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
@@ -55,7 +51,6 @@ import {
   USAGE_LABEL,
   type DoseLog,
   type Frequency,
-  type Medication,
   type UsageKind,
 } from "@/lib/med-schedule";
 import {
@@ -70,7 +65,6 @@ import {
 } from "@/lib/meds-data";
 import { alarmOn, withAlarm } from "@/lib/med-history";
 import {
-  STATE_TEXT,
   answerText,
   brDate,
   brTime,
@@ -82,17 +76,7 @@ import {
   slotsOf,
   summarize,
   type DoseEntry,
-  type DoseState,
 } from "@/lib/med-doses";
-import {
-  medReportFile,
-  medReportPdf,
-  medReportText,
-  medReportXlsx,
-  reportable,
-  type MedReportInput,
-} from "@/lib/med-report";
-import { MIME, downloadBytes, shareFile, shareToWhatsApp } from "@/lib/share-file";
 
 export const Route = createFileRoute("/_authenticated/remedios")({
   validateSearch: z.object({
@@ -114,11 +98,12 @@ function Remedios() {
   if (v === "novo") return <MedForm editId={s.id} voz={s.voz === 1} />;
   if (v === "lista") return <MedList />;
   if (v === "historico") return <Historico />;
-  if (v === "relatorio") return <Relatorios />;
+  // O relatório agora fica na área Relatórios (barra de baixo); links antigos vão para lá.
+  if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "remedios" }} replace />;
   return <Agenda group={s.g} voz={s.voz === 1} />;
 }
 
-type TabKey = "agenda" | "lista" | "historico" | "relatorio";
+type TabKey = "agenda" | "lista" | "historico";
 
 function Tabs({ v }: { v: TabKey }) {
   const items = [
@@ -139,35 +124,12 @@ function Tabs({ v }: { v: TabKey }) {
           <x.i aria-hidden /> {x.t}
         </Link>
       ))}
-      <Link
-        to="/remedios"
-        search={{ v: "relatorio" }}
-        aria-current={v === "relatorio" ? "page" : undefined}
-        className={tabCls(v === "relatorio")}
-      >
-        <ReportTabLabel />
-      </Link>
     </ModuleTabs>
   );
 }
 
 const lista = (xs: string[]) =>
   xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}` : (xs[0] ?? "");
-
-/** Relógio da tela: atualiza a cada minuto (a Agenda vira o dia sozinha à meia-noite). */
-function useNow(stepMs = 60000) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), stepMs);
-    const vis = () => document.visibilityState === "visible" && setNow(new Date());
-    document.addEventListener("visibilitychange", vis);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener("visibilitychange", vis);
-    };
-  }, [stepMs]);
-  return now;
-}
 
 /** Registro avulso de remédio "só quando precisar" (hora exata em que tomou). */
 function asNeededEntry(r: MedRow, today: string): DoseEntry {
@@ -193,34 +155,6 @@ function asNeededEntry(r: MedRow, today: string): DoseEntry {
 
 const pillsText = (n: number) =>
   `${String(n).replace(".", ",")} ${n === 1 ? "comprimido" : "comprimidos"}`;
-
-/** Selo colorido da situação da dose. */
-function StateBadge({ d }: { d: Pick<DoseEntry, "state" | "late"> }) {
-  const cls: Record<DoseState, string> = {
-    taken: "border-success bg-success text-white",
-    skipped: "border-destructive bg-destructive text-destructive-foreground",
-    missed: "border-amber-600 bg-amber-100 text-amber-900",
-    pending: "border-primary bg-card text-primary",
-  };
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      <span
-        className={`inline-flex items-center gap-1 rounded-full border-2 px-3 py-0.5 text-base font-bold ${cls[d.state]}`}
-      >
-        {d.state === "taken" ? <Check className="size-5" aria-hidden /> : null}
-        {d.state === "skipped" ? <X className="size-5" aria-hidden /> : null}
-        {d.state === "missed" ? <AlertTriangle className="size-5" aria-hidden /> : null}
-        {d.state === "pending" ? <Clock className="size-5" aria-hidden /> : null}
-        {STATE_TEXT[d.state]}
-      </span>
-      {d.late ? (
-        <span className="rounded-full border-2 border-amber-600 px-2 py-0.5 text-sm font-bold text-amber-900">
-          Resposta tardia
-        </span>
-      ) : null}
-    </span>
-  );
-}
 
 /** Botões Tomei / Não tomei de UMA dose (servem para responder e para corrigir). */
 function AnswerButtons({
@@ -1474,165 +1408,6 @@ function MedForm({ editId, voz }: { editId?: string | undefined; voz: boolean })
   );
 }
 
-// ---------- Filtros (Histórico e Relatórios) ----------
-
-const chipCls = (on: boolean) =>
-  `press flex min-h-14 items-center justify-center gap-1 rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
-
-const STATES: DoseState[] = ["taken", "skipped", "missed"];
-
-type Filters = { from: string; to: string; medIds: string[]; states: DoseState[] };
-
-function FilterPanel({
-  f,
-  set,
-  meds,
-  today,
-  periods,
-  open,
-  onToggle,
-}: {
-  f: Filters;
-  set: (f: Filters) => void;
-  meds: { id: string; name: string }[];
-  today: string;
-  periods: { days: number; label: string }[];
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const input = "min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg";
-  const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
-  const n = (f.medIds.length ? 1 : 0) + (f.states.length ? 1 : 0);
-  return (
-    <section className="space-y-3 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
-      <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
-        {periods.map((p) => {
-          const fromK = addDays(today, -(p.days - 1));
-          const on = f.from === fromK && f.to === today;
-          return (
-            <button
-              key={p.days}
-              type="button"
-              aria-pressed={on}
-              className={chipCls(on)}
-              onClick={() => set({ ...f, from: fromK, to: today })}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="press flex min-h-14 w-full items-center gap-2 rounded-xl border-2 px-3 text-left text-lg font-bold"
-      >
-        <Filter className="size-6" aria-hidden />
-        <span className="flex-1">
-          Mais filtros{n ? ` (${n} escolhido${n > 1 ? "s" : ""})` : ""}: datas, remédio e situação
-        </span>
-        {open ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
-      </button>
-      {open ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-lg font-bold">
-              De
-              <input
-                type="date"
-                className={input}
-                value={f.from}
-                max={f.to}
-                onChange={(e) => e.target.value && set({ ...f, from: e.target.value })}
-              />
-            </label>
-            <label className="text-lg font-bold">
-              Até
-              <input
-                type="date"
-                className={input}
-                value={f.to}
-                min={f.from}
-                max={today}
-                onChange={(e) => e.target.value && set({ ...f, to: e.target.value })}
-              />
-            </label>
-          </div>
-          <fieldset className="space-y-2">
-            <legend className="text-lg font-bold">Remédios</legend>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-pressed={!f.medIds.length}
-                className={chipCls(!f.medIds.length)}
-                onClick={() => set({ ...f, medIds: [] })}
-              >
-                Todos
-              </button>
-              {meds.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-pressed={f.medIds.includes(m.id)}
-                  className={chipCls(f.medIds.includes(m.id))}
-                  onClick={() => set({ ...f, medIds: toggle(f.medIds, m.id) })}
-                >
-                  {m.name}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset className="space-y-2">
-            <legend className="text-lg font-bold">Situação</legend>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-pressed={!f.states.length}
-                className={chipCls(!f.states.length)}
-                onClick={() => set({ ...f, states: [] })}
-              >
-                Todas
-              </button>
-              {STATES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={f.states.includes(s)}
-                  className={chipCls(f.states.includes(s))}
-                  onClick={() => set({ ...f, states: toggle(f.states, s) })}
-                >
-                  {STATE_TEXT[s]}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-/** Contadores do dia: "3 tomadas · 1 não tomada · 1 sem resposta". */
-function DayCounts({ doses }: { doses: DoseEntry[] }) {
-  const s = summarize(doses);
-  const items = [
-    { n: s.taken, t: s.taken === 1 ? "tomada" : "tomadas", c: "text-success" },
-    { n: s.skipped, t: s.skipped === 1 ? "não tomada" : "não tomadas", c: "text-destructive" },
-    { n: s.missed, t: "sem resposta", c: "text-amber-800" },
-    ...(s.pending ? [{ n: s.pending, t: s.pending === 1 ? "pendente" : "pendentes", c: "" }] : []),
-  ];
-  return (
-    <span className="flex flex-wrap gap-x-3 gap-y-1 text-base font-bold">
-      {items.map((i) => (
-        <span key={i.t} className={i.c}>
-          {i.n} {i.t}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 const changeText = (c: DoseChangeRow) => {
   const t = (s: string | null) =>
     s === "taken"
@@ -1813,205 +1588,5 @@ function Historico() {
         </div>
       </DataState>
     </Screen>
-  );
-}
-
-// ---------- Relatórios ----------
-
-function Relatorios() {
-  const now = useNow();
-  const today = dayKey(now);
-  const [f, setF] = useState<Filters>({
-    from: addDays(today, -29),
-    to: today,
-    medIds: [],
-    states: [],
-  });
-  const [more, setMore] = useState(true);
-  const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const { data: p } = useQuery(profileQuery);
-  const { meds, doses, allMedications, logs, rows } = useMedsRange(f.from, f.to);
-  const list = useMemo(
-    () =>
-      filterDoses(reportable(buildDoses(allMedications, logs, f.from, f.to, now)), {
-        medIds: f.medIds,
-        states: f.states,
-      }),
-    [allMedications, logs, f, now],
-  );
-  const s = summarize(list);
-  const input: MedReportInput = {
-    person: p?.full_name ?? undefined,
-    from: f.from,
-    to: f.to,
-    doses: list,
-    medNames: rows.filter((r) => f.medIds.includes(r.id)).map((r) => r.name),
-    states: f.states,
-  };
-
-  const run = async (what: "pdf" | "xlsx" | "whats" | "medico") => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      const i = { ...input, now: new Date() };
-      const pdf = what !== "xlsx";
-      const bytes = pdf ? medReportPdf(i) : medReportXlsx(i);
-      const name = medReportFile(i, pdf ? "pdf" : "xlsx");
-      const mime = pdf ? MIME.pdf : MIME.xlsx;
-      if (what === "medico") {
-        const r = await shareFile(
-          bytes,
-          name,
-          mime,
-          `Relatório de medicamentos${i.person ? ` — ${i.person}` : ""}`,
-          `Olá, doutor(a). Segue o relatório de uso dos medicamentos (${brDate(i.from)} a ${brDate(i.to)}), feito no Cuidar+.\n\n${medReportText(i)}`,
-        );
-        setMsg(
-          r === "fallback"
-            ? { ok: true, t: "O PDF foi baixado. Anexe o arquivo no e-mail para o médico." }
-            : r === "shared"
-              ? { ok: true, t: "Pronto! Escolha como enviar ao médico." }
-              : null,
-        );
-      } else if (what === "whats") {
-        const r = await shareToWhatsApp(bytes, name, mime, medReportText(i));
-        setMsg(
-          r === "fallback"
-            ? { ok: true, t: "O PDF foi baixado. No WhatsApp, toque no clipe e anexe o arquivo." }
-            : r === "shared"
-              ? { ok: true, t: "Pronto! Escolha a conversa no WhatsApp." }
-              : null,
-        );
-      } else {
-        downloadBytes(bytes, name, mime);
-        setMsg({ ok: true, t: `Arquivo ${pdf ? "PDF" : "Excel"} salvo no celular.` });
-      }
-      void logEvent("info", "Ação: relatório gerado", { extra: { parte: "remedios", tipo: what } });
-    } catch {
-      setMsg({ ok: false, t: "Não consegui gerar o arquivo. Tente de novo." });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const days = byDay(list);
-  return (
-    <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="relatorio" />}>
-      <DataState
-        q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
-      >
-        <div className="space-y-4">
-          <FilterPanel
-            f={f}
-            set={setF}
-            meds={rows.map((r) => ({ id: r.id, name: r.name }))}
-            today={today}
-            periods={[
-              { days: 7, label: "7 dias" },
-              { days: 30, label: "30 dias" },
-              { days: 90, label: "3 meses" },
-            ]}
-            open={more}
-            onToggle={() => setMore(!more)}
-          />
-
-          <div className="grid gap-3">
-            <BigButton variant="primary" loading={busy} onClick={() => void run("medico")}>
-              <Stethoscope aria-hidden /> Enviar para o médico
-            </BigButton>
-            <div className="grid grid-cols-2 gap-3">
-              <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
-                <FileText aria-hidden /> Gerar PDF
-              </BigButton>
-              <BigButton variant="outline" disabled={busy} onClick={() => void run("xlsx")}>
-                <FileSpreadsheet aria-hidden /> Exportar Excel
-              </BigButton>
-            </div>
-            <BigButton variant="secondary" disabled={busy} onClick={() => void run("whats")}>
-              <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
-            </BigButton>
-            <p className="text-base text-muted-foreground">
-              Os arquivos usam o período, os remédios e a situação escolhidos acima.
-            </p>
-            {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
-          </div>
-
-          <section className="mod-tint mod-edge space-y-2 rounded-2xl border-2 p-4">
-            <h2 className="text-2xl font-bold">Resumo</h2>
-            <p className="text-base text-muted-foreground">
-              {brDate(f.from)} a {brDate(f.to)}
-            </p>
-            <dl className="grid grid-cols-2 gap-2 text-lg">
-              <SumItem t="Doses previstas" v={s.expected} />
-              <SumItem t="Tomadas" v={s.taken} />
-              <SumItem t="Não tomadas" v={s.skipped} />
-              <SumItem t="Não respondidas" v={s.missed} />
-            </dl>
-            <p className="text-2xl font-bold">Adesão: {fmtPct(s.adherence)}</p>
-            <p className="text-base">
-              Não tomadas: {fmtPct(s.skippedPct)} · Sem resposta: {fmtPct(s.missedPct)}. Doses
-              futuras e as de hoje ainda no prazo não entram no cálculo.
-            </p>
-          </section>
-
-          {days.length === 0 ? (
-            <p className="text-xl">Nenhuma dose neste período e filtros.</p>
-          ) : null}
-          {days.map((day) => {
-            const open = openDays[day.date] ?? false;
-            return (
-              <section key={day.date} className="rounded-2xl border-2 bg-card">
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  onClick={() => setOpenDays({ ...openDays, [day.date]: !open })}
-                  className="press flex w-full items-center gap-3 p-4 text-left"
-                >
-                  <span className="min-w-0 flex-1 space-y-1">
-                    <span className="block text-xl font-bold">{dayTitle(day.date, today)}</span>
-                    <DayCounts doses={day.doses} />
-                  </span>
-                  {open ? (
-                    <ChevronUp className="size-8 shrink-0" aria-hidden />
-                  ) : (
-                    <ChevronDown className="size-8 shrink-0" aria-hidden />
-                  )}
-                </button>
-                {open ? (
-                  <ul className="space-y-2 px-3 pb-3">
-                    {day.doses.map((d) => (
-                      <li key={d.key} className="space-y-1 rounded-xl border-2 p-3">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <p className="text-lg font-bold">
-                            {d.asNeeded ? "" : `${brTime(d.time)} · `}
-                            {d.name}
-                          </p>
-                          <StateBadge d={d} />
-                        </div>
-                        <p className="text-base">
-                          {d.dosage}
-                          {d.answeredAt ? ` — confirmado ${answerText(d)}` : ""}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </section>
-            );
-          })}
-        </div>
-      </DataState>
-    </Screen>
-  );
-}
-
-function SumItem({ t, v }: { t: string; v: ReactNode }) {
-  return (
-    <div className="rounded-xl border-2 bg-card p-2">
-      <dt className="text-base">{t}</dt>
-      <dd className="text-2xl font-bold">{v}</dd>
-    </div>
   );
 }

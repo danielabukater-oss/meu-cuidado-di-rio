@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
@@ -15,15 +15,13 @@ import {
   Pencil,
   NotebookPen,
   Lightbulb,
-  Stethoscope,
   CalendarClock,
   History,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
-import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
-import { AreaReport } from "@/components/area-report";
+import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
@@ -39,19 +37,15 @@ import {
   RETURN_OPTIONS,
   STATUS_TEXT,
   dayKeyOf,
-  daysBetween,
   defaultKind,
   findSameVisit,
   fmtMoney,
   gaps,
   history,
-  isRegistered,
   notesText,
   paidText,
   parseMoney,
   parseNotes,
-  registered,
-  registeredDoctors,
   returnDateFrom,
   serializeNotes,
   spanText,
@@ -68,7 +62,8 @@ import {
 export const Route = createFileRoute("/_authenticated/consultas")({
   validateSearch: z.object({
     v: z.enum(["lista", "nova", "resumo", "anotar", "registrar"]).optional(),
-    tab: z.enum(["proximas", "historico", "medicos", "relatorio"]).optional(),
+    // "medicos" e "relatorio" são antigos: abrem o Histórico e a área Relatórios.
+    tab: z.enum(["proximas", "historico", "registrar", "medicos", "relatorio"]).optional(),
     id: z.string().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
     voz: z.number().optional(),
@@ -120,18 +115,22 @@ function Consultas() {
     );
   if (s.v === "resumo" && s.id) return <Resumo id={s.id} />;
   // "anotar" é o nome antigo de "registrar" (links antigos continuam funcionando).
-  if (s.v === "registrar" || (s.v === "anotar" && s.id))
+  if ((s.v === "registrar" || s.v === "anotar") && s.id)
     return <Registrar id={s.id} voz={s.voz === 1} />;
-  return <Lista tab={s.tab ?? "proximas"} />;
+  // Registrar sem consulta escolhida = aba "Registrar consulta".
+  if (s.v === "registrar" || s.v === "anotar") return <Lista tab="registrar" voz={s.voz === 1} />;
+  if (s.tab === "relatorio")
+    return <Navigate to="/relatorios" search={{ p: "consultas" }} replace />;
+  return <Lista tab={s.tab === "medicos" ? "historico" : (s.tab ?? "proximas")} voz={false} />;
 }
 
-// ---------- Lista: Próximas / Histórico / Por médico ----------
+// ---------- Lista: Próximas / Histórico / Registrar consulta ----------
 
-type Tab = "proximas" | "historico" | "medicos" | "relatorio";
+type Tab = "proximas" | "historico" | "registrar";
 
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("pt-BR");
 
-function Lista({ tab }: { tab: Tab }) {
+function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
   const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
   const sym = useList<SymptomRow>("symptom_logs", { order: "logged_at", limit: 300 });
   const now = new Date();
@@ -147,8 +146,7 @@ function Lista({ tab }: { tab: Tab }) {
       i: CalendarClock,
     },
     { k: "historico" as const, t: q.data ? `Histórico (${past.length})` : "Histórico", i: History },
-    { k: "medicos" as const, t: "Por médico", i: Stethoscope },
-    { k: "relatorio" as const, t: "", i: null },
+    { k: "registrar" as const, t: "Registrar consulta", i: NotebookPen },
   ];
   const bar = (
     <ModuleTabs label="Partes de Minhas consultas">
@@ -160,25 +158,20 @@ function Lista({ tab }: { tab: Tab }) {
           aria-current={tab === t.k ? "page" : undefined}
           className={tabCls(tab === t.k)}
         >
-          {t.i ? (
-            <>
-              <t.i aria-hidden /> {t.t}
-            </>
-          ) : (
-            <ReportTabLabel />
-          )}
+          <t.i aria-hidden /> {t.t}
         </Link>
       ))}
     </ModuleTabs>
   );
-  if (tab === "relatorio")
-    return (
-      <Screen title="Minhas consultas" back mod="consultas" icon={CalendarDays} tabs={bar}>
-        <AreaReport area="consultas" />
-      </Screen>
-    );
   return (
-    <Screen title="Minhas consultas" back mod="consultas" icon={CalendarDays} tabs={bar}>
+    <Screen
+      title="Minhas consultas"
+      back
+      mod="consultas"
+      icon={CalendarDays}
+      tabs={bar}
+      voice={tab !== "registrar"}
+    >
       <DataState q={q}>
         {tab === "proximas" ? (
           <div className="space-y-5">
@@ -188,9 +181,6 @@ function Lista({ tab }: { tab: Tab }) {
               className={`${bigBtn("primary")} min-h-16 text-xl`}
             >
               <Plus aria-hidden /> Marcar consulta
-            </Link>
-            <Link to="/consultas" search={{ v: "registrar" }} className={bigBtn("outline")}>
-              <NotebookPen aria-hidden /> Registrar consulta
             </Link>
             {next.length ? (
               <ul className="space-y-3" aria-label="Consultas marcadas">
@@ -207,13 +197,6 @@ function Lista({ tab }: { tab: Tab }) {
 
         {tab === "historico" ? (
           <div className="space-y-5">
-            <Link
-              to="/consultas"
-              search={{ v: "registrar" }}
-              className={`${bigBtn("primary")} min-h-16 text-xl`}
-            >
-              <NotebookPen aria-hidden /> Registrar consulta
-            </Link>
             {pending ? (
               <p className="mod-tint rounded-xl border-2 mod-edge p-3 text-lg">
                 ⏳ <b>{pending}</b> consulta(s) esperando você dizer se foi realizada. Toque na
@@ -228,7 +211,15 @@ function Lista({ tab }: { tab: Tab }) {
           </div>
         ) : null}
 
-        {tab === "medicos" ? <PorMedico list={all} now={now} /> : null}
+        {tab === "registrar" ? (
+          <div className="space-y-4">
+            <p className="text-lg">
+              Anote uma consulta que já aconteceu. Uma consulta marcada que já passou também pode
+              ser registrada tocando nela no Histórico.
+            </p>
+            <RegistrarForm key="nova" all={all} voz={voz} />
+          </div>
+        ) : null}
       </DataState>
     </Screen>
   );
@@ -390,76 +381,6 @@ function ApptCard({
   );
 }
 
-/** Por médico: só consultas registradas, em tabela; dá para escolher um médico. */
-function PorMedico({ list, now }: { list: Appt[]; now: Date }) {
-  const docs = registeredDoctors(list);
-  const [sel, setSel] = useState("");
-  const chosen = docs.find((d) => d.key === sel);
-  const rows = registered(list, chosen?.doctor);
-  if (!docs.length)
-    return (
-      <p className="text-xl">
-        Ainda não há consultas registradas. Use “Registrar consulta” em Próximas ou Histórico.
-      </p>
-    );
-  const intervals = rows.slice(1).map((a, i) => daysBetween(rows[i]?.starts_at ?? "", a.starts_at));
-  const avg = intervals.length
-    ? Math.round(intervals.reduce((s, n) => s + n, 0) / intervals.length)
-    : undefined;
-  const done = rows.filter((a) => visitStatus(a, now) === "realizada").length;
-  const paid = rows.reduce((s, a) => {
-    const af = parseNotes(a.notes).after;
-    return af?.price != null && af.paid !== false ? s + af.price : s;
-  }, 0);
-  return (
-    <div className="space-y-4">
-      <label className="block space-y-2 text-lg font-bold">
-        Escolha o médico
-        <select
-          className="min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg"
-          value={sel}
-          onChange={(e) => setSel(e.target.value)}
-        >
-          <option value="">Todos os médicos</option>
-          {docs.map((d) => (
-            <option key={d.key} value={d.key}>
-              {d.doctor}
-              {d.specialty ? ` — ${d.specialty}` : ""} ({d.total})
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="mod-tint space-y-1 rounded-2xl border-2 mod-edge p-4 text-lg">
-        <p className="flex items-center gap-2 text-2xl font-bold">
-          <Stethoscope className="size-7 shrink-0" aria-hidden />
-          {chosen ? chosen.doctor : "Todos os médicos"}
-        </p>
-        {chosen?.specialty ? <p>{chosen.specialty}</p> : null}
-        <p>
-          <b>{rows.length}</b> registrada(s) · <b>{done}</b> realizada(s)
-        </p>
-        {chosen && avg != null ? (
-          <p>
-            Em média a cada <b>{spanText(avg)}</b>
-          </p>
-        ) : null}
-        {paid > 0 ? (
-          <p>
-            Total pago: <b>{fmtMoney(paid)}</b>
-          </p>
-        ) : null}
-      </div>
-      <VisitTable
-        list={rows}
-        now={now}
-        caption={chosen ? `Consultas com ${chosen.doctor}` : "Consultas registradas"}
-      />
-    </div>
-  );
-}
-
-// ---------- Sugestões automáticas (só em Próximas, no final) ----------
-
 function Sugestoes({ list }: { list: Suggestion[] }) {
   const { save } = useSave("appointments");
   const [added, setAdded] = useState<string[]>([]);
@@ -537,70 +458,21 @@ function Sugestoes({ list }: { list: Suggestion[] }) {
 
 // ---------- Registrar consulta (como foi o atendimento) ----------
 
-function Registrar({ id, voz }: { id?: string | undefined; voz: boolean }) {
+/** Registrar uma consulta marcada (aberta pelo Histórico ou pelo cartão da consulta). */
+function Registrar({ id, voz }: { id: string; voz: boolean }) {
   const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
-  const [novo, setNovo] = useState(false);
   const all = q.data ?? [];
-  const a = id ? all.find((x) => x.id === id) : undefined;
+  const a = all.find((x) => x.id === id);
   return (
     <Screen title="Registrar consulta" back mod="consultas" icon={NotebookPen} voice={false}>
       <DataState q={q}>
-        {id && !a ? (
+        {!a ? (
           <p className="text-xl">Consulta não encontrada.</p>
-        ) : a || novo ? (
-          <RegistrarForm key={a?.id ?? "nova"} a={a} all={all} voz={voz} />
         ) : (
-          <Escolher all={all} onNova={() => setNovo(true)} />
+          <RegistrarForm key={a.id} a={a} all={all} voz={voz} />
         )}
       </DataState>
     </Screen>
-  );
-}
-
-/** Qual consulta registrar: as que já passaram sem resposta primeiro, depois as próximas. */
-function Escolher({ all, onNova }: { all: Appt[]; onNova: () => void }) {
-  const now = new Date();
-  const open = all.filter((a) => !isRegistered(a));
-  const passed = open
-    .filter((a) => new Date(a.starts_at).getTime() <= now.getTime())
-    .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
-  const coming = open
-    .filter((a) => new Date(a.starts_at).getTime() > now.getTime())
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-  const list = [...passed.slice(0, 8), ...coming.slice(0, 3)];
-  return (
-    <div className="space-y-4">
-      <p className="text-xl font-bold">Qual consulta você quer registrar?</p>
-      {list.length ? (
-        <ul className="space-y-3">
-          {list.map((a) => (
-            <li key={a.id}>
-              <Link
-                to="/consultas"
-                search={{ v: "registrar", id: a.id }}
-                className="press block rounded-2xl border-2 mod-edge bg-card p-4"
-              >
-                <span className="block text-xl font-bold">
-                  {a.doctor}
-                  {a.specialty ? ` — ${a.specialty}` : ""}
-                </span>
-                <span className="block text-lg">
-                  {fmtDate(a.starts_at)} · <StatusText st={visitStatus(a, now)} />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-lg">Nenhuma consulta esperando registro.</p>
-      )}
-      <BigButton variant="outline" onClick={onNova}>
-        <Plus aria-hidden /> Outra consulta (não estava marcada)
-      </BigButton>
-      <p className="text-base text-muted-foreground">
-        Para mudar um registro já feito, abra a consulta na aba Histórico.
-      </p>
-    </div>
   );
 }
 

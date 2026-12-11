@@ -378,7 +378,7 @@ export function healthReport(
             "Dia",
             "Hora",
             "Sintoma",
-            "Intensidade (0-10)",
+            "Intensidade (1-10)",
             "Onde",
             "Junto com",
             "Local (lat, long)",

@@ -1,13 +1,14 @@
 import { useEffect, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Home, Pill, HeartPulse, CalendarDays, Users } from "lucide-react";
+import { BarChart3, Pill, HeartPulse, CalendarDays, Users } from "lucide-react";
 import { profileQuery } from "@/lib/profile";
 
 const nav = [
-  { to: "/app", label: "Início", icon: Home, mod: "neutro" },
   { to: "/remedios", label: "Remédios", icon: Pill, mod: "remedios" },
   { to: "/como-estou", label: "Como estou", icon: HeartPulse, mod: "como" },
+  // Relatórios fica no meio e sempre à mão (a volta ao início é a casinha no topo).
+  { to: "/relatorios", label: "Relatórios", icon: BarChart3, mod: "neutro" },
   { to: "/consultas", label: "Consultas", icon: CalendarDays, mod: "consultas" },
   { to: "/familia", label: "Família", icon: Users, mod: "familia" },
 ] as const;

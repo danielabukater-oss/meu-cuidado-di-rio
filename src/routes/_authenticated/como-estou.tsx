@@ -1,5 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import {
   HeartPulse,
@@ -7,7 +7,6 @@ import {
   Trash2,
   RefreshCw,
   Plus,
-  Minus,
   Mic,
   MapPin,
   Clock,
@@ -18,37 +17,34 @@ import {
   ChevronDown,
   ChevronUp,
   Pencil,
-  Filter,
   X,
 } from "lucide-react";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ModuleTabs, ReportTabLabel, tabCls } from "@/components/module-tabs";
-import { ReportView } from "@/components/area-report";
+import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { isMissing, useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import { brDate } from "@/lib/med-doses";
-import type { VitalRep } from "@/lib/reports";
 import {
-  NOT_DIAGNOSIS,
   WELL,
   countBy,
   editPlan,
   entryRows,
-  filterRows,
   groupByDay,
   groupEntries,
+  INT_MAX,
+  INT_MIN,
+  clampInt,
   intensityLabel,
+  normalizeRows,
   pairKey,
   pairsOf,
-  symptomReport,
   type Entry,
-  type IntRange,
-  type SymFilters,
   type SymRow,
 } from "@/lib/symptom-report";
+import { ALERT, FACTORS, REGIONS, SYMPTOMS, SYM_NAMES } from "@/lib/symptom-options";
 import { AGO, hhmm, resolveWhen, whenFromDate, whenText, type When } from "@/lib/symptom-when";
 import {
   isNativeApp,
@@ -70,40 +66,8 @@ export const Route = createFileRoute("/_authenticated/como-estou")({
   component: ComoEstou,
 });
 
-// Lista de sintomas (vários podem ser marcados no mesmo registro).
-const SYMPTOMS: { k: string; e: string; aliases?: string[] }[] = [
-  { k: "Dor de estômago", e: "🫃", aliases: ["dor no estomago", "estomago", "azia", "queimacao"] },
-  { k: "Dor de barriga", e: "🤢", aliases: ["dor na barriga", "barriga", "colica", "diarreia"] },
-  { k: "Dor lombar", e: "🧍", aliases: ["dor na lombar", "lombar", "dor no fim das costas"] },
-  { k: "Dor nas costas", e: "🔙", aliases: ["dor na costa", "costas", "costa"] },
-  { k: "Dor de cabeça", e: "🤕", aliases: ["dor na cabeca", "cabeca", "enxaqueca"] },
-  { k: "Dor no peito", e: "💔", aliases: ["peito", "aperto no peito"] },
-  { k: "Dor no joelho", e: "🦵", aliases: ["joelho", "joelhos"] },
-  { k: "Dor nas pernas", e: "🦿", aliases: ["dor na perna", "pernas", "perna", "caimbra"] },
-  { k: "Tontura", e: "😵", aliases: ["tonto", "tonta", "zonzo", "zonza", "vertigem"] },
-  { k: "Enjoo", e: "🤮", aliases: ["enjoado", "enjoada", "nausea", "vomito", "vomitei"] },
-  { k: "Cansaço", e: "😴", aliases: ["cansado", "cansada", "fraqueza", "fraco", "fraca"] },
-  { k: "Falta de ar", e: "😮‍💨", aliases: ["sem ar", "respirar mal", "falta ar"] },
-  { k: "Febre", e: "🤒", aliases: ["febril", "quente"] },
-  { k: "Tosse", e: "😷", aliases: ["tossindo"] },
-  { k: "Tristeza", e: "😢", aliases: ["triste", "desanimado", "desanimada"] },
-  { k: "Dormi mal", e: "🌙", aliases: ["nao dormi", "insonia", "sono ruim"] },
-  { k: WELL, e: "😊", aliases: ["bem", "tudo bem", "otimo", "otima", "nada"] },
-];
-const SYM_NAMES = SYMPTOMS.map((s) => s.k);
-/** Sintomas que podem ser grave: mostrar atalho para o SOS. */
-const ALERT = ["Dor no peito", "Falta de ar"];
-const REGIONS = ["Cabeça", "Peito", "Barriga", "Costas", "Braços", "Pernas", "Pés", "Corpo todo"];
-const FACTORS = [
-  "Fiquei nervoso",
-  "Dormi mal",
-  "Fiz esforço",
-  "Comi diferente",
-  "Esqueci remédio",
-  "Calor ou frio",
-];
-/** Rosto para 0 a 10. */
-const FACES = ["😀", "🙂", "🙂", "🙂", "😐", "😐", "😕", "😟", "😣", "😖", "😫"];
+/** Rosto para 1 a 10 (1 = menor dor, 10 = maior). */
+const FACES = ["🙂", "🙂", "🙂", "😐", "😐", "😕", "😟", "😣", "😖", "😫"];
 
 type SymptomRow = SymRow & { id: string };
 type VitalRow = VitalReading & { id: string };
@@ -120,6 +84,8 @@ function ComoEstou() {
   const s = Route.useSearch();
   const v = s.v ?? "sentir";
   const [wizardOpen, setWizardOpen] = useState(v === "sentir" && s.voz === 1);
+  // O relatório agora fica na área Relatórios (barra de baixo); links antigos vão para lá.
+  if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "como" }} replace />;
   return (
     <Screen
       title="Como estou"
@@ -146,14 +112,6 @@ function ComoEstou() {
               <I aria-hidden /> {t}
             </Link>
           ))}
-          <Link
-            to="/como-estou"
-            search={{ v: "relatorio" }}
-            aria-current={v === "relatorio" ? "page" : undefined}
-            className={tabCls(v === "relatorio")}
-          >
-            <ReportTabLabel />
-          </Link>
         </ModuleTabs>
       }
     >
@@ -161,8 +119,6 @@ function ComoEstou() {
         <Sentir voz={s.voz === 1} onWizard={setWizardOpen} />
       ) : v === "medir" ? (
         <Medir />
-      ) : v === "relatorio" ? (
-        <Relatorio />
       ) : (
         <Historico />
       )}
@@ -225,7 +181,7 @@ const emptyDraft = (): Draft => ({
 
 function draftFrom(e: Entry, now: Date): Draft {
   const ints: Record<string, number> = {};
-  for (const i of e.items)
+  for (const i of normalizeRows(e.items))
     if (i.intensity != null)
       ints[pairKey({ symptom: i.symptom, region: i.body_region ?? null })] = i.intensity;
   return {
@@ -233,7 +189,7 @@ function draftFrom(e: Entry, now: Date): Draft {
     regions: e.regions,
     factors: e.factors,
     ints,
-    def: e.max ?? 5,
+    def: e.max == null ? 5 : clampInt(e.max),
     note: e.note,
     when: whenFromDate(new Date(e.at), now),
   };
@@ -314,10 +270,9 @@ function SymptomForm({
       return { syms: [...x.syms.filter((s) => s !== WELL), k] };
     });
   const setInt = (k: string, n: number) =>
-    patch((x) => ({ ints: { ...x.ints, [k]: Math.min(10, Math.max(0, n)) } }));
+    patch((x) => ({ ints: { ...x.ints, [k]: clampInt(n) } }));
   const setAll = (n: number) => {
-    const v = Math.min(10, Math.max(0, n));
-    patch({ def: v, ints: {} });
+    patch({ def: clampInt(n), ints: {} });
   };
 
   const salvar = async () => {
@@ -403,11 +358,13 @@ function SymptomForm({
     {
       id: "forca",
       kind: "number",
-      ask: "De zero a dez, quanto está forte?",
+      ask: "De um a dez, quanto está forte? Um é pouco, dez é muito forte.",
       when: () => !(dRef.current.syms.length === 1 && dRef.current.syms[0] === WELL),
       show: (v) => `${v} de 10`,
       check: (v) =>
-        typeof v === "number" && v >= 0 && v <= 10 ? undefined : "Fale um número de zero a dez.",
+        typeof v === "number" && v >= INT_MIN && v <= INT_MAX
+          ? undefined
+          : "Fale um número de um a dez.",
     },
     {
       id: "onde",
@@ -547,7 +504,8 @@ function SymptomForm({
 
       {pairs.length ? (
         <section className="space-y-3">
-          <h2 className="text-2xl font-bold">Quanto está forte? (0 a 10)</h2>
+          <h2 className="text-2xl font-bold">Quanto está forte?</h2>
+          <p className="text-lg">1 = pouca dor · 10 = dor muito forte. Toque no número.</p>
           {pairs.length > 1 ? (
             <div className="space-y-2 rounded-2xl border-2 bg-card p-3">
               <p className="text-lg font-bold">Igual para todos</p>
@@ -644,6 +602,7 @@ function SymptomForm({
   );
 }
 
+/** Escala de 1 (menor) a 10 (maior), em ordem crescente: toque no número. */
 function IntStepper({
   value,
   name,
@@ -653,31 +612,35 @@ function IntStepper({
   name: string;
   onChange: (n: number) => void;
 }) {
+  const v = clampInt(value);
+  const nums = Array.from({ length: INT_MAX - INT_MIN + 1 }, (_, i) => INT_MIN + i);
   return (
-    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
-      <BigButton
-        variant="outline"
-        aria-label={`Menos forte: ${name}`}
-        disabled={value <= 0}
-        onClick={() => onChange(value - 1)}
-      >
-        <Minus aria-hidden />
-      </BigButton>
+    <div className="space-y-2">
       <p className="text-center" aria-live="polite">
-        <span className="block text-5xl" aria-hidden>
-          {FACES[value] ?? FACES[5]}
+        <span className="mr-2 text-4xl" aria-hidden>
+          {FACES[v - 1]}
         </span>
-        <span className="text-2xl font-bold">{value} de 10</span>
-        <span className="block text-lg">{intensityLabel(value)}</span>
+        <span className="text-2xl font-bold">{v} de 10</span>{" "}
+        <span className="text-lg">({intensityLabel(v)})</span>
       </p>
-      <BigButton
-        variant="outline"
-        aria-label={`Mais forte: ${name}`}
-        disabled={value >= 10}
-        onClick={() => onChange(value + 1)}
-      >
-        <Plus aria-hidden />
-      </BigButton>
+      <div role="group" aria-label={`Força: ${name}`} className="grid grid-cols-5 gap-2">
+        {nums.map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={n === v}
+            aria-label={`${n} de 10: ${name}`}
+            className={`press min-h-14 rounded-xl border-2 text-2xl font-bold ${n === v ? "mod-solid mod-edge" : "bg-card"}`}
+            onClick={() => onChange(n)}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <p className="flex justify-between text-base font-bold" aria-hidden>
+        <span>1 · menor</span>
+        <span>10 · maior</span>
+      </p>
     </div>
   );
 }
@@ -838,7 +801,7 @@ function Historico() {
   const [editing, setEditing] = useState<Entry | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const rows = useMemo(
-    () => (sym.data ?? []).filter((r) => dayKey(new Date(r.logged_at)) >= from),
+    () => normalizeRows(sym.data ?? []).filter((r) => dayKey(new Date(r.logged_at)) >= from),
     [sym.data, from],
   );
   const groups = groupByDay(groupEntries(rows), today);
@@ -998,272 +961,6 @@ function EntryCard({
         ) : null}
       </div>
     </li>
-  );
-}
-
-// ---------- Relatório: filtros combináveis + gráficos ----------
-
-const INT_OPTS: { v: IntRange; label: string }[] = [
-  { v: "all", label: "Todas" },
-  { v: "0-3", label: "Leve (0–3)" },
-  { v: "4-6", label: "Moderada (4–6)" },
-  { v: "7-10", label: "Forte (7–10)" },
-];
-
-function Relatorio() {
-  const now = useMemo(() => new Date(), []);
-  const today = dayKey(now);
-  const [f, setF] = useState<SymFilters>({
-    from: addDays(today, -29),
-    to: today,
-    symptoms: [],
-    regions: [],
-    factors: [],
-    intensity: "all",
-  });
-  const [more, setMore] = useState(false);
-  // Busca desde 30 dias antes do início (para a comparação 7 × 30 dias).
-  const loadFrom = [f.from, addDays(today, -29)].sort()[0] ?? f.from;
-  const sym = useList<SymptomRow>("symptom_logs", {
-    order: "logged_at",
-    all: true,
-    filters: [{ col: "logged_at", op: "gte", val: `${loadFrom}T00:00` }],
-  });
-  const vit = useList<VitalRep & { id: string }>("vital_signs", {
-    order: "medido_em",
-    all: true,
-    filters: [{ col: "medido_em", op: "gte", val: `${f.from}T00:00` }],
-  });
-  const rows = useMemo(() => sym.data ?? [], [sym.data]);
-  const report = useMemo(
-    () => symptomReport(rows, vit.data ?? [], f, now),
-    [rows, vit.data, f, now],
-  );
-  const regionCounts = countBy(filterRows(rows, f), (r) => r.body_region);
-  const opts = (base: string[], got: string[]) => [
-    ...base,
-    ...[...new Set(got)].filter((x) => x && !base.includes(x)).sort(),
-  ];
-  const symOpts = opts(
-    SYM_NAMES.filter((s) => s !== WELL),
-    rows.map((r) => r.symptom).filter((s) => s !== WELL),
-  );
-  const regOpts = opts(
-    REGIONS,
-    rows.map((r) => r.body_region ?? ""),
-  );
-  const facOpts = opts(
-    FACTORS,
-    rows.flatMap((r) => r.factors ?? []),
-  );
-  const n =
-    (f.symptoms.length ? 1 : 0) +
-    (f.regions.length ? 1 : 0) +
-    (f.factors.length ? 1 : 0) +
-    (f.intensity !== "all" ? 1 : 0);
-
-  const multi = (
-    title: string,
-    all: string,
-    list: string[],
-    sel: string[],
-    set: (x: string[]) => void,
-  ) => (
-    <fieldset className="space-y-2">
-      <legend className="text-lg font-bold">{title}</legend>
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          aria-pressed={!sel.length}
-          className={smallChip(!sel.length)}
-          onClick={() => set([])}
-        >
-          {all}
-        </button>
-        {list.map((x) => (
-          <button
-            key={x}
-            type="button"
-            aria-pressed={sel.includes(x)}
-            className={smallChip(sel.includes(x))}
-            onClick={() => set(toggleIn(sel, x))}
-          >
-            {x}
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  );
-
-  const filters = (
-    <section className="space-y-3 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
-      <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
-        {HIST_PERIODS.map((p) => {
-          const fromK = addDays(today, -(p.days - 1));
-          const on = f.from === fromK && f.to === today;
-          return (
-            <button
-              key={p.days}
-              type="button"
-              aria-pressed={on}
-              className={smallChip(on)}
-              onClick={() => setF({ ...f, from: fromK, to: today })}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        aria-expanded={more}
-        onClick={() => setMore(!more)}
-        className="press flex min-h-14 w-full items-center gap-2 rounded-xl border-2 px-3 text-left text-lg font-bold"
-      >
-        <Filter className="size-6" aria-hidden />
-        <span className="flex-1">
-          Mais filtros{n ? ` (${n} escolhido${n > 1 ? "s" : ""})` : ""}: datas, sintoma, lugar,
-          força e situação
-        </span>
-        {more ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
-      </button>
-      {more ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-lg font-bold">
-              De
-              <input
-                type="date"
-                className={inputCls}
-                value={f.from}
-                max={f.to}
-                onChange={(e) => e.target.value && setF({ ...f, from: e.target.value })}
-              />
-            </label>
-            <label className="text-lg font-bold">
-              Até
-              <input
-                type="date"
-                className={inputCls}
-                value={f.to}
-                min={f.from}
-                max={today}
-                onChange={(e) => e.target.value && setF({ ...f, to: e.target.value })}
-              />
-            </label>
-          </div>
-          {multi("Sintoma", "Todos", symOpts, f.symptoms, (x) => setF({ ...f, symptoms: x }))}
-          {multi("Parte do corpo", "Todas", regOpts, f.regions, (x) => setF({ ...f, regions: x }))}
-          <fieldset className="space-y-2">
-            <legend className="text-lg font-bold">Intensidade</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {INT_OPTS.map((o) => (
-                <button
-                  key={o.v}
-                  type="button"
-                  aria-pressed={f.intensity === o.v}
-                  className={smallChip(f.intensity === o.v)}
-                  onClick={() => setF({ ...f, intensity: o.v })}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          {multi("Situação", "Todas", facOpts, f.factors, (x) => setF({ ...f, factors: x }))}
-          {n ? (
-            <BigButton
-              variant="outline"
-              onClick={() =>
-                setF({ ...f, symptoms: [], regions: [], factors: [], intensity: "all" })
-              }
-            >
-              <X aria-hidden /> Limpar filtros
-            </BigButton>
-          ) : null}
-        </div>
-      ) : null}
-      <p className="text-base text-muted-foreground">
-        Os gráficos e os arquivos usam o período e os filtros escolhidos.
-      </p>
-    </section>
-  );
-
-  return (
-    <DataState q={{ isLoading: sym.isLoading || vit.isLoading, error: sym.error ?? vit.error }}>
-      <ReportView report={report} extra={filters}>
-        <BodyMap counts={regionCounts} />
-        <p className="text-base text-muted-foreground">{NOT_DIAGNOSIS}</p>
-      </ReportView>
-    </DataState>
-  );
-}
-
-// ---------- Mapa do corpo (frente e costas), mais forte = mais anotado ----------
-
-function BodyMap({ counts }: { counts: { label: string; n: number }[] }) {
-  const max = Math.max(1, ...counts.map((c) => c.n));
-  const n = (r: string) => counts.find((c) => c.label === r)?.n ?? 0;
-  const all = n("Corpo todo");
-  const fill = (r: string) => {
-    const v = n(r) + all;
-    return v ? "var(--mod)" : "var(--muted)";
-  };
-  const op = (r: string) => {
-    const v = n(r) + all;
-    return v ? 0.3 + 0.7 * Math.min(1, v / (max + all)) : 1;
-  };
-  const part = (r: string) => ({
-    fill: fill(r),
-    fillOpacity: op(r),
-    stroke: "currentColor",
-    strokeWidth: 1.5,
-  });
-  const listed = counts.filter((c) => c.n > 0);
-  const label = listed.length
-    ? `Partes do corpo mais anotadas: ${listed.map((c) => `${c.label} ${c.n} vez(es)`).join(", ")}`
-    : "Nenhuma parte do corpo anotada no período";
-  const figure = (x: number, back: boolean): ReactNode => (
-    <g transform={`translate(${x} 0)`}>
-      <circle cx={50} cy={22} r={16} {...part("Cabeça")} />
-      {back ? (
-        <rect x={32} y={42} width={36} height={62} rx={8} {...part("Costas")} />
-      ) : (
-        <>
-          <rect x={32} y={42} width={36} height={30} rx={8} {...part("Peito")} />
-          <rect x={33} y={74} width={34} height={30} rx={8} {...part("Barriga")} />
-        </>
-      )}
-      <rect x={15} y={44} width={14} height={60} rx={7} {...part("Braços")} />
-      <rect x={71} y={44} width={14} height={60} rx={7} {...part("Braços")} />
-      <rect x={34} y={107} width={14} height={66} rx={7} {...part("Pernas")} />
-      <rect x={52} y={107} width={14} height={66} rx={7} {...part("Pernas")} />
-      <ellipse cx={41} cy={181} rx={10} ry={6} {...part("Pés")} />
-      <ellipse cx={59} cy={181} rx={10} ry={6} {...part("Pés")} />
-      <text x={50} y={204} textAnchor="middle" fontSize={14} fontWeight="bold" fill="currentColor">
-        {back ? "Costas" : "Frente"}
-      </text>
-    </g>
-  );
-  return (
-    <section className="space-y-2 rounded-2xl border-2 bg-card p-3">
-      <h3 className="text-xl font-bold">Mapa do corpo</h3>
-      <svg viewBox="0 0 200 210" className="mx-auto h-64 w-auto" role="img" aria-label={label}>
-        {figure(0, false)}
-        {figure(100, true)}
-      </svg>
-      {listed.length ? (
-        <ul className="grid grid-cols-2 gap-x-3 text-lg">
-          {listed.map((c) => (
-            <li key={c.label}>
-              <b>{c.label}:</b> {c.n} vez(es)
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-lg text-muted-foreground">Nenhuma parte do corpo anotada no período.</p>
-      )}
-    </section>
   );
 }
 

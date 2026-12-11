@@ -40,14 +40,29 @@ const uniq = (a: string[]) => [...new Set(a.filter(Boolean))];
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 
+/** Escala única de "Como estou": 1 = menor dor/intensidade, 10 = maior. */
+export const INT_MIN = 1;
+export const INT_MAX = 10;
+
 export function intensityLabel(n: number): string {
-  if (n <= 0) return "sem dor";
   if (n <= 3) return "leve";
   if (n <= 6) return "moderada";
   return "forte";
 }
 
-export const clampInt = (n: number) => Math.min(10, Math.max(0, Math.round(n)));
+export const clampInt = (n: number) => Math.min(INT_MAX, Math.max(INT_MIN, Math.round(n)));
+
+/**
+ * Lê registros antigos na escala de hoje (1 a 10). Alguns foram gravados com 0 (= sem dor,
+ * o menor valor): passam a contar como 1, sem inverter nada e sem mudar o banco.
+ */
+export function normalizeRows<T extends Pick<SymRow, "intensity">>(rows: T[]): T[] {
+  return rows.map((r) =>
+    r.intensity == null || (r.intensity >= INT_MIN && r.intensity <= INT_MAX)
+      ? r
+      : { ...r, intensity: clampInt(r.intensity) },
+  );
+}
 
 /** Junta as linhas do mesmo registro. Linhas antigas sem entry_id viram um cartão cada. */
 export function groupEntries(rows: SymRow[]): Entry[] {
@@ -105,7 +120,10 @@ export function groupByDay(entries: Entry[], today: string): DayGroup[] {
 export type SymPick = { symptom: string; region: string | null; intensity: number | null };
 
 /** Pares sintoma × região (sem região = um par por sintoma). "Estou bem" não tem região. */
-export function pairsOf(symptoms: string[], regions: string[]): { symptom: string; region: string | null }[] {
+export function pairsOf(
+  symptoms: string[],
+  regions: string[],
+): { symptom: string; region: string | null }[] {
   const out: { symptom: string; region: string | null }[] = [];
   for (const s of symptoms) {
     if (s === WELL || !regions.length) out.push({ symptom: s, region: null });
@@ -124,18 +142,20 @@ export function entryRows(
   newId: () => string,
   geo: Partial<Pick<SymRow, "latitude" | "longitude" | "accuracy_m">> = {},
 ): SymRow[] {
-  return picks.map((p) => ({
-    id: newId(),
-    entry_id: entryId,
-    symptom: p.symptom,
-    region: undefined,
-    body_region: p.region,
-    intensity: p.symptom === WELL ? null : p.intensity == null ? null : clampInt(p.intensity),
-    factors: common.factors,
-    note: common.note.trim() || null,
-    logged_at: common.logged_at,
-    ...geo,
-  })).map(({ region: _r, ...r }) => r);
+  return picks
+    .map((p) => ({
+      id: newId(),
+      entry_id: entryId,
+      symptom: p.symptom,
+      region: undefined,
+      body_region: p.region,
+      intensity: p.symptom === WELL ? null : p.intensity == null ? null : clampInt(p.intensity),
+      factors: common.factors,
+      note: common.note.trim() || null,
+      logged_at: common.logged_at,
+      ...geo,
+    }))
+    .map(({ region: _r, ...r }) => r);
 }
 
 /** Editar: grava as linhas novas e apaga só as antigas daquele registro. */
@@ -146,7 +166,7 @@ export function editPlan(old: SymRow[], next: SymRow[]) {
 
 // ---------- Filtros ----------
 
-export type IntRange = "all" | "0-3" | "4-6" | "7-10" | `min-${number}`;
+export type IntRange = "all" | "1-3" | "4-6" | "7-10" | `min-${number}`;
 export type SymFilters = {
   from: string; // YYYY-MM-DD
   to: string;
@@ -161,11 +181,14 @@ export function inRange(v: number | null, r: IntRange): boolean {
   if (v == null) return false;
   if (r.startsWith("min-")) return v >= Number(r.slice(4));
   const [a, b] = r.split("-").map(Number);
-  return v >= (a ?? 0) && v <= (b ?? 10);
+  return v >= (a ?? INT_MIN) && v <= (b ?? INT_MAX);
 }
 
 /** Linhas que passam em todos os filtros (situações: o registro tem todas as escolhidas? não: pelo menos uma). */
-export function filterRows(rows: SymRow[], f: Omit<SymFilters, "from" | "to"> & { from?: string | undefined; to?: string | undefined }): SymRow[] {
+export function filterRows(
+  rows: SymRow[],
+  f: Omit<SymFilters, "from" | "to"> & { from?: string | undefined; to?: string | undefined },
+): SymRow[] {
   return rows.filter((r) => {
     const d = dayKey(new Date(r.logged_at));
     if (f.from && d < f.from) return false;
@@ -283,11 +306,14 @@ export function symptomReport(
   f: SymFilters,
   now = new Date(),
 ): Report {
-  const filtered = filterRows(rows, f);
-  const rest = filterRows(rows, { ...f, from: undefined, to: undefined });
+  const all = normalizeRows(rows);
+  const filtered = filterRows(all, f);
+  const rest = filterRows(all, { ...f, from: undefined, to: undefined });
   const end = new Date(`${f.to}T23:59:59`);
   const days =
-    Math.round((new Date(`${f.to}T12:00`).getTime() - new Date(`${f.from}T12:00`).getTime()) / 86400000) + 1;
+    Math.round(
+      (new Date(`${f.to}T12:00`).getTime() - new Date(`${f.from}T12:00`).getTime()) / 86400000,
+    ) + 1;
   const vit = vitals.filter((v) => {
     const d = dayKey(new Date(v.medido_em));
     return d >= f.from && d <= f.to;
@@ -301,9 +327,20 @@ export function symptomReport(
   const freq = countBy(filtered, (r) => r.symptom);
   const charts: Chart[] = [
     ...(base.charts[0] ? [{ ...base.charts[0], title: "Quantidade de ocorrências" }] : []),
-    { title: "Intensidade média por dia", time: true, items: daily.map((d) => ({ label: d.label, value: d.avg })) },
-    { title: "Intensidade máxima por dia", time: true, items: daily.map((d) => ({ label: d.label, value: d.max })) },
-    { title: "Frequência de cada sintoma", items: freq.map((x) => ({ label: x.label, value: x.n })) },
+    {
+      title: "Intensidade média por dia",
+      time: true,
+      items: daily.map((d) => ({ label: d.label, value: d.avg })),
+    },
+    {
+      title: "Intensidade máxima por dia",
+      time: true,
+      items: daily.map((d) => ({ label: d.label, value: d.max })),
+    },
+    {
+      title: "Frequência de cada sintoma",
+      items: freq.map((x) => ({ label: x.label, value: x.n })),
+    },
     { title: "Regiões mais afetadas", items: regions.map((x) => ({ label: x.label, value: x.n })) },
     { title: "Por dia da semana", time: true, items: byWeekday(filtered) },
     { title: "Por período do dia", time: true, items: byDayPart(filtered) },
@@ -315,7 +352,10 @@ export function symptomReport(
         { label: "30 dias (por semana)", value: cmp.last30PerWeek.n },
       ],
     },
-    { title: "Situações que apareceram junto (registros)", items: sit.map((s) => ({ label: s.factor, value: s.n })) },
+    {
+      title: "Situações que apareceram junto (registros)",
+      items: sit.map((s) => ({ label: s.factor, value: s.n })),
+    },
     ...base.charts.slice(2),
   ];
   const summary = [
@@ -334,7 +374,7 @@ export function symptomReport(
       ? {
           name: s.name,
           rows: [
-            ["Dia", "Hora", "Sintoma", "Região", "Intensidade (0-10)", "Situações", "Observação"],
+            ["Dia", "Hora", "Sintoma", "Região", "Intensidade (1-10)", "Situações", "Observação"],
             ...filtered
               .slice()
               .sort((a, b) => b.logged_at.localeCompare(a.logged_at))
