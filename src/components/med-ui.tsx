@@ -25,8 +25,8 @@ export function StateBadge({ d }: { d: Pick<DoseEntry, "state" | "late"> }) {
   const cls: Record<DoseState, string> = {
     taken: "border-success bg-success text-white",
     skipped: "border-destructive bg-destructive text-destructive-foreground",
-    missed: "border-amber-600 bg-amber-100 text-amber-900",
-    pending: "border-primary bg-card text-primary",
+    missed: "border-orange-600 bg-orange-100 text-orange-900",
+    pending: "border-yellow-500 bg-yellow-100 text-yellow-900",
   };
   return (
     <span className="inline-flex flex-wrap items-center gap-1">

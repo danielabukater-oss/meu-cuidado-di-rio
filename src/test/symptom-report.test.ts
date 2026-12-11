@@ -8,6 +8,8 @@ import {
   groupEntries,
   intensityLabel,
   normalizeRows,
+  fromStored,
+  toStored,
   inRange,
   pairsOf,
   situations,
@@ -43,7 +45,8 @@ describe("como estou — registros", () => {
       () => `id${i++}`,
     );
     expect(r.map((x) => x.entry_id)).toEqual(["E1", "E1"]);
-    expect(r.map((x) => x.intensity)).toEqual([1, 10]);
+    // tela 0 a 5 → banco 0 a 10
+    expect(r.map((x) => x.intensity)).toEqual([0, 10]);
     expect(r.every((x) => x.factors?.[0] === "Estresse" && x.note === "x")).toBe(true);
   });
   it("editar apaga só as linhas antigas daquele registro", () => {
@@ -71,7 +74,14 @@ describe("como estou — registros", () => {
     expect(d[1]?.title).toBe("Ontem, 10/12");
   });
   it("rótulos de intensidade", () => {
-    expect([1, 3, 5, 9].map(intensityLabel)).toEqual(["leve", "leve", "moderada", "forte"]);
+    expect([0, 1, 2, 3, 4, 5].map(intensityLabel)).toEqual([
+      "sem dor",
+      "leve",
+      "leve",
+      "moderada",
+      "forte",
+      "forte",
+    ]);
   });
 });
 
@@ -96,11 +106,13 @@ describe("como estou — filtros e gráficos", () => {
       factors: [],
       intensity: "all" as const,
     };
-    expect(filterRows(rows, base)).toHaveLength(2);
-    expect(filterRows(rows, { ...base, regions: ["Cabeça"] })).toHaveLength(1);
-    expect(filterRows(rows, { ...base, intensity: "7-10" })).toHaveLength(1);
-    expect(filterRows(rows, { ...base, intensity: "min-5" })).toHaveLength(2);
-    expect(filterRows(rows, { ...base, factors: ["Estresse"] })).toHaveLength(1);
+    // Na tela (0 a 5): 8 → 4, 5 → 3.
+    const n = normalizeRows(rows);
+    expect(filterRows(n, base)).toHaveLength(2);
+    expect(filterRows(n, { ...base, regions: ["Cabeça"] })).toHaveLength(1);
+    expect(filterRows(n, { ...base, intensity: "4-5" })).toHaveLength(1);
+    expect(filterRows(n, { ...base, intensity: "min-3" })).toHaveLength(2);
+    expect(filterRows(n, { ...base, factors: ["Estresse"] })).toHaveLength(1);
   });
   it("situações: com e sem", () => {
     const s = situations(groupEntries(rows));
@@ -131,30 +143,36 @@ describe("como estou — filtros e gráficos", () => {
   });
 });
 
-describe("como estou — escala 1 a 10", () => {
-  it("registro antigo com 0 conta como 1 (o menor), sem inverter os outros", () => {
+describe("como estou — escala 0 a 5 na tela (banco 0 a 10)", () => {
+  it("lê o banco pela metade, sem converter duas vezes", () => {
     const r = normalizeRows([
       row({ intensity: 0 }),
       row({ intensity: 1 }),
+      row({ intensity: 7 }),
       row({ intensity: 10 }),
       row({ intensity: null }),
     ]);
-    expect(r.map((x) => x.intensity)).toEqual([1, 1, 10, null]);
+    expect(r.map((x) => x.intensity)).toEqual([0, 1, 4, 5, null]);
+    expect(normalizeRows(r).map((x) => x.intensity)).toEqual([0, 1, 4, 5, null]);
   });
-  it("filtro de intensidade: leve é 1 a 3, forte é 7 a 10", () => {
-    expect([1, 3, 4].map((n) => inRange(n, "1-3"))).toEqual([true, true, false]);
-    expect([6, 7, 10].map((n) => inRange(n, "7-10"))).toEqual([false, true, true]);
+  it("grava o dobro e lê de volta igual", () => {
+    for (const n of [0, 1, 2, 3, 4, 5]) expect(fromStored(toStored(n))).toBe(n);
   });
-  it("relatório lê o 0 antigo como 1", () => {
-    const rep = symptomReport([row({ intensity: 0 })], [], {
+  it("filtro de intensidade: leve é 1 a 2, forte é 4 a 5", () => {
+    expect([1, 2, 3].map((n) => inRange(n, "1-2"))).toEqual([true, true, false]);
+    expect([3, 4, 5].map((n) => inRange(n, "4-5"))).toEqual([false, true, true]);
+  });
+  it("relatório mostra a escala 0 a 5", () => {
+    const rep = symptomReport([row({ intensity: 8 })], [], {
       from: "2026-12-01",
       to: "2026-12-11",
       symptoms: [],
       regions: [],
       factors: [],
-      intensity: "1-3",
+      intensity: "4-5",
     });
     const sheet = rep.sheets.find((x) => x.name === "Sintomas")!;
-    expect(sheet.rows[1]?.[4]).toBe(1);
+    expect(sheet.rows[0]?.[4]).toBe("Intensidade (0-5)");
+    expect(sheet.rows[1]?.[4]).toBe(4);
   });
 });

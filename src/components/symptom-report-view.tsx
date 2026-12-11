@@ -36,9 +36,9 @@ const PERIODS = [
 
 const INT_OPTS: { v: IntRange; label: string }[] = [
   { v: "all", label: "Todas" },
-  { v: "1-3", label: "Leve (1–3)" },
-  { v: "4-6", label: "Moderada (4–6)" },
-  { v: "7-10", label: "Forte (7–10)" },
+  { v: "1-2", label: "Leve (1–2)" },
+  { v: "3-3", label: "Moderada (3)" },
+  { v: "4-5", label: "Forte (4–5)" },
 ];
 
 export function SymptomReportView() {

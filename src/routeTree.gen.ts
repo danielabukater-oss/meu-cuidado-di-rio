@@ -26,6 +26,7 @@ import { Route as AuthenticatedFamiliaRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedRemediosRouteImport } from './routes/_authenticated/remedios'
 import { Route as AuthenticatedSosRouteImport } from './routes/_authenticated/sos'
+import { Route as ApiAlarmeRouteImport } from './routes/api/alarme'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -112,6 +113,11 @@ const AuthenticatedSosRoute = AuthenticatedSosRouteImport.update({
   path: '/sos',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiAlarmeRoute = ApiAlarmeRouteImport.update({
+  id: '/api/alarme',
+  path: '/api/alarme',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/remedios': typeof AuthenticatedRemediosRoute
   '/sos': typeof AuthenticatedSosRoute
+  '/api/alarme': typeof ApiAlarmeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/remedios': typeof AuthenticatedRemediosRoute
   '/sos': typeof AuthenticatedSosRoute
+  '/api/alarme': typeof ApiAlarmeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -168,6 +176,7 @@ export interface FileRoutesById {
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/remedios': typeof AuthenticatedRemediosRoute
   '/_authenticated/sos': typeof AuthenticatedSosRoute
+  '/api/alarme': typeof ApiAlarmeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -188,6 +197,7 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/remedios'
     | '/sos'
+    | '/api/alarme'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -206,6 +216,7 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/remedios'
     | '/sos'
+    | '/api/alarme'
   id:
     | '__root__'
     | '/'
@@ -225,6 +236,7 @@ export interface FileRouteTypes {
     | '/_authenticated/relatorios'
     | '/_authenticated/remedios'
     | '/_authenticated/sos'
+    | '/api/alarme'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -233,6 +245,7 @@ export interface RootRouteChildren {
   EntrarRoute: typeof EntrarRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiAlarmeRoute: typeof ApiAlarmeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -356,6 +369,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/alarme': {
+      id: '/api/alarme'
+      path: '/api/alarme'
+      fullPath: '/api/alarme'
+      preLoaderRoute: typeof ApiAlarmeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -398,6 +418,7 @@ const rootRouteChildren: RootRouteChildren = {
   EntrarRoute: EntrarRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiAlarmeRoute: ApiAlarmeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

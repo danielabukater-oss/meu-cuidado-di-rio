@@ -64,8 +64,8 @@ describe("relatórios", () => {
   it("como estou, consultas, atividades e família geram resumo e abas", () => {
     const h = healthReport(
       [
-        { symptom: "Tontura", intensity: 6, logged_at: "2026-12-09T10:00:00" },
-        { symptom: "Tontura", intensity: 3, logged_at: "2026-12-08T10:00:00" },
+        { symptom: "Tontura", intensity: 3, logged_at: "2026-12-09T10:00:00" },
+        { symptom: "Tontura", intensity: 1, logged_at: "2026-12-08T10:00:00" },
       ],
       [
         {
@@ -79,7 +79,8 @@ describe("relatórios", () => {
       7,
       NOW,
     );
-    expect(h.summary.join(" ")).toContain("Tontura: 2 vez(es), mais forte 6/10");
+    // healthReport recebe a escala da tela (0 a 5).
+    expect(h.summary.join(" ")).toContain("Tontura: 2 vez(es), mais forte 3/5");
     expect(h.summary.join(" ")).toContain("130/80");
     const c = apptsReport(
       [

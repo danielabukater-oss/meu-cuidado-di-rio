@@ -366,7 +366,7 @@ export function healthReport(
       real.length ? `${real.length} sintoma(s) anotado(s).` : "Nenhum sintoma anotado no período.",
       ...top
         .slice(0, 3)
-        .map(([k, c]) => `${k}: ${c.n} vez(es)${c.max ? `, mais forte ${c.max}/10` : ""}.`),
+        .map(([k, c]) => `${k}: ${c.n} vez(es)${c.max ? `, mais forte ${c.max}/5` : ""}.`),
       ...vitalSummary,
     ],
     charts,
@@ -374,15 +374,7 @@ export function healthReport(
       {
         name: "Sintomas",
         rows: [
-          [
-            "Dia",
-            "Hora",
-            "Sintoma",
-            "Intensidade (1-10)",
-            "Onde",
-            "Junto com",
-            "Local (lat, long)",
-          ],
+          ["Dia", "Hora", "Sintoma", "Intensidade (0-5)", "Onde", "Junto com", "Local (lat, long)"],
           ...symRows,
         ],
       },

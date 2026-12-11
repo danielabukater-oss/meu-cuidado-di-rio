@@ -138,6 +138,8 @@ describe("Como estou — Se sentindo", () => {
     ).toBeTruthy();
     await click(screen.getByRole("button", { name: /Dor de cabeça/ }));
     await click(screen.getByRole("button", { name: /Tontura/ }));
+    // Partes que abrem e fecham (tela mais curta)
+    await click(screen.getByRole("button", { name: /Onde\?/ }));
     await click(screen.getByRole("button", { name: "Cabeça" }));
     await click(screen.getByRole("button", { name: "Costas" }));
     expect(screen.getByText("Dor de cabeça — Cabeça")).toBeTruthy();
@@ -149,16 +151,18 @@ describe("Como estou — Se sentindo", () => {
     await click(screen.getByRole("button", { name: /Acrescentar/ }));
     expect(screen.getByText("Coceira — Cabeça")).toBeTruthy();
 
-    // Escala 1 (menor) a 10 (maior), em ordem crescente
+    // Escala 0 (nada) a 5 (muito forte), numa linha só
     const scale = screen.getByRole("group", { name: "Força: Tontura — Costas" });
     expect(
       within(scale)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-    await click(within(scale).getByRole("button", { name: "1 de 10: Tontura — Costas" }));
-    await click(screen.getByRole("button", { name: "9 de 10: Dor de cabeça — Cabeça" }));
+    ).toEqual(["0", "1", "2", "3", "4", "5"]);
+    await click(within(scale).getByRole("button", { name: "1 de 5: Tontura — Costas" }));
+    await click(screen.getByRole("button", { name: "4 de 5: Dor de cabeça — Cabeça" }));
+    await click(screen.getByRole("button", { name: /Aconteceu algo\?/ }));
     await click(screen.getByRole("button", { name: "Fiz esforço" }));
+    await click(screen.getByRole("button", { name: /Quando\?/ }));
     await click(screen.getByRole("button", { name: "Há 30 min" }));
 
     await click(screen.getByRole("button", { name: /Salvar 3 sintomas/ }));
@@ -168,12 +172,12 @@ describe("Como estou — Se sentindo", () => {
     expect(rows.every((r) => (r["factors"] as string[])[0] === "Fiz esforço")).toBe(true);
     expect(
       rows.find((r) => r["symptom"] === "Tontura" && r["body_region"] === "Costas")!["intensity"],
-    ).toBe(1);
+    ).toBe(2); // tela 1 → banco 2
     expect(
       rows.find((r) => r["symptom"] === "Dor de cabeça" && r["body_region"] === "Cabeça")![
         "intensity"
       ],
-    ).toBe(9);
+    ).toBe(8); // tela 4 → banco 8
     expect(rows.find((r) => r["symptom"] === "Coceira")).toBeTruthy();
     const ago = Date.now() - new Date(String(rows[0]!["logged_at"])).getTime();
     expect(Math.round(ago / 60000)).toBe(30);
@@ -210,19 +214,19 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
     ];
     await open("/como-estou?v=historico");
     await screen.findByText(/^Hoje,/, {}, { timeout: 5000 });
-    expect(screen.getByText(/1 registro\(s\) · mais forte 6\/10/)).toBeTruthy();
+    expect(screen.getByText(/1 registro\(s\) · mais forte 3\/5/)).toBeTruthy();
     expect(screen.getByText("Observação: depois do almoço")).toBeTruthy();
     expect(screen.getByText("Junto com: Dormi mal")).toBeTruthy();
 
     await click(screen.getByRole("button", { name: /Editar/ }));
     await screen.findByText("Corrigir o registro");
-    await click(screen.getByRole("button", { name: "4 de 10: Tontura — Cabeça" }));
+    await click(screen.getByRole("button", { name: "2 de 5: Tontura — Cabeça" }));
     await click(screen.getByRole("button", { name: /Salvar correção/ }));
     await screen.findByText(/Registro corrigido/);
     expect(db["symptom_logs"]).toHaveLength(2);
     expect(db["symptom_logs"]!.find((r) => r["id"] === "b")!["intensity"]).toBe(4);
 
-    // Registro antigo gravado com 0 aparece como 1 (o menor), sem inversão.
+    // Registro antigo gravado com 0 aparece como 0 (sem dor).
     cleanup();
     db["symptom_logs"]!.push({
       id: "old",
@@ -234,7 +238,7 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
       logged_at: new Date(Date.now() - 120000).toISOString(),
     });
     await open("/como-estou?v=historico");
-    await screen.findByText("1/10 (leve)", {}, { timeout: 5000 });
+    await screen.findByText("0/5 (sem dor)", {}, { timeout: 5000 });
     cleanup();
 
     // Link antigo do relatório leva à área Relatórios, seção Como estou.

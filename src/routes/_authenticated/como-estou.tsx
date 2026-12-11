@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import {
   HeartPulse,
@@ -66,14 +66,14 @@ export const Route = createFileRoute("/_authenticated/como-estou")({
   component: ComoEstou,
 });
 
-/** Rosto para 1 a 10 (1 = menor dor, 10 = maior). */
-const FACES = ["🙂", "🙂", "🙂", "😐", "😐", "😕", "😟", "😣", "😖", "😫"];
+/** Rosto para 0 a 5 (0 = sem dor, 5 = muito forte). */
+const FACES = ["😀", "🙂", "😐", "😕", "😣", "😫"];
 
 type SymptomRow = SymRow & { id: string };
 type VitalRow = VitalReading & { id: string };
 
 const chipCls = (on: boolean) =>
-  `press flex min-h-16 items-center justify-center gap-1 rounded-2xl border-2 p-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  `press flex min-h-14 items-center justify-center gap-1 rounded-2xl border-2 p-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
 const smallChip = (on: boolean) =>
   `press flex min-h-14 items-center justify-center gap-1 rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
 const inputCls = "min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg";
@@ -174,7 +174,7 @@ const emptyDraft = (): Draft => ({
   regions: [],
   factors: [],
   ints: {},
-  def: 5,
+  def: 3,
   note: "",
   when: { mode: "ago", min: 0 },
 });
@@ -189,7 +189,7 @@ function draftFrom(e: Entry, now: Date): Draft {
     regions: e.regions,
     factors: e.factors,
     ints,
-    def: e.max == null ? 5 : clampInt(e.max),
+    def: e.max == null ? 3 : clampInt(e.max),
     note: e.note,
     when: whenFromDate(new Date(e.at), now),
   };
@@ -358,13 +358,13 @@ function SymptomForm({
     {
       id: "forca",
       kind: "number",
-      ask: "De um a dez, quanto está forte? Um é pouco, dez é muito forte.",
+      ask: "De zero a cinco, quanto está forte? Zero é nada, cinco é muito forte.",
       when: () => !(dRef.current.syms.length === 1 && dRef.current.syms[0] === WELL),
-      show: (v) => `${v} de 10`,
+      show: (v) => `${v} de 5`,
       check: (v) =>
         typeof v === "number" && v >= INT_MIN && v <= INT_MAX
           ? undefined
-          : "Fale um número de um a dez.",
+          : "Fale um número de zero a cinco.",
     },
     {
       id: "onde",
@@ -477,17 +477,41 @@ function SymptomForm({
         </div>
       ) : null}
 
+      {pairs.length ? (
+        <section className="space-y-2 rounded-2xl border-2 bg-card p-3">
+          <h2 className="text-2xl font-bold">Quanto está forte?</h2>
+          <p className="text-lg">0 = nada · 5 = muito forte</p>
+          {pairs.length > 2 ? (
+            <IntRow label="Todos" value={d.def} name="todos" onChange={setAll} />
+          ) : null}
+          {pairs.map((p) => {
+            const k = pairKey(p);
+            const name = p.region ? `${p.symptom} — ${p.region}` : p.symptom;
+            return (
+              <IntRow
+                key={k}
+                label={name}
+                value={intOf(k)}
+                name={name}
+                onChange={(n) => setInt(k, n)}
+              />
+            );
+          })}
+        </section>
+      ) : null}
+
       {real.length ? (
-        <section className="space-y-2">
-          <h2 className="text-2xl font-bold">Onde? (se quiser)</h2>
-          <p className="text-lg">Pode tocar em mais de um.</p>
+        <Fold
+          title="Onde?"
+          summary={d.regions.length ? d.regions.join(", ") : "Toque para escolher (se quiser)"}
+        >
           <div className="grid grid-cols-2 gap-2">
             {regChips.map((r) => (
               <button
                 key={r}
                 type="button"
                 aria-pressed={d.regions.includes(r)}
-                className={chipCls(d.regions.includes(r))}
+                className={smallChip(d.regions.includes(r))}
                 onClick={() => patch((x) => ({ regions: toggleIn(x.regions, r) }))}
               >
                 {r}
@@ -499,43 +523,21 @@ function SymptomForm({
             placeholder="Ex.: ombro, mão"
             onAdd={(t) => patch((x) => ({ regions: [...x.regions.filter((s) => s !== t), t] }))}
           />
-        </section>
-      ) : null}
-
-      {pairs.length ? (
-        <section className="space-y-3">
-          <h2 className="text-2xl font-bold">Quanto está forte?</h2>
-          <p className="text-lg">1 = pouca dor · 10 = dor muito forte. Toque no número.</p>
-          {pairs.length > 1 ? (
-            <div className="space-y-2 rounded-2xl border-2 bg-card p-3">
-              <p className="text-lg font-bold">Igual para todos</p>
-              <IntStepper value={d.def} name="todos" onChange={setAll} />
-            </div>
-          ) : null}
-          {pairs.map((p) => {
-            const k = pairKey(p);
-            const name = p.region ? `${p.symptom} — ${p.region}` : p.symptom;
-            return (
-              <div key={k} className="space-y-2 rounded-2xl border-2 bg-card p-3">
-                <p className="text-xl font-bold">{name}</p>
-                <IntStepper value={intOf(k)} name={name} onChange={(n) => setInt(k, n)} />
-              </div>
-            );
-          })}
-        </section>
+        </Fold>
       ) : null}
 
       {real.length && !onlyWell ? (
-        <section className="space-y-2">
-          <h2 className="text-2xl font-bold">Aconteceu algo? (se quiser)</h2>
-          <p className="text-lg">Pode tocar em mais de um.</p>
+        <Fold
+          title="Aconteceu algo?"
+          summary={d.factors.length ? d.factors.join(", ") : "Toque para escolher (se quiser)"}
+        >
           <div className="grid grid-cols-2 gap-2">
             {facChips.map((f) => (
               <button
                 key={f}
                 type="button"
                 aria-pressed={d.factors.includes(f)}
-                className={chipCls(d.factors.includes(f))}
+                className={smallChip(d.factors.includes(f))}
                 onClick={() => patch((x) => ({ factors: toggleIn(x.factors, f) }))}
               >
                 {f}
@@ -547,23 +549,32 @@ function SymptomForm({
             placeholder="Ex.: discussão, viagem"
             onAdd={(t) => patch((x) => ({ factors: [...x.factors.filter((s) => s !== t), t] }))}
           />
-        </section>
+        </Fold>
       ) : null}
 
       {d.syms.length ? (
-        <WhenPicker when={d.when} onChange={(w) => patch({ when: w })} at={at} />
+        <Fold title="Quando?" summary={whenText(at)}>
+          <WhenPicker when={d.when} onChange={(w) => patch({ when: w })} at={at} />
+        </Fold>
       ) : null}
 
       {d.syms.length ? (
-        <label className="block space-y-1 text-lg font-bold">
-          Observação (se quiser)
+        <Fold
+          title="Observação"
+          summary={
+            d.note.trim()
+              ? d.note.trim().slice(0, 40) + (d.note.trim().length > 40 ? "…" : "")
+              : "Toque para escrever (se quiser)"
+          }
+        >
           <textarea
-            className="min-h-24 w-full rounded-xl border-2 border-input bg-card p-3 text-lg font-normal"
+            aria-label="Observação"
+            className="min-h-24 w-full rounded-xl border-2 border-input bg-card p-3 text-lg"
             value={d.note}
             maxLength={500}
             onChange={(e) => patch({ note: e.target.value })}
           />
-        </label>
+        </Fold>
       ) : null}
 
       {d.syms.length && !initial ? (
@@ -602,12 +613,17 @@ function SymptomForm({
   );
 }
 
-/** Escala de 1 (menor) a 10 (maior), em ordem crescente: toque no número. */
-function IntStepper({
+/**
+ * Uma linha por sintoma/lugar: nome e os botões de 0 a 5 lado a lado (curta, para não
+ * precisar rolar muito). O rosto e a palavra mostram o escolhido.
+ */
+function IntRow({
+  label,
   value,
   name,
   onChange,
 }: {
+  label: string;
   value: number;
   name: string;
   onChange: (n: number) => void;
@@ -615,21 +631,21 @@ function IntStepper({
   const v = clampInt(value);
   const nums = Array.from({ length: INT_MAX - INT_MIN + 1 }, (_, i) => INT_MIN + i);
   return (
-    <div className="space-y-2">
-      <p className="text-center" aria-live="polite">
-        <span className="mr-2 text-4xl" aria-hidden>
-          {FACES[v - 1]}
+    <div className="space-y-1 border-t-2 pt-2 first-of-type:border-t-0">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-lg">
+        <span className="font-bold">{label}</span>
+        <span aria-live="polite">
+          <span aria-hidden>{FACES[v]} </span>
+          {v} — {intensityLabel(v)}
         </span>
-        <span className="text-2xl font-bold">{v} de 10</span>{" "}
-        <span className="text-lg">({intensityLabel(v)})</span>
       </p>
-      <div role="group" aria-label={`Força: ${name}`} className="grid grid-cols-5 gap-2">
+      <div role="group" aria-label={`Força: ${name}`} className="grid grid-cols-6 gap-1">
         {nums.map((n) => (
           <button
             key={n}
             type="button"
             aria-pressed={n === v}
-            aria-label={`${n} de 10: ${name}`}
+            aria-label={`${n} de 5: ${name}`}
             className={`press min-h-14 rounded-xl border-2 text-2xl font-bold ${n === v ? "mod-solid mod-edge" : "bg-card"}`}
             onClick={() => onChange(n)}
           >
@@ -637,11 +653,43 @@ function IntStepper({
           </button>
         ))}
       </div>
-      <p className="flex justify-between text-base font-bold" aria-hidden>
-        <span>1 · menor</span>
-        <span>10 · maior</span>
-      </p>
     </div>
+  );
+}
+
+/** Parte que abre e fecha: mostra o título e o que já foi escolhido. */
+function Fold({
+  title,
+  summary,
+  children,
+  defaultOpen = false,
+}: {
+  title: string;
+  summary: string;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="rounded-2xl border-2 bg-card">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="press flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-xl font-bold">{title}</span>
+          <span className="block truncate text-base text-muted-foreground">{summary}</span>
+        </span>
+        {open ? (
+          <ChevronUp className="size-8 shrink-0" aria-hidden />
+        ) : (
+          <ChevronDown className="size-8 shrink-0" aria-hidden />
+        )}
+      </button>
+      {open ? <div className="space-y-2 px-3 pb-3">{children}</div> : null}
+    </section>
   );
 }
 
@@ -704,9 +752,6 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
   const setDay = (day: string) => onChange({ mode: "day", day, time: dayMode?.time ?? hhmm(now) });
   return (
     <section className="space-y-3">
-      <h2 className="flex items-center gap-2 text-2xl font-bold">
-        <Clock className="size-7" aria-hidden /> Quando?
-      </h2>
       <div role="group" aria-label="Há quanto tempo" className="grid grid-cols-3 gap-2">
         {AGO.map((w) => {
           const on = when.mode === "ago" && when.min === w.min;
@@ -774,7 +819,9 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
           </label>
         </div>
       ) : null}
-      <p className="text-xl font-bold">Vai ficar: {whenText(at)}</p>
+      <p className="flex items-center gap-2 text-xl font-bold">
+        <Clock className="size-6" aria-hidden /> Vai ficar: {whenText(at)}
+      </p>
     </section>
   );
 }
@@ -865,7 +912,7 @@ function Historico() {
                   <span className="block text-xl font-bold">{day.title}</span>
                   <span className="block text-lg">
                     {day.entries.length} registro(s)
-                    {day.max != null ? ` · mais forte ${day.max}/10` : ""}
+                    {day.max != null ? ` · mais forte ${day.max}/5` : ""}
                   </span>
                 </span>
                 {open ? (
@@ -930,7 +977,7 @@ function EntryCard({
                     <li key={i.id}>
                       {i.body_region ? `${i.body_region}: ` : ""}
                       {i.intensity != null
-                        ? `${i.intensity}/10 (${intensityLabel(i.intensity)})`
+                        ? `${i.intensity}/5 (${intensityLabel(i.intensity)})`
                         : ""}
                     </li>
                   ))}

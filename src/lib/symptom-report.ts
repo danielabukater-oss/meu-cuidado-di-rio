@@ -22,6 +22,8 @@ export type SymRow = {
   latitude?: number | null;
   longitude?: number | null;
   accuracy_m?: number | null;
+  /** Marca interna: intensidade já convertida para a escala da tela (0 a 5). */
+  _scale5?: true;
 };
 
 export type Entry = {
@@ -40,27 +42,43 @@ const uniq = (a: string[]) => [...new Set(a.filter(Boolean))];
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 
-/** Escala única de "Como estou": 1 = menor dor/intensidade, 10 = maior. */
-export const INT_MIN = 1;
-export const INT_MAX = 10;
+/**
+ * Escala da tela de "Como estou": 0 = sem dor/incômodo, 5 = muito forte (mais curta para o
+ * idoso). O banco continua em 0 a 10 (regra do banco e registros antigos): grava o dobro e
+ * lê pela metade. Assim os registros antigos (1 a 10) aparecem certos na escala nova.
+ */
+export const INT_MIN = 0;
+export const INT_MAX = 5;
+/** Banco (0 a 10) ÷ tela (0 a 5). */
+export const STORE_FACTOR = 2;
 
 export function intensityLabel(n: number): string {
-  if (n <= 3) return "leve";
-  if (n <= 6) return "moderada";
+  if (n <= 0) return "sem dor";
+  if (n <= 2) return "leve";
+  if (n <= 3) return "moderada";
   return "forte";
 }
 
 export const clampInt = (n: number) => Math.min(INT_MAX, Math.max(INT_MIN, Math.round(n)));
 
+/** Valor da tela (0 a 5) → valor do banco (0 a 10). */
+export const toStored = (n: number) => clampInt(n) * STORE_FACTOR;
+/** Valor do banco (0 a 10) → valor da tela (0 a 5). */
+export const fromStored = (n: number) => clampInt(n / STORE_FACTOR);
+
 /**
- * Lê registros antigos na escala de hoje (1 a 10). Alguns foram gravados com 0 (= sem dor,
- * o menor valor): passam a contar como 1, sem inverter nada e sem mudar o banco.
+ * Converte o que veio do banco para a escala da tela (0 a 5). Pode ser chamada mais de uma
+ * vez sem converter duas vezes.
  */
-export function normalizeRows<T extends Pick<SymRow, "intensity">>(rows: T[]): T[] {
+export function normalizeRows<T extends Pick<SymRow, "intensity" | "_scale5">>(rows: T[]): T[] {
   return rows.map((r) =>
-    r.intensity == null || (r.intensity >= INT_MIN && r.intensity <= INT_MAX)
+    r._scale5
       ? r
-      : { ...r, intensity: clampInt(r.intensity) },
+      : {
+          ...r,
+          intensity: r.intensity == null ? null : fromStored(r.intensity),
+          _scale5: true as const,
+        },
   );
 }
 
@@ -149,7 +167,8 @@ export function entryRows(
       symptom: p.symptom,
       region: undefined,
       body_region: p.region,
-      intensity: p.symptom === WELL ? null : p.intensity == null ? null : clampInt(p.intensity),
+      // Tela 0 a 5 → banco 0 a 10.
+      intensity: p.symptom === WELL ? null : p.intensity == null ? null : toStored(p.intensity),
       factors: common.factors,
       note: common.note.trim() || null,
       logged_at: common.logged_at,
@@ -166,7 +185,7 @@ export function editPlan(old: SymRow[], next: SymRow[]) {
 
 // ---------- Filtros ----------
 
-export type IntRange = "all" | "1-3" | "4-6" | "7-10" | `min-${number}`;
+export type IntRange = "all" | "1-2" | "3-3" | "4-5" | `min-${number}`;
 export type SymFilters = {
   from: string; // YYYY-MM-DD
   to: string;
@@ -374,7 +393,7 @@ export function symptomReport(
       ? {
           name: s.name,
           rows: [
-            ["Dia", "Hora", "Sintoma", "Região", "Intensidade (1-10)", "Situações", "Observação"],
+            ["Dia", "Hora", "Sintoma", "Região", "Intensidade (0-5)", "Situações", "Observação"],
             ...filtered
               .slice()
               .sort((a, b) => b.logged_at.localeCompare(a.logged_at))

@@ -35,7 +35,15 @@ import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/comp
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
-import { buildIcs, downloadIcs, type IcsEvent } from "@/lib/phone-links";
+import { downloadIcs } from "@/lib/phone-links";
+import {
+  alarmIcs,
+  alarmIcsUrl,
+  googleCalendarLinks,
+  platformOf,
+  type AlarmSpec,
+  type Platform,
+} from "@/lib/phone-alarm";
 import { profileQuery } from "@/lib/profile";
 import {
   addDays,
@@ -482,34 +490,39 @@ function SlotCard({
 }) {
   const pend = doses.filter((d) => d.state === "pending");
   const done = pend.length === 0;
+  // Cores fixas da Agenda: amarelo = falta responder, verde = tomado, vermelho = não tomou.
+  const itemCls = (d: DoseEntry) =>
+    d.state === "taken"
+      ? "border-success bg-success-soft"
+      : d.state === "skipped"
+        ? "border-destructive bg-card"
+        : "border-yellow-500 bg-yellow-50";
   return (
     <section
       aria-label={`${label}, ${brTime(time)}`}
-      className={`space-y-3 rounded-2xl border-2 p-4 ${done ? "border-success bg-success-soft" : "border-primary bg-card"}`}
+      className={`space-y-2 rounded-2xl border-2 p-3 ${done ? "border-success bg-success-soft" : "border-yellow-500 bg-yellow-50"}`}
     >
-      <button type="button" onClick={onOpen} className="flex w-full items-center gap-4 text-left">
-        <span className="text-3xl font-bold tabular-nums">{brTime(time)}</span>
+      <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 text-left">
+        <span className="text-2xl font-bold tabular-nums">{brTime(time)}</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-xl font-bold">
-            {label} – {brTime(time)}
-          </span>
-          <span className="block text-lg">
+          <span className="block text-lg font-bold">{label}</span>
+          <span className="block text-base">
             {done ? "Tudo respondido ✓" : `${pend.length} para responder`}
           </span>
         </span>
-        <Clock className="size-8 shrink-0 text-primary" aria-hidden />
+        <Clock className="size-7 shrink-0" aria-hidden />
       </button>
-      <ul className="space-y-3">
+      <ul className="space-y-2">
         {doses.map((d) => (
-          <li key={d.key} className="space-y-2 rounded-xl border-2 bg-card p-3">
+          <li key={d.key} className={`space-y-2 rounded-xl border-2 p-3 ${itemCls(d)}`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="text-xl font-bold">{d.name}</p>
+              <p className="text-lg font-bold">{d.name}</p>
               <StateBadge d={d} />
             </div>
-            <p className="text-lg">
+            <p className="text-base">
               {d.dosage} — tomar {pillsText(d.pills)}
+              {d.purpose ? ` · para ${d.purpose}` : ""}
             </p>
-            {d.purpose ? <p className="text-lg text-muted-foreground">Para: {d.purpose}</p> : null}
             {d.answeredAt ? (
               <p className="text-base text-muted-foreground">Respondido {answerText(d)}</p>
             ) : null}
@@ -644,36 +657,6 @@ function scheduleText(r: MedRow): string {
   return `Todo dia às ${hs}`;
 }
 
-/** Eventos de calendário (com alarme) de um remédio, respeitando horários, dias e fim. */
-function alarmEvents(r: MedRow, now = new Date()): IcsEvent[] {
-  const m = toMedication(r);
-  if (m.frequency.type === "as_needed" || m.active === false) return [];
-  const startKey = m.startDate > dayKey(now) ? m.startDate : dayKey(now);
-  const [y, mo, da] = startKey.split("-").map(Number);
-  const base = new Date(y ?? 2000, (mo ?? 1) - 1, da ?? 1);
-  const times =
-    m.frequency.type === "interval"
-      ? timesForDay({ ...m, startDate: "0000-01-01", endDate: null }, base)
-      : [...new Set(m.times)].sort();
-  const rrule = rruleFor(m.frequency, m.endDate);
-  return times.map((t) => {
-    const [h, mi] = t.split(":").map(Number);
-    const start = new Date(base);
-    start.setHours(h ?? 8, mi ?? 0, 0, 0);
-    // Semana: o primeiro evento precisa cair num dia marcado.
-    if (m.frequency.type === "weekdays" && m.frequency.days.length)
-      while (!m.frequency.days.includes(start.getDay())) start.setDate(start.getDate() + 1);
-    return {
-      uid: `med-${r.id}-${t}`,
-      title: `Cuidar+: ${r.name} ${r.dosage}`,
-      description: `Tomar ${pillsText(Number(r.pills) || 1)}${r.purpose ? ` — para ${r.purpose}` : ""}. Depois responda no Cuidar+: Tomei ou Não tomei.`,
-      start,
-      rrule,
-      alarmsMin: [0],
-    };
-  });
-}
-
 /** Pede a permissão de notificação do celular (quando ainda não foi respondida). */
 async function askNotify(): Promise<"granted" | "denied" | "unsupported"> {
   if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
@@ -730,23 +713,54 @@ function useInAppAlarms() {
   }, [sig]);
 }
 
+/** Alarme do remédio para o celular: horários, dias e fim iguais aos do cadastro. */
+function alarmSpec(r: MedRow, now = new Date()): AlarmSpec | null {
+  const m = toMedication(r);
+  if (m.frequency.type === "as_needed" || m.active === false) return null;
+  let day = m.startDate > dayKey(now) ? m.startDate : dayKey(now);
+  // Semana: o primeiro alarme precisa cair num dia marcado.
+  if (m.frequency.type === "weekdays" && m.frequency.days.length) {
+    for (let i = 0; i < 7; i++) {
+      const [y, mo, da] = day.split("-").map(Number);
+      if (m.frequency.days.includes(new Date(y ?? 2000, (mo ?? 1) - 1, da ?? 1).getDay())) break;
+      day = addDays(day, 1);
+    }
+  }
+  const [y, mo, da] = day.split("-").map(Number);
+  const base = new Date(y ?? 2000, (mo ?? 1) - 1, da ?? 1);
+  const times =
+    m.frequency.type === "interval"
+      ? timesForDay({ ...m, startDate: "0000-01-01", endDate: null }, base)
+      : [...new Set(m.times)].sort();
+  if (!times.length) return null;
+  return {
+    title: `Cuidar+: ${r.name} ${r.dosage}`,
+    details: `Tomar ${pillsText(Number(r.pills) || 1)}${r.purpose ? ` — para ${r.purpose}` : ""}. Depois responda no Cuidar+: Tomei ou Não tomei.`,
+    day,
+    times,
+    rrule: rruleFor(m.frequency, m.endDate),
+    uid: `med-${r.id}`,
+  };
+}
+
 function MedList() {
   const { meds, rows } = useMeds(1);
   const { save, remove } = useSave("medications");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [bellOpen, setBellOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const plat: Platform =
+    typeof navigator === "undefined"
+      ? "other"
+      : platformOf(navigator.userAgent, navigator.maxTouchPoints ?? 0);
 
   const setAlarm = async (r: MedRow, on: boolean) => {
     try {
-      if (on) {
-        const p = await askNotify();
-        if (p === "denied")
-          setMsg({
-            ok: false,
-            t: "O celular não deixou o Cuidar+ avisar. O alarme do calendário continua funcionando: toque em “Colocar no calendário do celular”.",
-          });
-      }
+      if (on && (await askNotify()) === "denied")
+        setMsg({
+          ok: false,
+          t: "O celular não deixou o Cuidar+ avisar com o app aberto. O alarme do celular continua funcionando: toque em “Colocar o alarme no celular”.",
+        });
       await save.mutateAsync({ id: r.id, frequency: withAlarm(r.frequency, on) });
       void logEvent(
         "info",
@@ -758,8 +772,8 @@ function MedList() {
           : {
               ok: true,
               t: on
-                ? `Alarme de ${r.name} ligado. Para tocar mesmo com o app fechado, toque em “Colocar no calendário do celular”.`
-                : `Alarme de ${r.name} desligado. Se já estava no calendário do celular, apague o evento “Cuidar+: ${r.name}” lá.`,
+                ? `Alarme de ${r.name} ligado. Agora toque em “Colocar o alarme no celular”.`
+                : `Alarme de ${r.name} desligado. Se ele já estava no celular, apague o evento “Cuidar+: ${r.name}” no calendário.`,
             },
       );
     } catch {
@@ -767,26 +781,22 @@ function MedList() {
     }
   };
 
-  const toCalendar = (list: MedRow[]) => {
-    const events = list.filter((r) => alarmOn(r.frequency)).flatMap((r) => alarmEvents(r));
-    if (!events.length) {
-      setMsg({ ok: false, t: "Nenhum alarme ligado para colocar no celular." });
-      return;
+  /** iPhone: abre o Calendário com o alarme; computador: baixa o arquivo. */
+  const toPhone = (r: MedRow) => {
+    const a = alarmSpec(r);
+    if (!a) return;
+    void logEvent("info", "Ação: alarme do remédio enviado ao celular", { extra: { plat } });
+    if (plat === "ios") {
+      window.location.href = alarmIcsUrl(window.location.origin, a);
+      setMsg({
+        ok: true,
+        t: "No Calendário do iPhone, toque em “Adicionar todos”. O alarme vai tocar em cada horário.",
+      });
+    } else {
+      downloadIcs(`cuidar-alarme-${r.name}`, alarmIcs(a));
+      setMsg({ ok: true, t: "Abra o arquivo baixado para colocar os alarmes no calendário." });
     }
-    downloadIcs(
-      list.length === 1 ? `cuidar-alarme-${list[0]!.name}` : "cuidar-alarmes-remedios",
-      buildIcs(events),
-    );
-    void logEvent("info", "Ação: alarmes dos remédios enviados ao calendário");
-    setMsg({
-      ok: true,
-      t: "Toque em Adicionar no calendário do celular. Ele vai tocar em cada horário.",
-    });
   };
-
-  const withBells = rows.filter(
-    (r) => r.active && alarmOn(r.frequency) && usageOf(toMedication(r)) !== "as_needed",
-  );
 
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="lista" />}>
@@ -804,36 +814,21 @@ function MedList() {
           {rows.map((r) => {
             const m = toMedication(r);
             const uso = usageOf(m);
-            const on = uso !== "as_needed" && alarmOn(r.frequency);
+            const canAlarm = uso !== "as_needed";
+            const on = canAlarm && alarmOn(r.frequency);
+            const spec = on ? alarmSpec(r) : null;
+            const panel = bellOpen === r.id && canAlarm;
             return (
               <li key={r.id} className="space-y-2 rounded-2xl border-2 bg-card p-4">
-                <div className="flex items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-2xl font-bold">
-                      {r.name}{" "}
-                      {r.is_example ? (
-                        <span className="text-base text-muted-foreground">(EXEMPLO)</span>
-                      ) : null}
-                    </p>
-                    <p className="text-lg">
-                      {r.dosage} — {pillsText(Number(r.pills) || 1)} por vez
-                    </p>
-                  </div>
-                  {uso !== "as_needed" ? (
-                    <button
-                      type="button"
-                      aria-label={`Alarme de ${r.name}: ${on ? "ligado" : "desligado"}. Configurar`}
-                      aria-expanded={bellOpen === r.id}
-                      onClick={() => setBellOpen(bellOpen === r.id ? null : r.id)}
-                      className={`press flex size-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 text-xs font-bold [&_svg]:size-8 ${
-                        on ? "mod-solid mod-edge" : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {on ? <BellRing aria-hidden /> : <BellOff aria-hidden />}
-                      {on ? "Ligado" : "Desligado"}
-                    </button>
+                <p className="text-2xl font-bold">
+                  {r.name}{" "}
+                  {r.is_example ? (
+                    <span className="text-base text-muted-foreground">(EXEMPLO)</span>
                   ) : null}
-                </div>
+                </p>
+                <p className="text-lg">
+                  {r.dosage} — {pillsText(Number(r.pills) || 1)} por vez
+                </p>
                 <p className="text-lg">{scheduleText(r)}</p>
                 <p className="text-lg font-semibold">
                   {USAGE_LABEL[uso]}
@@ -843,11 +838,65 @@ function MedList() {
                   <p className="text-lg text-muted-foreground">Para: {r.purpose}</p>
                 ) : null}
                 {r.stock != null ? <p className="text-lg">Estoque: {r.stock}</p> : null}
-                {bellOpen === r.id && uso !== "as_needed" ? (
+                {canAlarm ? (
+                  <p
+                    className={`flex items-center gap-2 text-lg font-bold ${on ? "mod-text" : "text-muted-foreground"}`}
+                  >
+                    {on ? (
+                      <BellRing className="size-6" aria-hidden />
+                    ) : (
+                      <BellOff className="size-6" aria-hidden />
+                    )}
+                    Alarme {on ? "ligado" : "desligado"}
+                  </p>
+                ) : null}
+
+                <div className={`grid gap-2 ${canAlarm ? "grid-cols-3" : "grid-cols-2"}`}>
+                  <Link
+                    to="/remedios"
+                    search={{ v: "novo", id: r.id }}
+                    className={`${bigBtn("outline")} flex-col gap-0 px-1 text-base`}
+                  >
+                    <Pencil aria-hidden /> Editar
+                  </Link>
+                  {canAlarm ? (
+                    <button
+                      type="button"
+                      aria-expanded={panel}
+                      aria-label={`Alarme de ${r.name}: ${on ? "ligado" : "desligado"}`}
+                      onClick={() => setBellOpen(panel ? null : r.id)}
+                      className={`press flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 px-1 text-base font-bold [&_svg]:size-7 ${on ? "mod-solid mod-edge" : "border-primary bg-card text-primary"}`}
+                    >
+                      {on ? <BellRing aria-hidden /> : <BellOff aria-hidden />} Alarme
+                    </button>
+                  ) : null}
+                  {confirm === r.id ? (
+                    <BigButton
+                      variant="danger"
+                      className="flex-col gap-0 px-1 text-base"
+                      onClick={() => void remove.mutateAsync(r.id).then(() => setConfirm(null))}
+                    >
+                      Apagar mesmo
+                    </BigButton>
+                  ) : (
+                    <BigButton
+                      variant="outline"
+                      className="flex-col gap-0 px-1 text-base"
+                      onClick={() => setConfirm(r.id)}
+                    >
+                      <Trash2 aria-hidden /> Apagar
+                    </BigButton>
+                  )}
+                </div>
+                {confirm === r.id ? (
+                  <p className="text-base text-destructive">
+                    Apagar também apaga o histórico deste remédio. Se ele só parou de ser usado,
+                    prefira Editar e colocar a data de fim.
+                  </p>
+                ) : null}
+
+                {panel ? (
                   <div className="space-y-3 rounded-xl border-2 mod-edge p-3">
-                    <p className="flex items-center gap-2 text-xl font-bold">
-                      <Bell className="size-7" aria-hidden /> Alarme de {r.name}
-                    </p>
                     <p className="text-lg">Toca: {scheduleText(r)}.</p>
                     <button
                       type="button"
@@ -855,9 +904,7 @@ function MedList() {
                       aria-checked={on}
                       disabled={save.isPending}
                       onClick={() => void setAlarm(r, !on)}
-                      className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 text-left text-lg font-bold [&_svg]:size-7 ${
-                        on ? "mod-tint mod-edge" : "bg-muted"
-                      }`}
+                      className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 text-left text-lg font-bold [&_svg]:size-7 ${on ? "mod-tint mod-edge" : "bg-muted"}`}
                     >
                       {on ? <Bell aria-hidden /> : <BellOff aria-hidden />}
                       <span className="flex-1">Alarme {on ? "ligado" : "desligado"}</span>
@@ -865,9 +912,31 @@ function MedList() {
                         {on ? "Desligar" : "Ligar"}
                       </span>
                     </button>
-                    {on ? (
-                      <BigButton variant="secondary" onClick={() => toCalendar([r])}>
-                        <CalendarPlus aria-hidden /> Colocar no calendário do celular
+                    {spec && plat === "android" ? (
+                      <div className="space-y-2">
+                        <p className="text-lg font-bold">Colocar o alarme no celular</p>
+                        <p className="text-base">
+                          Abre o Google Agenda já repetindo. Toque em Salvar. Faça um horário de
+                          cada vez.
+                        </p>
+                        {googleCalendarLinks(
+                          spec,
+                          Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo",
+                        ).map((g) => (
+                          <a
+                            key={g.time}
+                            href={g.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={bigBtn("secondary")}
+                          >
+                            <CalendarPlus aria-hidden /> Alarme das {brTime(g.time)}
+                          </a>
+                        ))}
+                      </div>
+                    ) : spec ? (
+                      <BigButton variant="secondary" onClick={() => toPhone(r)}>
+                        <CalendarPlus aria-hidden /> Colocar o alarme no celular
                       </BigButton>
                     ) : null}
                     <Link
@@ -879,42 +948,10 @@ function MedList() {
                     </Link>
                   </div>
                 ) : null}
-                <div className="grid grid-cols-2 gap-2">
-                  <Link
-                    to="/remedios"
-                    search={{ v: "novo", id: r.id }}
-                    className={bigBtn("outline")}
-                  >
-                    <Pencil aria-hidden /> Editar
-                  </Link>
-                  {confirm === r.id ? (
-                    <BigButton
-                      variant="danger"
-                      onClick={() => void remove.mutateAsync(r.id).then(() => setConfirm(null))}
-                    >
-                      Apagar mesmo
-                    </BigButton>
-                  ) : (
-                    <BigButton variant="outline" onClick={() => setConfirm(r.id)}>
-                      <Trash2 aria-hidden /> Apagar
-                    </BigButton>
-                  )}
-                </div>
-                {confirm === r.id ? (
-                  <p className="text-base text-destructive">
-                    Apagar também apaga o histórico deste remédio. Se ele só parou de ser usado,
-                    prefira Editar e colocar a data de fim.
-                  </p>
-                ) : null}
               </li>
             );
           })}
         </ul>
-        {withBells.length > 1 ? (
-          <BigButton variant="secondary" className="mt-4" onClick={() => toCalendar(withBells)}>
-            <CalendarPlus aria-hidden /> Colocar todos os alarmes no celular
-          </BigButton>
-        ) : null}
       </DataState>
     </Screen>
   );

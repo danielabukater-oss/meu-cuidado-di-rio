@@ -14,6 +14,7 @@ import { BigButton, ErrorBox, Success } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { useList } from "@/lib/db";
 import { useMeds } from "@/lib/meds-data";
+import { normalizeRows } from "@/lib/symptom-report";
 import { profileQuery } from "@/lib/profile";
 import { logEvent } from "@/lib/logger";
 import { dayKey } from "@/lib/med-schedule";
@@ -118,7 +119,10 @@ function HealthArea({ days, extra }: { days: number } & Extra) {
   });
   return (
     <DataState q={{ isLoading: sym.isLoading || vit.isLoading, error: sym.error ?? vit.error }}>
-      <ReportView report={healthReport(sym.data ?? [], vit.data ?? [], days)} extra={extra} />
+      <ReportView
+        report={healthReport(normalizeRows(sym.data ?? []), vit.data ?? [], days)}
+        extra={extra}
+      />
     </DataState>
   );
 }
