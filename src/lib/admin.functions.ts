@@ -30,15 +30,13 @@ async function assertAdmin(userId: string) {
 
 async function audit(actorId: string, message: string, extra: Record<string, string> = {}) {
   const sb = await admin();
-  await sb
-    .from("app_logs")
-    .insert({
-      level: "info",
-      message: `Admin: ${message}`,
-      user_id: actorId,
-      route: "/admin",
-      extra,
-    });
+  await sb.from("app_logs").insert({
+    level: "info",
+    message: `Admin: ${message}`,
+    user_id: actorId,
+    route: "/admin",
+    extra,
+  });
 }
 
 /** Garante o papel de admin para o dono (e só para ele). Retorna se quem chamou é admin. */

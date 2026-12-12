@@ -1,6 +1,6 @@
-import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
-import { BarChart3, CalendarDays, HeartPulse, Pill, Users } from "lucide-react";
+import { BarChart3, CalendarDays, Footprints, HeartPulse, Pill, Users } from "lucide-react";
 import { Screen } from "@/components/big-ui";
 import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { AreaReport } from "@/components/area-report";
@@ -23,15 +23,13 @@ const SECTIONS = [
   { key: "remedios", title: "Remédios", icon: Pill },
   { key: "como", title: "Como estou", icon: HeartPulse },
   { key: "consultas", title: "Consultas", icon: CalendarDays },
+  { key: "atividades", title: "Exercício", icon: Footprints },
   { key: "familia", title: "Família", icon: Users },
 ] as const;
 type Section = (typeof SECTIONS)[number]["key"];
 
 function Relatorios() {
   const s = Route.useSearch();
-  // Atividades continua com o relatório dentro da própria parte.
-  if (s.p === "atividades")
-    return <Navigate to="/atividades" search={{ v: "relatorio" }} replace />;
   const area: Section = s.p ?? "remedios";
   return (
     <Screen
@@ -61,6 +59,8 @@ function Relatorios() {
         <SymptomReportView />
       ) : area === "consultas" ? (
         <AreaReport area="consultas" />
+      ) : area === "atividades" ? (
+        <AreaReport area="atividades" />
       ) : (
         <AreaReport area="familia" />
       )}

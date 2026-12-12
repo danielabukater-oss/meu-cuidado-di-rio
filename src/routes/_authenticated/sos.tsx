@@ -10,7 +10,7 @@ import { speak } from "@/lib/use-speech";
 import { logEvent } from "@/lib/logger";
 import { useList } from "@/lib/db";
 import { useHealthProfile, bloodLabel } from "@/lib/health-profile";
-import type { Contact } from "./familia";
+import type { Contact } from "@/components/family-contacts";
 import type { VoiceIntent } from "@/lib/voice-parser";
 
 export const Route = createFileRoute("/_authenticated/sos")({
@@ -240,8 +240,8 @@ function Sos() {
         </a>
         {!contato ? (
           <p className="rounded-2xl border-2 p-4 text-lg">
-            Nenhum contato de emergência cadastrado. Peça a um familiar para cadastrar em Minha
-            família.
+            Nenhum contato de emergência cadastrado. Peça a um familiar para cadastrar em Perfil →
+            Família.
           </p>
         ) : null}
         <p className="text-center text-lg font-bold">Em perigo de vida, ligue 192.</p>

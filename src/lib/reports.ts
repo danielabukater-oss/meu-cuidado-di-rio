@@ -31,7 +31,7 @@ export const AREAS: { key: AreaKey; title: string; mod: AreaKey | "como" }[] = [
   { key: "remedios", title: "Remédios", mod: "remedios" },
   { key: "como", title: "Como estou", mod: "como" },
   { key: "consultas", title: "Consultas", mod: "consultas" },
-  { key: "atividades", title: "Atividades", mod: "atividades" },
+  { key: "atividades", title: "Exercício e amigos", mod: "atividades" },
   { key: "familia", title: "Família", mod: "familia" },
 ];
 

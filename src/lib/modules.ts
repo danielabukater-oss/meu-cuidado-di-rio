@@ -60,8 +60,8 @@ export const MODS: Mod[] = [
   },
   {
     key: "atividades",
-    title: "Atividades e amigos",
-    hint: "Caminhada, café, ginástica",
+    title: "Exercício e amigos",
+    hint: "Caminhada, ginástica e encontros",
     icon: Footprints,
     to: "/atividades",
   },

@@ -302,7 +302,7 @@ export function routeVoice(text: string): VoiceRoute | undefined {
   )
     return { to: "/atividades", search: { voz: 1 }, say: "Vamos marcar a atividade" };
   if (/\b(atividade|caminhada|passeio|ginastica|amigo|amiga|cafe|bingo|danca)/.test(t))
-    return { to: "/atividades", say: "Abrindo as atividades" };
+    return { to: "/atividades", say: "Abrindo exercício e amigos" };
   if (/\b(letra|ajuste|configura|perfil|contraste)/.test(t))
     return { to: "/configuracoes", say: "Abrindo os ajustes" };
   if (/\b(inicio|voltar|comeco|tela inicial)\b/.test(t))

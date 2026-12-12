@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   X,
   Plus,
+  Users,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
@@ -24,17 +25,22 @@ import { UpdateButton } from "@/components/update-button";
 import { profileQuery, saveProfile } from "@/lib/profile";
 import { useHealthProfile, bloodLongLabel, type HealthProfile } from "@/lib/health-profile";
 import { BodyMeasures } from "@/components/body-measures";
+import { FamilyContacts } from "@/components/family-contacts";
 import { logEvent } from "@/lib/logger";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { z } from "zod";
 import { Settings2 } from "lucide-react";
 
-const ABAS = ["dados", "saude", "leitura", "app"] as const;
+const ABAS = ["dados", "saude", "familia", "leitura", "app"] as const;
 type Aba = (typeof ABAS)[number];
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
-  validateSearch: z.object({ aba: z.enum(ABAS).optional() }),
+  validateSearch: z.object({
+    aba: z.enum(ABAS).optional(),
+    /** 1 = abrir o cadastro da família com o assistente de voz. */
+    voz: z.number().optional(),
+  }),
   head: () => ({ meta: [{ title: "Meu perfil — Cuidar+" }] }),
   component: Perfil,
 });
@@ -81,7 +87,8 @@ function Perfil() {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const aba: Aba = Route.useSearch().aba ?? "dados";
+  const search = Route.useSearch();
+  const aba: Aba = search.aba ?? "dados";
   if (isLoading || !p) return <Loading />;
   const h = health.data;
 
@@ -130,11 +137,12 @@ function Perfil() {
 
   return (
     <Screen title="Meu perfil" back mod="neutro" icon={UserRound}>
-      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-4 gap-2">
+      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-5 gap-1.5">
         {(
           [
             ["dados", "Meus dados", UserRound],
             ["saude", "Saúde", Droplet],
+            ["familia", "Família", Users],
             ["leitura", "Leitura", Type],
             ["app", "App e conta", Settings2],
           ] as const
@@ -225,6 +233,7 @@ function Perfil() {
             </Section>
           </>
         ) : null}
+        {aba === "familia" ? <FamilyContacts voz={search.voz === 1} /> : null}
         {aba === "saude" ? (
           <>
             {/* Peso, altura e IMC (o peso entra no Histórico de Como estou) */}

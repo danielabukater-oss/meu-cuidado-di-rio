@@ -141,13 +141,13 @@ const menu = () => screen.getByRole("navigation", { name: "Menu principal" });
 
 describe("Navegação", () => {
   it("barra de baixo com Relatórios por último e casinha no topo de cada parte", async () => {
-    for (const path of ["/remedios", "/como-estou", "/consultas", "/familia", "/relatorios"]) {
+    for (const path of ["/remedios", "/como-estou", "/consultas", "/atividades", "/relatorios"]) {
       await open(path);
       await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
       const links = within(menu())
         .getAllByRole("link")
         .map((l) => l.textContent?.trim());
-      expect(links).toEqual(["Remédios", "Como estou", "Consultas", "Família", "Relatórios"]);
+      expect(links).toEqual(["Remédios", "Como estou", "Consultas", "Exercício", "Relatórios"]);
       cleanup();
     }
   }, 60000);
@@ -157,6 +157,7 @@ describe("Navegação", () => {
       ["/remedios", "Partes de Meus remédios"],
       ["/como-estou", "Partes de Como estou"],
       ["/consultas", "Partes de Minhas consultas"],
+      ["/atividades", "Partes de Exercício e amigos"],
     ] as const) {
       await open(path);
       const tabs = await screen.findByRole("navigation", { name: label }, { timeout: 5000 });
@@ -178,7 +179,7 @@ describe("Área Relatórios", () => {
       within(tabs)
         .getAllByRole("link")
         .map((l) => l.textContent?.trim()),
-    ).toEqual(["Remédios", "Como estou", "Consultas", "Família"]);
+    ).toEqual(["Remédios", "Como estou", "Consultas", "Exercício", "Família"]);
     await screen.findByRole("button", { name: /Enviar para o médico/ }, { timeout: 5000 });
     expect(screen.getByRole("button", { name: /Mais filtros/ })).toBeTruthy();
     cleanup();
@@ -194,6 +195,44 @@ describe("Área Relatórios", () => {
 
     await open("/remedios?v=relatorio");
     await screen.findByRole("link", { name: "Remédios", current: "page" }, { timeout: 5000 });
+  }, 60000);
+});
+
+describe("Exercício e amigos e Família no Perfil", () => {
+  it("abas Próximos, Marcar e Histórico; Família abre no Perfil", async () => {
+    await open("/atividades");
+    const tabs = await screen.findByRole(
+      "navigation",
+      { name: "Partes de Exercício e amigos" },
+      { timeout: 5000 },
+    );
+    expect(
+      within(tabs)
+        .getAllByRole("link")
+        .map((l) => l.textContent?.trim()),
+    ).toEqual(["Próximos", "Marcar", "Histórico"]);
+    expect(screen.getByRole("heading", { name: "Exercício e amigos" })).toBeTruthy();
+    cleanup();
+
+    await open("/atividades?v=historico");
+    await screen.findByRole("group", { name: "Período" }, { timeout: 5000 });
+    expect(screen.getByRole("group", { name: "O que mostrar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Anotar o que fiz hoje/ })).toBeTruthy();
+    cleanup();
+
+    await open("/relatorios?p=atividades");
+    await screen.findByRole("link", { name: "Exercício", current: "page" }, { timeout: 5000 });
+    cleanup();
+
+    await open("/familia");
+    await screen.findByRole("link", { name: /Família/, current: "page" }, { timeout: 5000 });
+    expect(screen.getByRole("navigation", { name: "Partes do perfil" })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Adicionar pessoa/ }, { timeout: 5000 }),
+      );
+    });
+    expect(screen.getByRole("button", { name: "Filha" })).toBeTruthy();
   }, 60000);
 });
 
