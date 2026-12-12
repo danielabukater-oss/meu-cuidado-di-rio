@@ -245,7 +245,15 @@ describe("Exercício e amigos e Família no Perfil", () => {
     await open("/atividades?v=historico");
     await screen.findByRole("group", { name: "Período" }, { timeout: 5000 });
     expect(screen.getByRole("group", { name: "O que mostrar" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Anotar o que fiz hoje/ })).toBeTruthy();
+    cleanup();
+
+    // Marcar: no padrão da consulta (marcar, falar, já fiz e a lista para registrar).
+    await open("/atividades?v=marcar");
+    await screen.findByRole("button", { name: /Já fiz: registrar agora/ }, { timeout: 5000 });
+    expect(screen.getByRole("button", { name: /Marcar falando/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Marcar exercício ou encontro/ }));
+    expect(await screen.findByRole("button", { name: /Academia/ })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Dia" })).toBeTruthy();
     cleanup();
 
     await open("/relatorios?p=atividades");

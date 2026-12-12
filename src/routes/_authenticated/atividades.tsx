@@ -1,47 +1,64 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import {
-  Footprints,
-  Mic,
-  CalendarPlus,
-  MessageCircle,
-  Contact,
-  RotateCcw,
-  Minus,
-  Plus,
+  AlertTriangle,
   CalendarClock,
-  History,
-  Trash2,
+  CalendarPlus,
+  Check,
   ChevronDown,
   ChevronUp,
-  Check,
+  Contact,
+  Footprints,
+  History,
+  MessageCircle,
+  Mic,
+  NotebookPen,
+  Plus,
+  Trash2,
+  X,
 } from "lucide-react";
-import { BigButton, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ModuleTabs, tabCls } from "@/components/module-tabs";
+import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
+import { EasyTime } from "@/components/easy-time";
 import { PeriodBar } from "@/components/health-history-ui";
+import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
-import { profileQuery } from "@/lib/profile";
-import { buildIcs, downloadIcs, whatsappLink } from "@/lib/phone-links";
-import { parsePhone } from "@/lib/voice-tools";
-import { logEvent } from "@/lib/logger";
 import { useList, useSave } from "@/lib/db";
+import { logEvent } from "@/lib/logger";
+import { dayKey } from "@/lib/med-schedule";
+import { buildIcs, downloadIcs, whatsappLink } from "@/lib/phone-links";
+import { profileQuery } from "@/lib/profile";
 import {
   ACTS,
+  FEELINGS,
+  MINUTES,
+  RED_FLAGS,
+  STATUS_ICON,
+  STATUS_TEXT,
   actLine,
   actOf,
+  actStatus,
   actSummary,
+  googleEventLink,
+  nextDays,
+  parseActPlace,
   pastActs,
+  pendingActs,
+  serializeActPlace,
   upcomingActs,
+  type ActAfter,
   type ActFilter,
   type Activity,
+  type Intensity,
 } from "@/lib/activities";
 
 export const Route = createFileRoute("/_authenticated/atividades")({
   validateSearch: z.object({
-    v: z.enum(["proximos", "marcar", "historico", "relatorio"]).optional(),
+    v: z.enum(["proximos", "marcar", "historico", "registrar", "relatorio"]).optional(),
+    /** Atividade a registrar "como foi". */
+    id: z.string().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
     voz: z.number().optional(),
   }),
@@ -49,14 +66,19 @@ export const Route = createFileRoute("/_authenticated/atividades")({
   component: Atividades,
 });
 
-const DAYS = ["Hoje", "Amanhã", "Depois de amanhã"];
-const pad = (n: number) => String(n).padStart(2, "0");
-
-type ContactsApi = {
-  select: (p: string[], o: { multiple: boolean }) => Promise<{ name?: string[]; tel?: string[] }[]>;
-};
-
+const TITLE = "Exercício e amigos";
 type ActTab = "proximos" | "marcar" | "historico";
+
+const chip = (on: boolean) =>
+  `press flex min-h-14 items-center justify-center gap-1 rounded-xl border-2 px-2 text-center text-lg font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card"}`;
+const fmtWhen = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 function AtividadesTabs({ v }: { v: ActTab }) {
   return (
@@ -82,36 +104,193 @@ function AtividadesTabs({ v }: { v: ActTab }) {
   );
 }
 
-const TITLE = "Exercício e amigos";
-
 function Atividades() {
-  const { voz, v } = Route.useSearch();
+  const { voz, v, id } = Route.useSearch();
   // O relatório fica na área Relatórios (barra de baixo); links antigos vão para lá.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "atividades" }} replace />;
-  if (v === "marcar" || voz === 1) return <Marcar />;
-  const tab: ActTab = v === "historico" ? "historico" : "proximos";
+  if (v === "registrar" && id) return <ComoFoiScreen id={id} />;
+  const tab: ActTab = voz === 1 ? "marcar" : v === "marcar" || v === "historico" ? v : "proximos";
   return (
-    <Screen title={TITLE} back mod="atividades" icon={Footprints} tabs={<AtividadesTabs v={tab} />}>
-      {tab === "historico" ? <Historico /> : <Proximos />}
+    <Screen
+      title={TITLE}
+      back
+      mod="atividades"
+      icon={Footprints}
+      voice={tab !== "marcar"}
+      tabs={<AtividadesTabs v={tab} />}
+    >
+      {tab === "historico" ? (
+        <Historico />
+      ) : tab === "marcar" ? (
+        <MarcarTab voz={voz === 1} />
+      ) : (
+        <Proximos />
+      )}
     </Screen>
   );
 }
 
-const fmtWhen = (iso: string) =>
-  new Date(iso).toLocaleString("pt-BR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+/** Caixa que abre e fecha. */
+function Fold({
+  title,
+  sub,
+  open,
+  onToggle,
+  children,
+}: {
+  title: ReactNode;
+  sub?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border-2 bg-card">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="press flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-xl font-bold">{title}</span>
+          {sub ? <span className="block text-base text-muted-foreground">{sub}</span> : null}
+        </span>
+        {open ? (
+          <ChevronUp className="size-8 shrink-0" aria-hidden />
+        ) : (
+          <ChevronDown className="size-8 shrink-0" aria-hidden />
+        )}
+      </button>
+      {open ? <div className="space-y-2 px-3 pb-3">{children}</div> : null}
+    </section>
+  );
+}
+
+// ---------- Calendário e convite (o convite é sempre o último) ----------
+
+function CalendarButtons({ a }: { a: Activity }) {
+  const k = actOf(a.kind);
+  const place = parseActPlace(a.place).place;
+  const start = new Date(a.starts_at);
+  const title = `Cuidar+: ${k.t}`;
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <a
+        href={googleEventLink(title, start, 60, "Marcado no Cuidar+.", place)}
+        target="_blank"
+        rel="noreferrer"
+        className={`${bigBtn("outline")} px-2 text-base`}
+      >
+        <CalendarPlus aria-hidden /> Google Agenda
+      </a>
+      <BigButton
+        variant="outline"
+        className="px-2 text-base"
+        onClick={() =>
+          downloadIcs(
+            "cuidar-atividade",
+            buildIcs([
+              {
+                uid: `atv-${a.id}`,
+                title,
+                ...(place ? { location: place } : {}),
+                start,
+                durationMin: 60,
+                alarmsMin: [1440, 60],
+              },
+            ]),
+          )
+        }
+      >
+        <CalendarPlus aria-hidden /> Calendário do celular
+      </BigButton>
+    </div>
+  );
+}
+
+type ContactsApi = {
+  select: (p: string[], o: { multiple: boolean }) => Promise<{ name?: string[]; tel?: string[] }[]>;
+};
+
+function InviteFriend({ a }: { a: Activity }) {
+  const { data: p } = useQuery(profileQuery);
+  const { save } = useSave("activities");
+  const [open, setOpen] = useState(false);
+  const [friend, setFriend] = useState({ name: a.friend_name ?? "", phone: a.friend_phone ?? "" });
+  const k = actOf(a.kind);
+  const meuNome = p?.full_name?.split(" ")[0] ?? "Eu";
+  const site = typeof window !== "undefined" ? window.location.origin : "";
+  const quando = fmtWhen(a.starts_at);
+  const convite = `Oi${friend.name ? ` ${friend.name.split(" ")[0]}` : ""}! É ${meuNome}. Vamos fazer ${k.t.toLowerCase()} juntos ${quando}? Responda SIM ou NÃO. 😊 Se quiser, instale o Cuidar+: ${site}`;
+  const hasContacts = typeof navigator !== "undefined" && "contacts" in navigator;
+  const pick = async () => {
+    const c = (navigator as unknown as { contacts?: ContactsApi }).contacts;
+    if (!c) return;
+    try {
+      const [r] = await c.select(["name", "tel"], { multiple: false });
+      if (r) setFriend({ name: r.name?.[0] ?? "", phone: r.tel?.[0] ?? "" });
+    } catch {
+      /* fechou a agenda */
+    }
+  };
+  const send = () => {
+    if (friend.name !== (a.friend_name ?? "") || friend.phone !== (a.friend_phone ?? ""))
+      void save.mutateAsync({
+        id: a.id,
+        friend_name: friend.name || null,
+        friend_phone: friend.phone.replace(/\D/g, "") || null,
+      });
+    void logEvent("info", "Ação: convite de atividade enviado");
+  };
+  return (
+    <Fold
+      title="Convidar um amigo (se quiser)"
+      sub={a.friend_name ? `Convidado: ${a.friend_name}` : "Pelo WhatsApp"}
+      open={open}
+      onToggle={() => setOpen(!open)}
+    >
+      {hasContacts ? (
+        <BigButton variant="outline" onClick={() => void pick()}>
+          <Contact aria-hidden /> Escolher da minha agenda
+        </BigButton>
+      ) : null}
+      <Field
+        id={`fn-${a.id}`}
+        label="Nome do amigo"
+        value={friend.name}
+        onChange={(e) => setFriend({ ...friend, name: e.target.value })}
+      />
+      <Field
+        id={`fp-${a.id}`}
+        type="tel"
+        inputMode="numeric"
+        label="Celular com DDD"
+        value={friend.phone}
+        onChange={(e) => setFriend({ ...friend, phone: e.target.value })}
+      />
+      <a
+        href={whatsappLink(friend.phone || null, convite)}
+        target="_blank"
+        rel="noreferrer"
+        onClick={send}
+        className={bigBtn("whatsapp")}
+      >
+        <MessageCircle aria-hidden /> Enviar convite no WhatsApp
+      </a>
+    </Fold>
+  );
+}
+
+// ---------- Próximos ----------
 
 function Proximos() {
-  const q = useList<Activity>("activities", { order: "starts_at", ascending: true, limit: 200 });
+  const q = useList<Activity>("activities", { order: "starts_at", ascending: true, all: true });
   const { remove } = useSave("activities");
-  const { data: p } = useQuery(profileQuery);
-  const meuNome = p?.full_name?.split(" ")[0] ?? "Eu";
-  const list = upcomingActs(q.data ?? [], new Date());
+  const now = new Date();
+  const list = upcomingActs(q.data ?? [], now);
+  const pend = pendingActs(q.data ?? [], now);
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="space-y-4">
       <Link
@@ -122,77 +301,633 @@ function Proximos() {
         <Plus aria-hidden /> Marcar exercício ou encontro
       </Link>
       <DataState q={q}>
-        {list.length ? (
-          <ul className="space-y-3" aria-label="Próximos">
-            {list.map((a) => {
-              const k = actOf(a.kind);
-              const lembrete = `Lembrete do Cuidar+: ${k.t.toLowerCase()} ${fmtWhen(a.starts_at)}. Te espero! — ${meuNome}`;
-              return (
-                <li key={a.id} className="space-y-2 rounded-2xl border-2 bg-card p-4">
-                  <p className="text-2xl font-bold">
-                    <span aria-hidden>{k.e} </span>
-                    {k.t}
-                  </p>
-                  <p className="text-xl first-letter:uppercase">{fmtWhen(a.starts_at)}</p>
-                  <p className="text-lg text-muted-foreground">
-                    {k.g === "exercicio" ? "Exercício" : "Encontro"}
-                    {a.friend_name
-                      ? ` · com ${a.friend_name}`
-                      : a.friend_phone
-                        ? " · com um amigo"
-                        : ""}
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {a.friend_phone ? (
-                      <a
-                        href={whatsappLink(a.friend_phone, lembrete)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={bigBtn("secondary")}
-                      >
-                        <MessageCircle aria-hidden /> Lembrar amigo
-                      </a>
-                    ) : null}
-                    <BigButton
-                      variant="outline"
-                      className={a.friend_phone ? "" : "col-span-2"}
-                      onClick={() =>
-                        confirm(`Apagar ${k.t.toLowerCase()}?`) && void remove.mutateAsync(a.id)
-                      }
+        <div className="space-y-3">
+          {pend.length ? (
+            <Link
+              to="/atividades"
+              search={{ v: "marcar" }}
+              className="block rounded-xl border-2 border-yellow-500 bg-yellow-50 p-3 text-lg"
+            >
+              ⏳ <b>{pend.length}</b> atividade(s) já passaram. Toque para dizer como foi.
+            </Link>
+          ) : null}
+          {list.length ? (
+            <ul className="space-y-3" aria-label="Próximos">
+              {list.map((a) => {
+                const k = actOf(a.kind);
+                const place = parseActPlace(a.place).place;
+                const isOpen = open === a.id;
+                return (
+                  <li key={a.id} className="rounded-2xl border-2 bg-card">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpen(isOpen ? null : a.id)}
+                      className="press flex w-full items-center gap-3 p-4 text-left"
                     >
-                      <Trash2 aria-hidden /> Apagar
-                    </BigButton>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="text-xl">Nada marcado. Que tal uma caminhada com alguém?</p>
-        )}
+                      <span className="text-4xl" aria-hidden>
+                        {k.e}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xl font-bold">{k.t}</span>
+                        <span className="block text-lg first-letter:uppercase">
+                          {fmtWhen(a.starts_at)}
+                        </span>
+                        <span className="block text-base text-muted-foreground">
+                          {[place, a.friend_name ? `com ${a.friend_name}` : ""]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </span>
+                      {isOpen ? (
+                        <ChevronUp className="size-7 shrink-0" aria-hidden />
+                      ) : (
+                        <ChevronDown className="size-7 shrink-0" aria-hidden />
+                      )}
+                    </button>
+                    {isOpen ? (
+                      <div className="space-y-2 border-t-2 p-3">
+                        <CalendarButtons a={a} />
+                        <Link
+                          to="/atividades"
+                          search={{ v: "registrar", id: a.id }}
+                          className={bigBtn("secondary")}
+                        >
+                          <NotebookPen aria-hidden /> Já fiz: contar como foi
+                        </Link>
+                        <BigButton
+                          variant="outline"
+                          onClick={() =>
+                            confirm(`Apagar ${k.t.toLowerCase()}?`) && void remove.mutateAsync(a.id)
+                          }
+                        >
+                          <Trash2 aria-hidden /> Apagar
+                        </BigButton>
+                        <InviteFriend a={a} />
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-xl">Nada marcado. Que tal uma caminhada?</p>
+          )}
+        </div>
       </DataState>
     </div>
   );
 }
 
+// ---------- Marcar (como "Registrar consulta"): marcar, falar, já fiz e escolher da lista ----------
+
+function MarcarTab({ voz }: { voz: boolean }) {
+  const q = useList<Activity>("activities", { order: "starts_at", ascending: true, all: true });
+  const [mode, setMode] = useState<null | "form" | "voz" | "fiz">(voz ? "voz" : null);
+  const [openPend, setOpenPend] = useState(true);
+  const [openNext, setOpenNext] = useState(false);
+  const now = new Date();
+  const pend = pendingActs(q.data ?? [], now);
+  const next = upcomingActs(q.data ?? [], now);
+  const big = (on: boolean) =>
+    `press flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl border-2 px-4 text-xl font-bold [&_svg]:size-7 ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  const toggle = (m: "form" | "voz" | "fiz") => setMode(mode === m ? null : m);
+  return (
+    <div className="space-y-3">
+      <button
+        type="button"
+        aria-expanded={mode === "form"}
+        className={big(mode === "form")}
+        onClick={() => toggle("form")}
+      >
+        <CalendarPlus aria-hidden /> Marcar exercício ou encontro
+      </button>
+      {mode === "form" ? (
+        <AgendarForm key="form" voz={false} onCancel={() => setMode(null)} />
+      ) : null}
+      <button
+        type="button"
+        aria-expanded={mode === "voz"}
+        className={big(mode === "voz")}
+        onClick={() => toggle("voz")}
+      >
+        <Mic aria-hidden /> Marcar falando
+      </button>
+      {mode === "voz" ? <AgendarForm key="voz" voz onCancel={() => setMode(null)} /> : null}
+      <button
+        type="button"
+        aria-expanded={mode === "fiz"}
+        className={big(mode === "fiz")}
+        onClick={() => toggle("fiz")}
+      >
+        <Check aria-hidden /> Já fiz: registrar agora
+      </button>
+      {mode === "fiz" ? (
+        <div className="rounded-2xl border-2 mod-edge p-3">
+          <ComoFoiForm onCancel={() => setMode(null)} />
+        </div>
+      ) : null}
+
+      {mode ? null : (
+        <DataState q={q}>
+          <div className="space-y-3">
+            <h2 className="pt-2 text-xl font-bold">Ou escolha uma atividade marcada</h2>
+            {pend.length ? (
+              <Fold
+                title={`⏳ Falta dizer como foi (${pend.length})`}
+                sub="Já passaram. Toque para registrar."
+                open={openPend}
+                onToggle={() => setOpenPend(!openPend)}
+              >
+                <ul className="space-y-2">
+                  {pend.map((a) => (
+                    <PickRow key={a.id} a={a} />
+                  ))}
+                </ul>
+              </Fold>
+            ) : null}
+            <Fold
+              title={`📅 Marcados (${next.length})`}
+              sub={
+                next[0]
+                  ? `Próximo: ${actOf(next[0].kind).t}, ${fmtWhen(next[0].starts_at)}`
+                  : "Nenhum"
+              }
+              open={openNext}
+              onToggle={() => setOpenNext(!openNext)}
+            >
+              {next.length ? (
+                <ul className="space-y-2">
+                  {next.map((a) => (
+                    <PickRow key={a.id} a={a} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-lg">Nada marcado.</p>
+              )}
+            </Fold>
+          </div>
+        </DataState>
+      )}
+    </div>
+  );
+}
+
+function PickRow({ a }: { a: Activity }) {
+  const l = actLine(a);
+  return (
+    <li>
+      <Link
+        to="/atividades"
+        search={{ v: "registrar", id: a.id }}
+        className="press flex min-h-16 items-center gap-3 rounded-xl border-2 bg-card px-3 py-2"
+      >
+        <span className="w-14 shrink-0 text-center leading-tight">
+          <span className="block text-lg font-bold">{l.day}</span>
+          <span className="block text-sm">{l.time}</span>
+        </span>
+        <span className="min-w-0 flex-1 text-lg font-bold">{l.title}</span>
+        <NotebookPen className="size-7 shrink-0" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
+/** Marcar: o quê → que dia → que horas → onde (se quiser) → Salvar. */
+function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) {
+  const { upsert } = useSave("activities");
+  const today = new Date();
+  const days = nextDays(today, 7);
+  const [act, setAct] = useState<string | null>(null);
+  const [day, setDay] = useState(days[0]!.key);
+  const [other, setOther] = useState(false);
+  const [time, setTime] = useState("");
+  const [place, setPlace] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Activity | null>(null);
+  const [wizard, setWizard] = useState(voz);
+  const actRef = useRef(act);
+  actRef.current = act;
+  useEffect(() => {
+    if (voz) setWizard(true);
+  }, [voz]);
+
+  const salvar = async () => {
+    if (!act) return setErr("Escolha o que vai fazer.");
+    if (!time) return setErr("Escolha o horário.");
+    const starts = new Date(`${day}T${time}`);
+    if (starts.getTime() < Date.now() - 3600000)
+      return setErr("Esse horário já passou. Para algo que já fez, use “Já fiz: registrar agora”.");
+    const a: Activity = {
+      id: crypto.randomUUID(),
+      kind: act,
+      starts_at: starts.toISOString(),
+      place: place.trim() || null,
+    };
+    setErr(null);
+    try {
+      await upsert.mutateAsync({ onConflict: "id", rows: [{ ...a }] });
+      void logEvent("info", "Ação: atividade marcada", { extra: { atividade: act } });
+      setSaved(a);
+    } catch {
+      setErr("Não consegui salvar. Confira a internet e tente de novo.");
+    }
+  };
+
+  const steps: WizardStep[] = [
+    {
+      id: "act",
+      kind: "choice",
+      ask: "O que vamos fazer? Por exemplo: caminhada, academia ou café.",
+      options: ACTS.map((x) => ({ value: x.k, label: x.t, aliases: x.a })),
+    },
+    {
+      id: "day",
+      kind: "choice",
+      ask: "Quando? Hoje, amanhã ou depois de amanhã?",
+      options: [
+        { value: "2", label: "Depois de amanhã" },
+        { value: "1", label: "Amanhã", aliases: ["amanha"] },
+        { value: "0", label: "Hoje" },
+      ],
+    },
+    {
+      id: "time",
+      kind: "times",
+      ask: "Que horas? Por exemplo: sete da manhã.",
+      show: (v) => (Array.isArray(v) ? (v[0] ?? "").replace(":", "h") : String(v)),
+    },
+  ];
+  const onValue = (id: string, v: WizardValue) => {
+    if (id === "act") {
+      setAct(String(v));
+      actRef.current = String(v);
+    }
+    if (id === "day") setDay(days[Number(v)]?.key ?? days[0]!.key);
+    if (id === "time" && Array.isArray(v) && v[0]) setTime(v[0]);
+  };
+
+  if (saved) {
+    const k = actOf(saved.kind);
+    return (
+      <div className="space-y-3 rounded-2xl border-2 mod-edge p-3">
+        <Success>
+          Salvo! {k.e} {k.t},{" "}
+          <span className="first-letter:uppercase">{fmtWhen(saved.starts_at)}</span>. Aparece em
+          Próximos.
+        </Success>
+        <p className="text-lg font-bold">Colocar no calendário (se quiser)</p>
+        <CalendarButtons a={saved} />
+        <Link to="/atividades" search={{ v: "proximos" }} className={bigBtn("secondary")}>
+          <CalendarClock aria-hidden /> Ver meus próximos
+        </Link>
+        <InviteFriend a={saved} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 rounded-2xl border-2 mod-edge p-3">
+      {wizard ? (
+        <VoiceWizard
+          title="Marcar atividade"
+          steps={steps}
+          finishAsk="Pronto. Posso salvar?"
+          onValue={onValue}
+          onFinish={() => {
+            setWizard(false);
+            void salvar();
+          }}
+          onClose={() => setWizard(false)}
+        />
+      ) : null}
+      <fieldset className="space-y-2">
+        <legend className="text-xl font-bold">1. O que vai fazer?</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {ACTS.map((x) => (
+            <button
+              key={x.k}
+              type="button"
+              aria-pressed={act === x.k}
+              onClick={() => setAct(x.k)}
+              className={`press flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 p-1 text-base font-bold leading-tight ${act === x.k ? "mod-solid mod-edge" : "bg-card"}`}
+            >
+              <span className="text-3xl" aria-hidden>
+                {x.e}
+              </span>
+              {x.t}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="space-y-2">
+        <legend className="text-xl font-bold">2. Que dia?</legend>
+        <div role="group" aria-label="Dia" className="grid grid-cols-4 gap-2">
+          {days.map((d) => (
+            <button
+              key={d.key}
+              type="button"
+              aria-pressed={!other && day === d.key}
+              onClick={() => {
+                setOther(false);
+                setDay(d.key);
+              }}
+              className={`press flex min-h-16 flex-col items-center justify-center rounded-xl border-2 leading-tight ${!other && day === d.key ? "mod-solid mod-edge" : "bg-card"}`}
+            >
+              <span className="text-lg font-bold">{d.label}</span>
+              <span className="text-sm">{d.sub}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-pressed={other}
+            onClick={() => setOther(true)}
+            className={`press min-h-16 rounded-xl border-2 text-base font-bold ${other ? "mod-solid mod-edge" : "bg-card"}`}
+          >
+            Outro dia
+          </button>
+        </div>
+        {other ? (
+          <input
+            type="date"
+            aria-label="Outro dia"
+            min={dayKey(today)}
+            value={day}
+            onChange={(e) => e.target.value && setDay(e.target.value)}
+            className="min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-xl"
+          />
+        ) : null}
+      </fieldset>
+      <EasyTime value={time} onChange={setTime} label="3. Que horas?" />
+      <Field
+        id="act-place"
+        label="4. Onde? (se quiser)"
+        placeholder="Ex.: praça, academia do bairro"
+        value={place}
+        onChange={(e) => setPlace(e.target.value)}
+      />
+      {err ? <ErrorBox>{err}</ErrorBox> : null}
+      <BigButton loading={upsert.isPending} onClick={() => void salvar()}>
+        <Check aria-hidden /> Salvar
+      </BigButton>
+      <BigButton variant="outline" onClick={onCancel}>
+        <X aria-hidden /> Cancelar
+      </BigButton>
+    </div>
+  );
+}
+
+// ---------- Como foi (como o registro da consulta) ----------
+
+function ComoFoiScreen({ id }: { id: string }) {
+  const q = useList<Activity>("activities", { order: "starts_at", all: true });
+  const a = q.data?.find((x) => x.id === id);
+  return (
+    <Screen
+      title={TITLE}
+      back
+      mod="atividades"
+      icon={Footprints}
+      voice={false}
+      tabs={<AtividadesTabs v="marcar" />}
+    >
+      <DataState q={q}>
+        {a ? <ComoFoiForm a={a} /> : <p className="text-xl">Atividade não encontrada.</p>}
+      </DataState>
+    </Screen>
+  );
+}
+
+function ComoFoiForm({ a, onCancel }: { a?: Activity; onCancel?: () => void }) {
+  const nav = Route.useNavigate();
+  const { save, upsert } = useSave("activities");
+  const prev = parseActPlace(a?.place);
+  const af = prev.after;
+  const [kind, setKind] = useState<string | null>(a?.kind ?? null);
+  const [done, setDone] = useState<boolean | undefined>(af?.done ?? (a ? undefined : true));
+  const [minutes, setMinutes] = useState<number | undefined>(af?.minutes);
+  const [other, setOther] = useState("");
+  const [intensity, setIntensity] = useState<Intensity | undefined>(af?.intensity);
+  const [feel, setFeel] = useState<string[]>(af?.feel ?? []);
+  const [notes, setNotes] = useState(af?.notes ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+  const flags = feel.filter((f) => RED_FLAGS.includes(f));
+  const k = kind ? actOf(kind) : null;
+
+  const salvar = async () => {
+    if (!kind) return setErr("Escolha o que foi feito.");
+    if (done === undefined) return setErr("Responda se foi feito: Sim ou Não.");
+    const mins = minutes ?? (other ? Number(other.replace(/\D/g, "")) || 0 : 0);
+    const after: ActAfter = {
+      done,
+      at: new Date().toISOString(),
+      ...(done && mins ? { minutes: mins } : {}),
+      ...(done && intensity ? { intensity } : {}),
+      ...(done && feel.length ? { feel } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    };
+    const place = serializeActPlace({ place: prev.place, after });
+    setErr(null);
+    try {
+      if (a) await save.mutateAsync({ id: a.id, kind, place });
+      else
+        await upsert.mutateAsync({
+          onConflict: "id",
+          rows: [
+            {
+              id: crypto.randomUUID(),
+              kind,
+              starts_at: new Date(Date.now() - 2 * 3600000).toISOString(),
+              place,
+            },
+          ],
+        });
+      void logEvent("info", "Ação: atividade registrada", {
+        extra: { atividade: kind, feito: String(done) },
+      });
+      setOk(true);
+    } catch {
+      setErr("Não consegui salvar. Confira a internet e tente de novo.");
+    }
+  };
+
+  if (ok)
+    return (
+      <div className="space-y-3">
+        <Success>Registrado! Fica no Histórico e no Relatório.</Success>
+        {flags.length ? (
+          <ErrorBox>
+            Você marcou {flags.join(", ").toLowerCase()}. Conte ao seu médico. Se estiver sentindo
+            isso agora, pare e peça ajuda (SAMU 192).
+          </ErrorBox>
+        ) : null}
+        <BigButton variant="secondary" onClick={() => void nav({ search: { v: "historico" } })}>
+          <History aria-hidden /> Ver o histórico
+        </BigButton>
+        {onCancel ? (
+          <BigButton variant="outline" onClick={onCancel}>
+            Fechar
+          </BigButton>
+        ) : null}
+      </div>
+    );
+
+  const yesNo = (v: boolean) => (
+    <button
+      type="button"
+      aria-pressed={done === v}
+      onClick={() => setDone(v)}
+      className={chip(done === v)}
+    >
+      {v ? "Sim" : "Não"}
+    </button>
+  );
+
+  return (
+    <div className="space-y-5">
+      {a ? (
+        <p className="text-xl">
+          <b>
+            {k?.e} {k?.t}
+          </b>{" "}
+          — <span className="first-letter:uppercase">{fmtWhen(a.starts_at)}</span>
+        </p>
+      ) : (
+        <fieldset className="space-y-2">
+          <legend className="text-xl font-bold">O que você fez?</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {ACTS.map((x) => (
+              <button
+                key={x.k}
+                type="button"
+                aria-pressed={kind === x.k}
+                onClick={() => setKind(x.k)}
+                className={`press flex min-h-20 flex-col items-center justify-center rounded-2xl border-2 p-1 text-base font-bold leading-tight ${kind === x.k ? "mod-solid mod-edge" : "bg-card"}`}
+              >
+                <span className="text-2xl" aria-hidden>
+                  {x.e}
+                </span>
+                {x.t}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {a ? (
+        <fieldset className="space-y-2">
+          <legend className="text-xl font-bold">Foi feito?</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {yesNo(true)}
+            {yesNo(false)}
+          </div>
+        </fieldset>
+      ) : null}
+      {done ? (
+        <>
+          <fieldset className="space-y-2">
+            <legend className="text-xl font-bold">Quanto tempo?</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {MINUTES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={minutes === m}
+                  onClick={() => {
+                    setMinutes(minutes === m ? undefined : m);
+                    setOther("");
+                  }}
+                  className={chip(minutes === m)}
+                >
+                  {m} min
+                </button>
+              ))}
+              <input
+                aria-label="Outro tempo em minutos"
+                inputMode="numeric"
+                placeholder="Outro"
+                value={other}
+                onChange={(e) => {
+                  setOther(e.target.value);
+                  setMinutes(undefined);
+                }}
+                className="min-h-14 rounded-xl border-2 border-input bg-card px-2 text-center text-lg"
+              />
+            </div>
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-xl font-bold">Foi puxado?</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {(["leve", "moderada", "forte"] as const).map((i) => (
+                <button
+                  key={i}
+                  type="button"
+                  aria-pressed={intensity === i}
+                  onClick={() => setIntensity(intensity === i ? undefined : i)}
+                  className={chip(intensity === i)}
+                >
+                  {i === "leve" ? "Leve" : i === "moderada" ? "Médio" : "Forte"}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-xl font-bold">Como se sentiu? (pode marcar vários)</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {FEELINGS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={feel.includes(f)}
+                  onClick={() =>
+                    setFeel(feel.includes(f) ? feel.filter((x) => x !== f) : [...feel, f])
+                  }
+                  className={chip(feel.includes(f))}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+            {flags.length ? (
+              <p className="flex items-start gap-2 rounded-xl border-2 border-destructive p-3 text-lg">
+                <AlertTriangle className="mt-0.5 size-6 shrink-0 text-destructive" aria-hidden />
+                Se estiver sentindo isso agora, pare e peça ajuda (SAMU 192). Conte ao seu médico.
+              </p>
+            ) : null}
+          </fieldset>
+        </>
+      ) : null}
+      <Field
+        id="act-notes"
+        label="Observação para o médico (se quiser)"
+        placeholder="Ex.: senti o joelho na subida"
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+      />
+      {err ? <ErrorBox>{err}</ErrorBox> : null}
+      <BigButton loading={save.isPending || upsert.isPending} onClick={() => void salvar()}>
+        <Check aria-hidden /> Salvar
+      </BigButton>
+      {onCancel ? (
+        <BigButton variant="outline" onClick={onCancel}>
+          <X aria-hidden /> Cancelar
+        </BigButton>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------- Histórico (mesmo padrão de Como estou) ----------
+
 function Historico() {
   const q = useList<Activity>("activities", { order: "starts_at", all: true });
-  const { save } = useSave("activities");
+  const { remove } = useSave("activities");
   const [days, setDays] = useState(30);
   const [f, setF] = useState<ActFilter>("tudo");
-  const [fiz, setFiz] = useState(false);
-  const [ok, setOk] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const now = new Date();
   const list = pastActs(q.data ?? [], now, days, f);
-  const summary = actSummary(list, days);
-  const chip = (on: boolean) =>
-    `press flex min-h-12 items-center justify-center rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
-  const anotar = async (k: string) => {
-    await save.mutateAsync({ kind: k, starts_at: new Date(Date.now() - 3700000).toISOString() });
-    void logEvent("info", "Ação: atividade feita anotada", { extra: { atividade: k } });
-    setOk(`Anotado: ${actOf(k).t}. Muito bem!`);
-    setFiz(false);
-  };
+  const summary = actSummary(list, days, now);
   return (
     <div className="space-y-4">
       <section className="space-y-3 rounded-2xl border-2 bg-card p-3">
@@ -220,43 +955,6 @@ function Historico() {
           </div>
         </div>
       </section>
-
-      {ok ? <Success>{ok}</Success> : null}
-      <section className="rounded-2xl border-2 bg-card">
-        <button
-          type="button"
-          aria-expanded={fiz}
-          onClick={() => {
-            setFiz(!fiz);
-            setOk(null);
-          }}
-          className="press flex min-h-16 w-full items-center gap-3 px-4 text-left"
-        >
-          <Check className="size-7 shrink-0" aria-hidden />
-          <span className="flex-1 text-xl font-bold">Anotar o que fiz hoje</span>
-          {fiz ? (
-            <ChevronUp className="size-8" aria-hidden />
-          ) : (
-            <ChevronDown className="size-8" aria-hidden />
-          )}
-        </button>
-        {fiz ? (
-          <div className="grid grid-cols-2 gap-2 px-3 pb-3">
-            {ACTS.map((x) => (
-              <button
-                key={x.k}
-                type="button"
-                disabled={save.isPending}
-                onClick={() => void anotar(x.k)}
-                className="press flex min-h-16 items-center justify-center gap-2 rounded-xl border-2 bg-card text-lg font-bold"
-              >
-                <span aria-hidden>{x.e}</span> {x.t}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </section>
-
       <DataState q={q}>
         <div className="space-y-4">
           {summary.length ? (
@@ -272,20 +970,54 @@ function Historico() {
           {list.length ? (
             <ul className="space-y-2" aria-label="Atividades do mais novo ao mais antigo">
               {list.map((a) => {
-                const l = actLine(a);
+                const l = actLine(a, now);
+                const isOpen = open === a.id;
+                const st = actStatus(a, now);
+                const af = parseActPlace(a.place).after;
                 return (
-                  <li
-                    key={a.id}
-                    className="flex min-h-16 items-center gap-3 rounded-xl border-2 bg-card px-3 py-2"
-                  >
-                    <span className="w-14 shrink-0 text-center leading-tight">
-                      <span className="block text-lg font-bold">{l.day}</span>
-                      <span className="block text-sm">{l.time}</span>
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-lg font-bold">{l.title}</span>
-                      <span className="block text-base text-muted-foreground">{l.sub}</span>
-                    </span>
+                  <li key={a.id} className="rounded-xl border-2 bg-card">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpen(isOpen ? null : a.id)}
+                      className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+                    >
+                      <span className="w-14 shrink-0 text-center leading-tight">
+                        <span className="block text-lg font-bold">{l.day}</span>
+                        <span className="block text-sm">{l.time}</span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-lg font-bold">{l.title}</span>
+                        <span className="block text-base text-muted-foreground">{l.sub}</span>
+                      </span>
+                      <span className="text-2xl" role="img" aria-label={STATUS_TEXT[st]}>
+                        {STATUS_ICON[st]}
+                      </span>
+                    </button>
+                    {isOpen ? (
+                      <div className="space-y-2 border-t-2 p-3 text-lg">
+                        {af?.notes ? <p>Observação: {af.notes}</p> : null}
+                        <div className="grid grid-cols-2 gap-2">
+                          <Link
+                            to="/atividades"
+                            search={{ v: "registrar", id: a.id }}
+                            className={`${bigBtn(st === "pendente" ? "primary" : "outline")} px-2 text-base`}
+                          >
+                            <NotebookPen aria-hidden />
+                            {st === "pendente" ? "Contar como foi" : "Editar"}
+                          </Link>
+                          <BigButton
+                            variant="outline"
+                            className="px-2 text-base"
+                            onClick={() =>
+                              confirm("Apagar este registro?") && void remove.mutateAsync(a.id)
+                            }
+                          >
+                            <Trash2 aria-hidden /> Apagar
+                          </BigButton>
+                        </div>
+                      </div>
+                    ) : null}
                   </li>
                 );
               })}
@@ -296,326 +1028,5 @@ function Historico() {
         </div>
       </DataState>
     </div>
-  );
-}
-
-function Marcar() {
-  const { voz } = Route.useSearch();
-  const { data: p } = useQuery(profileQuery);
-  const [act, setAct] = useState<string | null>(null);
-  const [day, setDay] = useState(0);
-  const [hour, setHour] = useState(8);
-  const [minute, setMinute] = useState(0);
-  const [friend, setFriend] = useState({ name: "", phone: "" });
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [saved, setSaved] = useState(false);
-  const [wizard, setWizard] = useState(voz === 1);
-  // Pedido por voz feito com a tela já aberta: abre o assistente.
-  useEffect(() => {
-    if (voz === 1) {
-      setStep(1);
-      setWizard(true);
-    }
-  }, [voz]);
-  const { save } = useSave("activities");
-
-  const a = ACTS.find((x) => x.k === act);
-  const when = new Date();
-  when.setDate(when.getDate() + day);
-  when.setHours(hour, minute, 0, 0);
-  const quando = `${DAYS[day]?.toLowerCase()}, ${when.toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}, às ${hour}h${minute ? pad(minute) : ""}`;
-  const meuNome = p?.full_name?.split(" ")[0] ?? "Eu";
-  const site = typeof window !== "undefined" ? window.location.origin : "";
-
-  // Assistente guiado: o quê → que dia → que horas → celular do amigo (opcional).
-  const actRef = useRef(act);
-  actRef.current = act;
-  const steps: WizardStep[] = [
-    {
-      id: "act",
-      kind: "choice",
-      ask: "O que vamos fazer? Por exemplo: caminhada, café ou missa.",
-      options: ACTS.map((x) => ({ value: x.k, label: x.t, aliases: x.a })),
-    },
-    {
-      id: "day",
-      kind: "choice",
-      ask: "Quando? Hoje, amanhã ou depois de amanhã?",
-      options: [
-        { value: "2", label: "Depois de amanhã" },
-        { value: "1", label: "Amanhã", aliases: ["amanha"] },
-        { value: "0", label: "Hoje" },
-      ],
-    },
-    {
-      id: "time",
-      kind: "times",
-      ask: "Que horas? Por exemplo: sete da manhã.",
-      show: (v) => (Array.isArray(v) ? (v[0] ?? "").replace(":", "h") : String(v)),
-    },
-    {
-      id: "phone",
-      kind: "text",
-      optional: true,
-      ask: "Quer convidar alguém? Fale o celular com DDD. Se não quiser, diga pular.",
-      check: (v) => (parsePhone(String(v)) ? undefined : "Não entendi o número."),
-      show: (v) => parsePhone(String(v)) ?? String(v),
-    },
-  ];
-  const onValue = (id: string, v: WizardValue) => {
-    if (id === "act") {
-      setAct(String(v));
-      actRef.current = String(v);
-    }
-    if (id === "day") setDay(Number(v));
-    if (id === "time" && Array.isArray(v) && v[0]) {
-      const [h, m] = v[0].split(":").map(Number);
-      setHour(h ?? 8);
-      setMinute(m ?? 0);
-    }
-    if (id === "phone") setFriend((f) => ({ ...f, phone: parsePhone(String(v)) ?? f.phone }));
-  };
-
-  const pickContact = async () => {
-    const c = (navigator as unknown as { contacts?: ContactsApi }).contacts;
-    if (!c) return;
-    try {
-      const [r] = await c.select(["name", "tel"], { multiple: false });
-      if (r) setFriend({ name: r.name?.[0] ?? "", phone: r.tel?.[0] ?? "" });
-    } catch {
-      /* usuário cancelou */
-    }
-  };
-  const hasContacts = typeof navigator !== "undefined" && "contacts" in navigator;
-
-  const reset = () => {
-    setWizard(false);
-    setAct(null);
-    setStep(1);
-    setSaved(false);
-    setFriend({ name: "", phone: "" });
-  };
-
-  if (step === 1)
-    return (
-      <Screen
-        title={TITLE}
-        back
-        mod="atividades"
-        icon={Footprints}
-        voice={!wizard}
-        tabs={<AtividadesTabs v="marcar" />}
-      >
-        <div className="space-y-5">
-          <h2 className="text-2xl font-bold">O que vamos fazer?</h2>
-          {wizard ? (
-            <VoiceWizard
-              title="Marcar atividade"
-              steps={steps}
-              finishAsk="Pronto. Posso mostrar o convite?"
-              onValue={onValue}
-              onFinish={() => {
-                setWizard(false);
-                setStep(actRef.current ? 3 : 1);
-              }}
-              onClose={() => setWizard(false)}
-            />
-          ) : (
-            <BigButton
-              variant="primary"
-              className="min-h-16 text-xl"
-              onClick={() => setWizard(true)}
-            >
-              <Mic aria-hidden /> Marcar falando
-            </BigButton>
-          )}
-          <div className="grid grid-cols-2 gap-3">
-            {ACTS.map((x) => (
-              <button
-                key={x.k}
-                onClick={() => {
-                  setAct(x.k);
-                  setStep(2);
-                }}
-                className="press mod-edge flex min-h-28 flex-col items-center justify-center gap-1 rounded-2xl border-2 bg-card p-2 text-xl font-bold"
-              >
-                <span className="text-4xl" aria-hidden>
-                  {x.e}
-                </span>{" "}
-                {x.t}
-              </button>
-            ))}
-          </div>
-        </div>
-      </Screen>
-    );
-
-  if (step === 2)
-    return (
-      <Screen
-        title={TITLE}
-        back
-        mod="atividades"
-        icon={Footprints}
-        tabs={<AtividadesTabs v="marcar" />}
-      >
-        <div className="space-y-6">
-          <h2 className="text-2xl font-bold">
-            <span aria-hidden>{a?.e} </span>
-            {a?.t}: quando?
-          </h2>
-          <div className="grid gap-3">
-            {DAYS.map((d, i) => (
-              <button
-                key={d}
-                aria-pressed={day === i}
-                onClick={() => setDay(i)}
-                className={`min-h-16 rounded-2xl border-2 text-2xl font-bold ${day === i ? "mod-solid mod-edge" : "bg-card"}`}
-              >
-                {d}
-              </button>
-            ))}
-          </div>
-          <div className="space-y-2">
-            <p className="text-xl font-bold">Horário</p>
-            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
-              <BigButton
-                variant="outline"
-                aria-label="Mais cedo"
-                onClick={() => {
-                  const t = hour * 60 + minute - 30;
-                  setHour(Math.floor(((t + 1440) % 1440) / 60));
-                  setMinute(((t % 60) + 60) % 60);
-                }}
-              >
-                <Minus aria-hidden />
-              </BigButton>
-              <p className="text-center text-5xl font-bold" aria-live="polite">
-                {hour}h{minute ? pad(minute) : ""}
-              </p>
-              <BigButton
-                variant="outline"
-                aria-label="Mais tarde"
-                onClick={() => {
-                  const t = (hour * 60 + minute + 30) % 1440;
-                  setHour(Math.floor(t / 60));
-                  setMinute(t % 60);
-                }}
-              >
-                <Plus aria-hidden />
-              </BigButton>
-            </div>
-          </div>
-          <BigButton onClick={() => setStep(3)}>Continuar</BigButton>
-          <BigButton variant="outline" onClick={() => setStep(1)}>
-            Voltar
-          </BigButton>
-        </div>
-      </Screen>
-    );
-
-  const titulo = `${a?.t ?? "Atividade"} ${quando}`;
-  const convite = `Oi${friend.name ? ` ${friend.name.split(" ")[0]}` : ""}! É ${meuNome}. Vamos fazer ${a?.t.toLowerCase() ?? "uma atividade"} juntos ${quando}? Responda SIM ou NÃO. 😊 Se quiser, instale o Cuidar+: ${site}`;
-  const lembrete = `Lembrete do Cuidar+: ${a?.t.toLowerCase() ?? "nossa atividade"} ${quando}. Te espero! — ${meuNome}`;
-
-  const doSave = () => {
-    if (saved) return;
-    save.mutate({
-      kind: a?.k ?? "passeio",
-      starts_at: when.toISOString(),
-      friend_name: friend.name || null,
-      friend_phone: friend.phone || null,
-    });
-    setSaved(true);
-    void logEvent("info", "Ação: atividade marcada", { extra: { atividade: a?.t ?? "" } });
-  };
-
-  return (
-    <Screen
-      title={TITLE}
-      back
-      mod="atividades"
-      icon={Footprints}
-      tabs={<AtividadesTabs v="marcar" />}
-    >
-      <div className="space-y-5">
-        <h2 className="text-2xl font-bold first-letter:uppercase">{titulo}</h2>
-        {saved ? <Success>Salvo! Aparece em Próximos.</Success> : null}
-        {!saved ? (
-          <BigButton onClick={doSave} loading={save.isPending}>
-            <Check aria-hidden /> Salvar
-          </BigButton>
-        ) : null}
-        <BigButton
-          variant="secondary"
-          onClick={() => {
-            downloadIcs(
-              "cuidar-atividade",
-              buildIcs([
-                {
-                  uid: `atv-${when.getTime()}`,
-                  title: `Cuidar+: ${a?.t ?? "Atividade"}`,
-                  start: when,
-                  durationMin: 60,
-                  alarmsMin: [1440, 60],
-                },
-              ]),
-            );
-            doSave();
-          }}
-        >
-          <CalendarPlus aria-hidden /> Colocar no calendário do celular
-        </BigButton>
-
-        <section className="space-y-3 rounded-2xl border-2 bg-card p-4">
-          <h2 className="text-2xl font-bold">Convidar um amigo</h2>
-          {hasContacts ? (
-            <BigButton variant="outline" onClick={() => void pickContact()}>
-              <Contact aria-hidden /> Escolher da minha agenda
-            </BigButton>
-          ) : null}
-          <label htmlFor="tel" className="block text-lg font-bold">
-            Celular do amigo (com DDD)
-          </label>
-          <input
-            id="tel"
-            type="tel"
-            inputMode="numeric"
-            value={friend.phone}
-            onChange={(e) => setFriend({ ...friend, phone: e.target.value })}
-            className="min-h-16 w-full rounded-xl border-2 border-input bg-card px-4 text-2xl"
-            placeholder="15 99999-9999"
-          />
-          {friend.name ? (
-            <p className="text-lg">
-              Amigo: <b>{friend.name}</b>
-            </p>
-          ) : null}
-          <a
-            href={whatsappLink(friend.phone || null, convite)}
-            target="_blank"
-            rel="noreferrer"
-            className={bigBtn("primary")}
-          >
-            <MessageCircle aria-hidden /> Enviar convite no WhatsApp
-          </a>
-          <a
-            href={whatsappLink(friend.phone || null, lembrete)}
-            target="_blank"
-            rel="noreferrer"
-            className={bigBtn("outline")}
-          >
-            <MessageCircle aria-hidden /> Mandar lembrete perto da hora
-          </a>
-        </section>
-
-        <Link to="/atividades" search={{ v: "proximos" }} className={bigBtn("secondary")}>
-          <CalendarClock aria-hidden /> Ver meus próximos
-        </Link>
-        <BigButton variant="outline" onClick={reset}>
-          <RotateCcw aria-hidden /> Marcar outra atividade
-        </BigButton>
-      </div>
-    </Screen>
   );
 }

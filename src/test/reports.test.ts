@@ -99,11 +99,22 @@ describe("relatórios", () => {
     );
     expect(c.sheets.map((s) => s.name)).toEqual(["Consultas", "Por médico"]);
     const a = activitiesReport(
-      [{ kind: "caminhada", starts_at: "2026-12-05T08:00:00", friend_name: "Zé" }],
+      [
+        {
+          kind: "caminhada",
+          starts_at: "2026-12-05T08:00:00",
+          friend_name: "Zé",
+          place: JSON.stringify({ v: 1, place: "", after: { done: true, minutes: 30, at: "x" } }),
+        },
+        { kind: "academia", starts_at: "2026-12-06T08:00:00" },
+      ],
       30,
       NOW,
     );
-    expect(a.summary.join(" ")).toContain("Caminhada: 1 vez");
+    expect(a.summary.join(" ")).toContain("1 feita, 1 sem dizer como foi");
+    expect(a.summary.join(" ")).toContain("30 minutos no total");
+    expect(a.summary.join(" ")).toContain("Caminhada (1)");
+    expect(a.sheets[0]?.rows[0]).toContain("Minutos");
     const f = familyReport(
       [{ name: "Lia", relation: "Filha", phone: "15999998888", priority: 1 }],
       [],

@@ -24,6 +24,7 @@ import {
   type Appt,
 } from "@/lib/appointments";
 import { buildPdf, buildXlsx, type PdfBlock, type Sheet } from "@/lib/report-files";
+import { ACTS, actOf, actStatus, actSummary, parseActPlace } from "@/lib/activities";
 
 export type AreaKey = "remedios" | "como" | "consultas" | "atividades" | "familia";
 
@@ -553,78 +554,127 @@ export type ActivityRep = {
   place?: string | null;
 };
 
-export const ACTIVITY_LABEL: Record<string, string> = {
-  caminhada: "Caminhada",
-  ginastica: "Ginástica",
-  hidroginastica: "Hidroginástica",
-  danca: "Dança",
-  cafe: "Café",
-  jogo: "Jogo",
-  missa: "Missa / Culto",
-  passeio: "Passeio",
-};
+export const ACTIVITY_LABEL: Record<string, string> = Object.fromEntries(
+  ACTS.map((a) => [a.k, a.t]),
+);
 
+/**
+ * Relatório de Exercício e amigos: o que foi marcado no período, o que foi feito, minutos,
+ * intensidade e como a pessoa se sentiu (mesmo resumo da aba Histórico).
+ */
 export function activitiesReport(acts: ActivityRep[], days: number, now = new Date()): Report {
   const since = now.getTime() - days * DAY;
   const list = acts
-    .filter((a) => new Date(a.starts_at).getTime() > since)
+    .filter((a) => {
+      const t = new Date(a.starts_at).getTime();
+      return t > since && t <= now.getTime();
+    })
     .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const withId = list.map((a, i) => ({ ...a, id: String(i) }));
+  const done = withId.filter((a) => actStatus(a, now) === "feito");
   const byKind = new Map<string, number>();
-  for (const a of list) byKind.set(a.kind, (byKind.get(a.kind) ?? 0) + 1);
-  const withFriend = list.filter((a) => a.friend_name || a.friend_phone).length;
-  const rows = list.map((a) => [
-    fmtDate(a.starts_at),
-    fmtTime(a.starts_at),
-    ACTIVITY_LABEL[a.kind] ?? a.kind,
-    a.friend_name ?? "",
-    a.friend_phone ?? "",
-    a.place ?? "",
-  ]);
+  for (const a of done) byKind.set(a.kind, (byKind.get(a.kind) ?? 0) + 1);
+  const feel = new Map<string, number>();
+  for (const a of done)
+    for (const f of parseActPlace(a.place).after?.feel ?? []) feel.set(f, (feel.get(f) ?? 0) + 1);
+  const rows = withId.map((a) => {
+    const n = parseActPlace(a.place);
+    const af = n.after;
+    return [
+      fmtDate(a.starts_at),
+      fmtTime(a.starts_at),
+      ACTIVITY_LABEL[a.kind] ?? a.kind,
+      ACT_STATUS[actStatus(a, now)],
+      af?.minutes ?? "",
+      af?.intensity ?? "",
+      (af?.feel ?? []).join(", "),
+      af?.notes ?? "",
+      a.friend_name ?? "",
+      n.place,
+    ];
+  });
+  const summary = actSummary(withId, days, now);
   return {
     area: "atividades",
-    title: "Relatório de atividades",
+    title: "Relatório de exercício e amigos",
     period: periodText(days, now),
-    summary: [
-      list.length
-        ? `${list.length} atividade(s) marcada(s).`
-        : "Nenhuma atividade marcada no período.",
-      ...(withFriend ? [`${withFriend} com amigo ou familiar.`] : []),
-      ...[...byKind.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
-        .map(([k, n]) => `${ACTIVITY_LABEL[k] ?? k}: ${n} vez(es).`),
-    ],
+    summary: summary.length ? summary : ["Nada marcado no período."],
     charts: [
       {
-        title: "Atividades",
+        title: "Minutos de exercício",
         time: true,
+        unit: "min",
         items: bucketize(
-          list.map((a) => ({ at: new Date(a.starts_at), value: 1 })),
+          done
+            .filter((a) => actOf(a.kind).g === "exercicio")
+            .map((a) => ({
+              at: new Date(a.starts_at),
+              value: parseActPlace(a.place).after?.minutes ?? 0,
+            })),
           days,
           now,
           "sum",
         ),
       },
       {
-        title: "Por tipo",
+        title: "Atividades feitas",
+        time: true,
+        items: bucketize(
+          done.map((a) => ({ at: new Date(a.starts_at), value: 1 })),
+          days,
+          now,
+          "sum",
+        ),
+      },
+      {
+        title: "Feitas por tipo",
         items: [...byKind.entries()].map(([k, n]) => ({ label: ACTIVITY_LABEL[k] ?? k, value: n })),
       },
+      ...(feel.size
+        ? [
+            {
+              title: "Como se sentiu",
+              items: [...feel.entries()].map(([label, value]) => ({ label, value })),
+            },
+          ]
+        : []),
     ],
     sheets: [
       {
         name: "Atividades",
-        rows: [["Dia", "Hora", "Atividade", "Amigo", "Celular do amigo", "Local"], ...rows],
+        rows: [
+          [
+            "Dia",
+            "Hora",
+            "Atividade",
+            "Situação",
+            "Minutos",
+            "Intensidade",
+            "Como se sentiu",
+            "Observação",
+            "Amigo",
+            "Local",
+          ],
+          ...rows,
+        ],
       },
     ],
     tables: [
       {
         heading: "Atividades",
-        head: ["Dia", "Hora", "Atividade", "Amigo"],
-        rows: rows.map((r) => r.slice(0, 4)),
+        head: ["Dia", "Atividade", "Situação", "Min", "Como se sentiu"],
+        rows: rows.map((r) => [r[0] ?? "", r[2] ?? "", r[3] ?? "", r[4] ?? "", r[6] ?? ""]),
       },
     ],
   };
 }
+
+const ACT_STATUS: Record<string, string> = {
+  proximo: "Marcado",
+  pendente: "Sem registro",
+  feito: "Feito",
+  nao_feito: "Não feito",
+};
 
 // ---------- Família ----------
 
