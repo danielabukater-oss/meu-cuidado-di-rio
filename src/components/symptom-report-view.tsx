@@ -2,7 +2,7 @@
 // Usado na área Relatórios (barra de baixo).
 import { useMemo, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { ChoiceFold, PeriodFold } from "@/components/report-filters";
+import { ChoiceFold, FilterBy, PeriodFold } from "@/components/report-filters";
 import { BigButton } from "@/components/big-ui";
 import { ReportView } from "@/components/area-report";
 import { DataState } from "@/components/data-state";
@@ -19,6 +19,7 @@ import {
   symptomReport,
   type IntRange,
   type SymFilters,
+  type SymFocus,
   type SymRow,
 } from "@/lib/symptom-report";
 
@@ -55,9 +56,10 @@ export function SymptomReportView() {
     filters: [{ col: "medido_em", op: "gte", val: `${f.from}T00:00` }],
   });
   const rows = useMemo(() => normalizeRows(sym.data ?? []), [sym.data]);
+  const [focus, setFocus] = useState<SymFocus[]>([]);
   const report = useMemo(
-    () => symptomReport(rows, vit.data ?? [], f, now),
-    [rows, vit.data, f, now],
+    () => symptomReport(rows, vit.data ?? [], f, now, focus),
+    [rows, vit.data, f, now, focus],
   );
   const regionCounts = countBy(filterRows(rows, f), (r) => r.body_region);
   const opts = (base: string[], got: string[]) => [
@@ -91,39 +93,70 @@ export function SymptomReportView() {
         today={today}
         onChange={(from, to) => setF({ ...f, from, to })}
       />
-      <ChoiceFold
-        title="Sintoma"
-        all="Todos"
-        options={o(symOpts)}
-        value={f.symptoms}
-        onChange={(x) => setF({ ...f, symptoms: x })}
+      <FilterBy<SymFocus>
+        options={[
+          { key: "sintoma", label: "Sintoma" },
+          { key: "regiao", label: "Parte do corpo" },
+          { key: "intensidade", label: "Intensidade" },
+          { key: "situacao", label: "Situação" },
+        ]}
+        active={focus}
+        onChange={(next, removed) => {
+          setFocus(next);
+          // Tirou o filtro: tira também a escolha dele.
+          if (removed === "sintoma") setF({ ...f, symptoms: [] });
+          if (removed === "regiao") setF({ ...f, regions: [] });
+          if (removed === "intensidade") setF({ ...f, intensity: "all" });
+          if (removed === "situacao") setF({ ...f, factors: [] });
+        }}
       />
-      <ChoiceFold
-        title="Parte do corpo"
-        all="Todas"
-        options={o(regOpts)}
-        value={f.regions}
-        onChange={(x) => setF({ ...f, regions: x })}
-      />
-      <ChoiceFold
-        title="Intensidade"
-        all="Todas"
-        multiple={false}
-        options={INT_OPTS.filter((x) => x.v !== "all").map((x) => ({ value: x.v, label: x.label }))}
-        value={f.intensity === "all" ? [] : [f.intensity]}
-        onChange={(x) => setF({ ...f, intensity: (x[0] as IntRange | undefined) ?? "all" })}
-      />
-      <ChoiceFold
-        title="Situação"
-        all="Todas"
-        options={o(facOpts)}
-        value={f.factors}
-        onChange={(x) => setF({ ...f, factors: x })}
-      />
+      {focus.includes("sintoma") ? (
+        <ChoiceFold
+          title="Sintoma"
+          all="Todos"
+          options={o(symOpts)}
+          value={f.symptoms}
+          onChange={(x) => setF({ ...f, symptoms: x })}
+        />
+      ) : null}
+      {focus.includes("regiao") ? (
+        <ChoiceFold
+          title="Parte do corpo"
+          all="Todas"
+          options={o(regOpts)}
+          value={f.regions}
+          onChange={(x) => setF({ ...f, regions: x })}
+        />
+      ) : null}
+      {focus.includes("intensidade") ? (
+        <ChoiceFold
+          title="Intensidade"
+          all="Todas"
+          multiple={false}
+          options={INT_OPTS.filter((x) => x.v !== "all").map((x) => ({
+            value: x.v,
+            label: x.label,
+          }))}
+          value={f.intensity === "all" ? [] : [f.intensity]}
+          onChange={(x) => setF({ ...f, intensity: (x[0] as IntRange | undefined) ?? "all" })}
+        />
+      ) : null}
+      {focus.includes("situacao") ? (
+        <ChoiceFold
+          title="Situação"
+          all="Todas"
+          options={o(facOpts)}
+          value={f.factors}
+          onChange={(x) => setF({ ...f, factors: x })}
+        />
+      ) : null}
       {n ? (
         <BigButton
           variant="outline"
-          onClick={() => setF({ ...f, symptoms: [], regions: [], factors: [], intensity: "all" })}
+          onClick={() => {
+            setF({ ...f, symptoms: [], regions: [], factors: [], intensity: "all" });
+            setFocus([]);
+          }}
         >
           <X aria-hidden /> Limpar filtros
         </BigButton>
@@ -137,7 +170,7 @@ export function SymptomReportView() {
   return (
     <DataState q={{ isLoading: sym.isLoading || vit.isLoading, error: sym.error ?? vit.error }}>
       <ReportView report={report} extra={filters}>
-        <BodyMap counts={regionCounts} />
+        {!focus.length || focus.includes("regiao") ? <BodyMap counts={regionCounts} /> : null}
         <p className="text-base text-muted-foreground">{NOT_DIAGNOSIS}</p>
       </ReportView>
     </DataState>

@@ -199,8 +199,14 @@ describe("Área Relatórios", () => {
     // Escolheu: a caixa se fecha e mostra o novo período.
     expect(screen.queryByRole("group", { name: "Período" })).toBeNull();
     expect(screen.getByRole("button", { name: /Período/ }).textContent).toMatch(/Últimos 15 dias/);
-    expect(screen.getByRole("button", { name: /Remédios/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Situação/ })).toBeTruthy();
+    // Filtrar por: Remédio e Situação (ligar mostra a caixa; tirar esconde).
+    const by = screen.getByRole("group", { name: "Filtrar por" });
+    expect(screen.queryByRole("button", { name: /^Remédios/ })).toBeNull();
+    await act(async () => {
+      fireEvent.click(within(by).getByRole("button", { name: /Remédio/ }));
+    });
+    expect(screen.getByRole("button", { name: /^Remédios/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Situação/ })).toBeNull();
     cleanup();
 
     await open("/consultas?tab=relatorio");

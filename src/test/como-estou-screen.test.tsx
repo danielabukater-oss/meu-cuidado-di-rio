@@ -281,6 +281,19 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
     await screen.findByText("Mapa do corpo", {}, { timeout: 5000 });
     expect(screen.getByText("Frequência de cada sintoma")).toBeTruthy();
     expect(screen.getByText("Regiões mais afetadas")).toBeTruthy();
+    // "Filtrar por": só Situação ligada → só a caixa e os gráficos de situação.
+    expect(screen.queryByRole("button", { name: /^Intensidade/ })).toBeNull();
+    const by = screen.getByRole("group", { name: "Filtrar por" });
+    await click(within(by).getByRole("button", { name: /Situação/ }));
+    expect(screen.getByRole("button", { name: /^Situação/ })).toBeTruthy();
+    expect(screen.queryByText("Mapa do corpo")).toBeNull();
+    expect(screen.queryByText("Regiões mais afetadas")).toBeNull();
+    expect(screen.queryByText("Frequência de cada sintoma")).toBeNull();
+    expect(screen.getByText("Situações que apareceram junto (registros)")).toBeTruthy();
+    // Tirar o filtro volta a mostrar tudo.
+    await click(within(by).getByRole("button", { name: /Situação/ }));
+    expect(screen.getByText("Mapa do corpo")).toBeTruthy();
+    await click(within(by).getByRole("button", { name: /Intensidade/ }));
     await click(screen.getByRole("button", { name: /^Intensidade/ }));
     expect(screen.getByRole("group", { name: "Intensidade" })).toBeTruthy();
     cleanup();

@@ -213,3 +213,50 @@ export function ChoiceFold({
     </FilterFold>
   );
 }
+
+/**
+ * "Filtrar por": liga e desliga cada filtro. Só os ligados aparecem (e o relatório mostra
+ * só o que tem a ver com eles). Desligar um filtro tira a escolha dele.
+ */
+export function FilterBy<K extends string>({
+  options,
+  active,
+  onChange,
+}: {
+  options: { key: K; label: string }[];
+  active: K[];
+  onChange: (next: K[], removed?: K) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <p className="text-lg font-bold">Filtrar por</p>
+      <div role="group" aria-label="Filtrar por" className="flex flex-wrap gap-2">
+        {options.map((o) => {
+          const on = active.includes(o.key);
+          return (
+            <button
+              key={o.key}
+              type="button"
+              aria-pressed={on}
+              className={`${fChip(on)} min-h-12 px-3`}
+              onClick={() =>
+                on
+                  ? onChange(
+                      active.filter((x) => x !== o.key),
+                      o.key,
+                    )
+                  : onChange([...active, o.key])
+              }
+            >
+              {on ? "✓ " : "+ "}
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-base text-muted-foreground">
+        Toque para ligar ou tirar um filtro. Sem nenhum, o relatório mostra tudo.
+      </p>
+    </div>
+  );
+}

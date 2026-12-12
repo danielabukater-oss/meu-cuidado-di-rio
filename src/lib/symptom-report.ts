@@ -319,11 +319,15 @@ const br = (n: number | null) => (n == null ? "—" : String(n).replace(".", ","
 const brDay = (k: string) => k.split("-").reverse().join("/");
 
 /** Relatório da parte "Como estou" com os filtros: resumo, gráficos e exportações. */
+/** Filtros que a pessoa ligou em "Filtrar por" (o relatório mostra só o que tem a ver). */
+export type SymFocus = "sintoma" | "regiao" | "intensidade" | "situacao";
+
 export function symptomReport(
   rows: SymRow[],
   vitals: VitalRep[],
   f: SymFilters,
   now = new Date(),
+  focus: SymFocus[] = [],
 ): Report {
   const all = normalizeRows(rows);
   const filtered = filterRows(all, f);
@@ -333,10 +337,13 @@ export function symptomReport(
     Math.round(
       (new Date(`${f.to}T12:00`).getTime() - new Date(`${f.from}T12:00`).getTime()) / 86400000,
     ) + 1;
-  const vit = vitals.filter((v) => {
-    const d = dayKey(new Date(v.medido_em));
-    return d >= f.from && d <= f.to;
-  });
+  // Com algum filtro de sintoma ligado, o relatório fica só nos sintomas (sem medições).
+  const vit = focus.length
+    ? []
+    : vitals.filter((v) => {
+        const d = dayKey(new Date(v.medido_em));
+        return d >= f.from && d <= f.to;
+      });
   const base = healthReport(filtered, vit, Math.max(1, days), end);
   const entries = groupEntries(filtered);
   const daily = dailyIntensity(filtered, f.from, f.to);
@@ -377,6 +384,20 @@ export function symptomReport(
     },
     ...base.charts.slice(2),
   ];
+  // Só os gráficos de cada filtro ligado (+ os gerais: quantidade, dia da semana, período).
+  const ONLY: Record<string, SymFocus> = {
+    "Intensidade média por dia": "intensidade",
+    "Intensidade máxima por dia": "intensidade",
+    "Frequência de cada sintoma": "sintoma",
+    "Regiões mais afetadas": "regiao",
+    "Situações que apareceram junto (registros)": "situacao",
+  };
+  const shown = focus.length
+    ? charts.filter((c) => {
+        const k = ONLY[c.title];
+        return k ? focus.includes(k) : true;
+      })
+    : charts;
   const summary = [
     ...base.summary,
     `Últimos 7 dias: ${cmp.last7.n} ocorrência(s), intensidade média ${br(cmp.last7.avg)}. Últimos 30 dias: ${br(cmp.last30PerWeek.n)} por semana, intensidade média ${br(cmp.last30PerWeek.avg)}.`,
@@ -426,8 +447,14 @@ export function symptomReport(
   return {
     ...base,
     period: `${brDay(f.from)} a ${brDay(f.to)}`,
-    summary,
-    charts,
-    sheets,
+    summary:
+      focus.length && !focus.includes("situacao")
+        ? summary.filter((t) => !sit.some((x) => t.startsWith(`${x.factor}:`)))
+        : summary,
+    charts: shown,
+    sheets:
+      focus.length && !focus.includes("situacao")
+        ? sheets.filter((x) => x.name !== "Situações")
+        : sheets,
   };
 }

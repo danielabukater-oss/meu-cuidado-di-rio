@@ -175,4 +175,33 @@ describe("como estou — escala 0 a 5 na tela (banco 0 a 10)", () => {
     expect(sheet.rows[0]?.[4]).toBe("Intensidade (0-5)");
     expect(sheet.rows[1]?.[4]).toBe(4);
   });
+  it("Filtrar por: só o que foi ligado aparece (e sem medições)", () => {
+    const f = {
+      from: "2026-12-01",
+      to: "2026-12-11",
+      symptoms: [],
+      regions: [],
+      factors: [],
+      intensity: "all" as const,
+    };
+    const vit = [
+      {
+        tipo: "pressao",
+        valor: 130,
+        valor2: 85,
+        unidade: "mmHg",
+        medido_em: "2026-12-05T09:00:00",
+      },
+    ];
+    const all = symptomReport([row({ intensity: 6 })], vit, f, new Date(2026, 11, 11));
+    const only = symptomReport([row({ intensity: 6 })], vit, f, new Date(2026, 11, 11), [
+      "situacao",
+    ]);
+    const t = (r: typeof all) => r.charts.map((c) => c.title);
+    expect(t(all)).toContain("Regiões mais afetadas");
+    expect(t(only)).not.toContain("Regiões mais afetadas");
+    expect(t(only)).not.toContain("Intensidade média por dia");
+    expect(t(only)).toContain("Situações que apareceram junto (registros)");
+    expect(only.summary.join(" ")).not.toContain("130/85");
+  });
 });

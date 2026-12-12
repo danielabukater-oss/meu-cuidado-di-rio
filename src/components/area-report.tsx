@@ -18,7 +18,10 @@ import { normalizeRows } from "@/lib/symptom-report";
 import { profileQuery } from "@/lib/profile";
 import { logEvent } from "@/lib/logger";
 import { addDays, dayKey } from "@/lib/med-schedule";
-import { PeriodFold } from "@/components/report-filters";
+import { ChoiceFold, FilterBy, PeriodFold } from "@/components/report-filters";
+import { doctorKey } from "@/lib/appointments";
+import { doctorChips } from "@/lib/appt-history";
+import { ACTS, actOf } from "@/lib/activities";
 import { spanDays } from "@/lib/report-period";
 import type { Appt } from "@/lib/appointments";
 import {
@@ -52,17 +55,15 @@ export function AreaReport({ area }: { area: AreaKey }) {
   const [to, setTo] = useState(today);
   const picker =
     area !== "familia" ? (
-      <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
-        <PeriodFold
-          from={from}
-          to={to}
-          today={today}
-          onChange={(f, t) => {
-            setFrom(f);
-            setTo(t);
-          }}
-        />
-      </section>
+      <PeriodFold
+        from={from}
+        to={to}
+        today={today}
+        onChange={(f, t) => {
+          setFrom(f);
+          setTo(t);
+        }}
+      />
     ) : null;
   return (
     <AreaData
@@ -142,23 +143,101 @@ function HealthArea({ days, extra }: { days: number } & Extra) {
 
 function ApptsArea({ days, until, extra }: { days: number; until?: string | undefined } & Extra) {
   const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
+  const [focus, setFocus] = useState<"medico"[]>([]);
+  const [docs, setDocs] = useState<string[]>([]);
+  const all = q.data ?? [];
+  const list = docs.length
+    ? all.filter((a) => docs.includes(doctorKey(a.doctor) || a.doctor))
+    : all;
+  const filters = (
+    <>
+      <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
+        {extra}
+        <FilterBy<"medico">
+          options={[{ key: "medico", label: "Médico" }]}
+          active={focus}
+          onChange={(next, removed) => {
+            setFocus(next);
+            if (removed) setDocs([]);
+          }}
+        />
+        {focus.includes("medico") ? (
+          <ChoiceFold
+            title="Médico"
+            all="Todos"
+            options={doctorChips(all).map((d) => ({ value: d.key, label: d.label }))}
+            value={docs}
+            onChange={setDocs}
+          />
+        ) : null}
+      </section>
+    </>
+  );
   return (
     <DataState q={q}>
-      <ReportView
-        report={apptsReport(upTo(q.data ?? [], until), days, endAt(until))}
-        extra={extra}
-      />
+      <ReportView report={apptsReport(upTo(list, until), days, endAt(until))} extra={filters} />
     </DataState>
   );
 }
 
+type ActFocus = "tipo" | "atividade";
+
 function ActsArea({ days, until, extra }: { days: number; until?: string | undefined } & Extra) {
   const q = useList<ActivityRep & { id: string }>("activities", { order: "starts_at" });
+  const [focus, setFocus] = useState<ActFocus[]>([]);
+  const [groups, setGroups] = useState<string[]>([]);
+  const [kinds, setKinds] = useState<string[]>([]);
+  const list = (q.data ?? []).filter(
+    (a) =>
+      (!groups.length || groups.includes(actOf(a.kind).g)) &&
+      (!kinds.length || kinds.includes(a.kind)),
+  );
+  const filters = (
+    <>
+      <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
+        {extra}
+        <FilterBy<ActFocus>
+          options={[
+            { key: "tipo", label: "Exercício ou encontro" },
+            { key: "atividade", label: "Atividade" },
+          ]}
+          active={focus}
+          onChange={(next, removed) => {
+            setFocus(next);
+            if (removed === "tipo") setGroups([]);
+            if (removed === "atividade") setKinds([]);
+          }}
+        />
+        {focus.includes("tipo") ? (
+          <ChoiceFold
+            title="Exercício ou encontro"
+            all="Os dois"
+            multiple={false}
+            options={[
+              { value: "exercicio", label: "Exercício" },
+              { value: "encontro", label: "Encontros" },
+            ]}
+            value={groups}
+            onChange={setGroups}
+          />
+        ) : null}
+        {focus.includes("atividade") ? (
+          <ChoiceFold
+            title="Atividade"
+            all="Todas"
+            options={ACTS.map((x) => ({ value: x.k, label: `${x.e} ${x.t}` }))}
+            value={kinds}
+            onChange={setKinds}
+          />
+        ) : null}
+      </section>
+    </>
+  );
   return (
     <DataState q={q}>
       <ReportView
-        report={activitiesReport(upTo(q.data ?? [], until), days, endAt(until))}
-        extra={extra}
+        report={activitiesReport(upTo(list, until), days, endAt(until))}
+        extra={filters}
       />
     </DataState>
   );

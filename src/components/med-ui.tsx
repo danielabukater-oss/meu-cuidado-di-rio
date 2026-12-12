@@ -2,7 +2,7 @@
 // e no Relatório de remédios (área Relatórios).
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Clock, X } from "lucide-react";
-import { ChoiceFold, PeriodFold } from "@/components/report-filters";
+import { ChoiceFold, FilterBy, PeriodFold } from "@/components/report-filters";
 import { STATE_TEXT, summarize, type DoseEntry, type DoseState } from "@/lib/med-doses";
 
 /** Relógio da tela: atualiza a cada minuto (a Agenda vira o dia sozinha à meia-noite). */
@@ -71,6 +71,11 @@ export function FilterPanel({
   /** Opções de período (padrão: 7, 15, 30, 60 e 90 dias). */
   days?: readonly number[] | undefined;
 }) {
+  type K = "remedio" | "situacao";
+  const [focus, setFocus] = useState<K[]>(() => [
+    ...(f.medIds.length ? (["remedio"] as const) : []),
+    ...(f.states.length ? (["situacao"] as const) : []),
+  ]);
   return (
     <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
       <PeriodFold
@@ -80,20 +85,36 @@ export function FilterPanel({
         days={days}
         onChange={(from, to) => set({ ...f, from, to })}
       />
-      <ChoiceFold
-        title="Remédios"
-        all="Todos"
-        options={meds.map((m) => ({ value: m.id, label: m.name }))}
-        value={f.medIds}
-        onChange={(medIds) => set({ ...f, medIds })}
+      <FilterBy<K>
+        options={[
+          { key: "remedio", label: "Remédio" },
+          { key: "situacao", label: "Situação" },
+        ]}
+        active={focus}
+        onChange={(next, removed) => {
+          setFocus(next);
+          if (removed === "remedio") set({ ...f, medIds: [] });
+          if (removed === "situacao") set({ ...f, states: [] });
+        }}
       />
-      <ChoiceFold
-        title="Situação"
-        all="Todas"
-        options={STATES.map((st) => ({ value: st, label: STATE_TEXT[st] }))}
-        value={f.states}
-        onChange={(states) => set({ ...f, states: states as DoseState[] })}
-      />
+      {focus.includes("remedio") ? (
+        <ChoiceFold
+          title="Remédios"
+          all="Todos"
+          options={meds.map((m) => ({ value: m.id, label: m.name }))}
+          value={f.medIds}
+          onChange={(medIds) => set({ ...f, medIds })}
+        />
+      ) : null}
+      {focus.includes("situacao") ? (
+        <ChoiceFold
+          title="Situação"
+          all="Todas"
+          options={STATES.map((st) => ({ value: st, label: STATE_TEXT[st] }))}
+          value={f.states}
+          onChange={(states) => set({ ...f, states: states as DoseState[] })}
+        />
+      ) : null}
     </section>
   );
 }
