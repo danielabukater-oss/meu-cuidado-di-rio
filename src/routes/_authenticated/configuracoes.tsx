@@ -17,9 +17,11 @@ import {
   Plus,
   Users,
   ClipboardList,
+  ChevronUp,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
+import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { HealthSync } from "@/components/health-sync";
 import { InstallButton } from "@/components/install-button";
 import { UpdateButton } from "@/components/update-button";
@@ -71,12 +73,66 @@ function Section({
   );
 }
 
-const Info = ({ label, value }: { label: string; value: string | null | undefined }) => (
-  <p className="text-lg">
+/**
+ * Caixa do perfil que abre e fecha: fechada mostra o resumo do que está preenchido;
+ * aberta mostra o formulário. Ao salvar, fecha de novo (tela curta).
+ */
+function Fold({
+  title,
+  icon,
+  summary,
+  open,
+  onToggle,
+  children,
+  editLabel = "Editar",
+}: {
+  title: string;
+  icon: ReactNode;
+  summary: ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+  editLabel?: string;
+}) {
+  return (
+    <section className="rounded-3xl border-2 bg-card">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="press block w-full p-4 text-left"
+      >
+        <span className="flex items-center gap-3">
+          <span className="shrink-0 [&_svg]:size-8">{icon}</span>
+          <span className="min-w-0 flex-1 text-2xl font-bold leading-tight">{title}</span>
+          <span className="flex shrink-0 items-center gap-1 rounded-xl border-2 px-2 py-1 text-base font-bold text-primary">
+            {open ? (
+              <>
+                Fechar <ChevronUp className="size-5" aria-hidden />
+              </>
+            ) : (
+              <>
+                <Pencil className="size-5" aria-hidden /> {editLabel}
+              </>
+            )}
+          </span>
+        </span>
+        {!open ? <span className="mt-2 block space-y-0.5 text-lg">{summary}</span> : null}
+      </button>
+      {open ? <div className="space-y-4 border-t-2 p-4">{children}</div> : null}
+    </section>
+  );
+}
+
+const Line = ({ label, value }: { label: string; value: string | null | undefined }) => (
+  <span className="block">
     <span className="text-muted-foreground">{label}: </span>
-    <b>{value || "não informado"}</b>
-  </p>
+    <b className={value ? "" : "font-semibold text-muted-foreground"}>{value || "não informado"}</b>
+  </span>
 );
+
+const fmtPhone = (d?: string | null) =>
+  d && d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : (d ?? null);
 
 function Perfil() {
   const { data: p, isLoading } = useQuery(profileQuery);
@@ -138,16 +194,40 @@ function Perfil() {
     : null;
 
   return (
-    <Screen title="Meu perfil" back mod="neutro" icon={UserRound}>
-      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-3 gap-2">
+    <Screen
+      title="Meu perfil"
+      back
+      mod="neutro"
+      icon={UserRound}
+      voice={false}
+      tabs={
+        <ModuleTabs label="Ajustes do perfil">
+          {(
+            [
+              ["leitura", "Leitura", Type],
+              ["app", "App e conta", Settings2],
+            ] as const
+          ).map(([k, t, I]) => (
+            <Link
+              key={k}
+              to="/configuracoes"
+              search={{ aba: k }}
+              aria-current={aba === k ? "page" : undefined}
+              className={tabCls(aba === k)}
+            >
+              <I aria-hidden /> {t}
+            </Link>
+          ))}
+        </ModuleTabs>
+      }
+    >
+      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-4 gap-2">
         {(
           [
             ["dados", "Meus dados", UserRound],
             ["saude", "Saúde", Droplet],
             ["familia", "Família", Users],
             ["registros", "Meus registros", ClipboardList],
-            ["leitura", "Leitura", Type],
-            ["app", "App e conta", Settings2],
           ] as const
         ).map(([k, t, I]) => (
           <Link
@@ -155,9 +235,9 @@ function Perfil() {
             to="/configuracoes"
             search={{ aba: k }}
             aria-current={aba === k ? "page" : undefined}
-            className={`press flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 text-center text-sm font-bold leading-tight ${aba === k ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}
+            className={`press flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1 text-center text-sm font-bold leading-tight ${aba === k ? "border-primary bg-primary text-primary-foreground shadow-md" : "bg-card"}`}
           >
-            <I className="size-6" aria-hidden /> {t}
+            <I className="size-7" aria-hidden /> {t}
           </Link>
         ))}
       </nav>
@@ -167,73 +247,74 @@ function Perfil() {
         {aba === "dados" ? (
           <>
             {/* Meus dados */}
-            <Section title="Meus dados" icon={<UserRound aria-hidden />}>
-              {editing === "dados" ? (
-                <form
-                  className="space-y-4"
-                  noValidate
-                  onSubmit={(e: FormEvent<HTMLFormElement>) => {
-                    e.preventDefault();
-                    const f = new FormData(e.currentTarget);
-                    const name = String(f.get("name") ?? "").trim();
-                    if (name.length < 2) return setMsg({ ok: false, t: "Escreva o nome." });
-                    void updateProfile({
-                      full_name: name,
-                      birth_date: String(f.get("birth") ?? "") || null,
-                    });
-                    void health
-                      .save({
-                        phone: String(f.get("phone") ?? "").replace(/\D/g, "") || null,
-                        address: String(f.get("address") ?? "").trim() || null,
-                      })
-                      .catch(() => undefined);
-                  }}
-                >
-                  <Field
-                    id="name"
-                    name="name"
-                    label="Nome"
-                    defaultValue={p.full_name ?? ""}
-                    autoComplete="name"
-                  />
-                  <Field
-                    id="birth"
-                    name="birth"
-                    type="date"
-                    label="Data de nascimento"
-                    defaultValue={p.birth_date ?? ""}
-                  />
-                  <Field
-                    id="phone"
-                    name="phone"
-                    type="tel"
-                    inputMode="numeric"
-                    label="Meu celular com DDD"
-                    defaultValue={h.phone ?? ""}
-                  />
-                  <Field
-                    id="address"
-                    name="address"
-                    label="Endereço (ajuda no SOS)"
-                    defaultValue={h.address ?? ""}
-                  />
-                  <BigButton type="submit">Salvar</BigButton>
-                  <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
-                    Cancelar
-                  </BigButton>
-                </form>
-              ) : (
+            <Fold
+              title="Meus dados"
+              icon={<UserRound aria-hidden />}
+              open={editing === "dados"}
+              onToggle={() => setEditing(editing === "dados" ? null : "dados")}
+              summary={
                 <>
-                  <Info label="Nome" value={p.full_name} />
-                  <Info label="Idade" value={age != null ? `${age} anos` : null} />
-                  <Info label="Celular" value={h.phone} />
-                  <Info label="Endereço" value={h.address} />
-                  <BigButton variant="outline" onClick={() => setEditing("dados")}>
-                    <Pencil aria-hidden /> Editar meus dados
-                  </BigButton>
+                  <Line label="Nome" value={p.full_name} />
+                  <Line label="Idade" value={age != null ? `${age} anos` : null} />
+                  <Line label="Celular" value={fmtPhone(h.phone)} />
+                  <Line label="Endereço" value={h.address} />
                 </>
-              )}
-            </Section>
+              }
+            >
+              <form
+                className="space-y-4"
+                noValidate
+                onSubmit={(e: FormEvent<HTMLFormElement>) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  const name = String(f.get("name") ?? "").trim();
+                  if (name.length < 2) return setMsg({ ok: false, t: "Escreva o nome." });
+                  void updateProfile({
+                    full_name: name,
+                    birth_date: String(f.get("birth") ?? "") || null,
+                  });
+                  void health
+                    .save({
+                      phone: String(f.get("phone") ?? "").replace(/\D/g, "") || null,
+                      address: String(f.get("address") ?? "").trim() || null,
+                    })
+                    .catch(() => undefined);
+                }}
+              >
+                <Field
+                  id="name"
+                  name="name"
+                  label="Nome"
+                  defaultValue={p.full_name ?? ""}
+                  autoComplete="name"
+                />
+                <Field
+                  id="birth"
+                  name="birth"
+                  type="date"
+                  label="Data de nascimento"
+                  defaultValue={p.birth_date ?? ""}
+                />
+                <Field
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="numeric"
+                  label="Meu celular com DDD"
+                  defaultValue={h.phone ?? ""}
+                />
+                <Field
+                  id="address"
+                  name="address"
+                  label="Endereço (ajuda no SOS)"
+                  defaultValue={h.address ?? ""}
+                />
+                <BigButton type="submit">Salvar</BigButton>
+                <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
+                  Cancelar
+                </BigButton>
+              </form>
+            </Fold>
           </>
         ) : null}
         {aba === "familia" ? <FamilyContacts voz={search.voz === 1} /> : null}
@@ -243,111 +324,101 @@ function Perfil() {
             {/* Peso, altura e IMC (o peso entra no Histórico de Como estou) */}
             <BodyMeasures />
             {/* Ficha de saúde */}
-            <Section
+            <Fold
               title="Ficha de saúde"
               icon={<Droplet className="text-destructive" aria-hidden />}
+              open={editing === "saude"}
+              onToggle={() => setEditing(editing === "saude" ? null : "saude")}
+              summary={
+                <>
+                  <Line label="Tipo sanguíneo" value={bloodLongLabel(h)} />
+                  <Line label="Alergias" value={h.allergies.join(", ")} />
+                  <Line label="Doenças / condições" value={h.conditions.join(", ")} />
+                  <Line
+                    label="Plano de saúde"
+                    value={[h.health_plan, h.health_plan_number].filter(Boolean).join(" — ")}
+                  />
+                  <Line label="Recado para emergência" value={h.emergency_notes} />
+                  <span className="block pt-1 text-base text-muted-foreground">
+                    Aparece na tela do SOS, para quem vier ajudar.
+                  </span>
+                </>
+              }
             >
               <DataState q={health.q}>
-                {editing === "saude" ? (
-                  <HealthForm
-                    h={h}
-                    onSave={(v) => void updateHealth(v)}
-                    onCancel={() => setEditing(null)}
-                    saving={health.saving}
-                  />
-                ) : (
-                  <>
-                    <p className="text-2xl">
-                      <span className="text-muted-foreground">Tipo sanguíneo: </span>
-                      <b>{bloodLongLabel(h) ?? "não informado"}</b>
-                    </p>
-                    <Info label="Alergias" value={h.allergies.join(", ")} />
-                    <Info label="Doenças / condições" value={h.conditions.join(", ")} />
-                    <Info
-                      label="Plano de saúde"
-                      value={[h.health_plan, h.health_plan_number].filter(Boolean).join(" — ")}
-                    />
-                    <Info label="Recado para emergência" value={h.emergency_notes} />
-                    <p className="text-base text-muted-foreground">
-                      Esta ficha aparece na tela do SOS, para quem vier ajudar.
-                    </p>
-                    <BigButton variant="outline" onClick={() => setEditing("saude")}>
-                      <Pencil aria-hidden /> Editar ficha de saúde
-                    </BigButton>
-                  </>
-                )}
+                <HealthForm
+                  h={h}
+                  onSave={(v) => void updateHealth(v)}
+                  onCancel={() => setEditing(null)}
+                  saving={health.saving}
+                />
               </DataState>
-            </Section>
+            </Fold>
           </>
         ) : null}
         {aba === "dados" ? (
           <>
             {/* Contato SOS */}
-            <Section
+            <Fold
               title="Contato do SOS"
               icon={<Siren className="text-destructive" aria-hidden />}
-            >
-              {editing === "sos" ? (
-                <form
-                  className="space-y-4"
-                  noValidate
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const f = new FormData(e.currentTarget);
-                    const phone = String(f.get("ephone") ?? "").replace(/\D/g, "");
-                    if (phone && (phone.length < 10 || phone.length > 11))
-                      return setMsg({
-                        ok: false,
-                        t: "Celular com DDD, por exemplo 15 99876-5432.",
-                      });
-                    void updateProfile({
-                      emergency_name: String(f.get("ename") ?? "").trim() || null,
-                      emergency_phone: phone || null,
-                    });
-                    void logEvent("info", "Ação: contato do SOS alterado");
-                  }}
-                >
-                  <Field
-                    id="ename"
-                    name="ename"
-                    label="Nome (ex.: Filha Ana)"
-                    defaultValue={p.emergency_name ?? ""}
-                  />
-                  <Field
-                    id="ephone"
-                    name="ephone"
-                    type="tel"
-                    inputMode="numeric"
-                    label="Celular com DDD"
-                    defaultValue={p.emergency_phone ?? ""}
-                  />
-                  <BigButton type="submit">Salvar</BigButton>
-                  <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
-                    Cancelar
-                  </BigButton>
-                </form>
-              ) : (
+              open={editing === "sos"}
+              onToggle={() => setEditing(editing === "sos" ? null : "sos")}
+              summary={
                 <>
-                  <Info
+                  <Line
                     label="Principal"
                     value={
-                      p.emergency_name ? `${p.emergency_name} — ${p.emergency_phone ?? ""}` : null
+                      p.emergency_name
+                        ? `${p.emergency_name} — ${fmtPhone(p.emergency_phone) ?? ""}`
+                        : null
                     }
                   />
-                  <div className="grid grid-cols-2 gap-2">
-                    <BigButton variant="outline" onClick={() => setEditing("sos")}>
-                      <Pencil aria-hidden /> Editar
-                    </BigButton>
-                    <Link
-                      to="/familia"
-                      className="press inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-primary px-3 text-lg font-bold text-primary"
-                    >
-                      Mais pessoas
-                    </Link>
-                  </div>
+                  <span className="block pt-1 text-base text-muted-foreground">
+                    Mais pessoas: aba Família.
+                  </span>
                 </>
-              )}
-            </Section>
+              }
+            >
+              <form
+                className="space-y-4"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  const phone = String(f.get("ephone") ?? "").replace(/\D/g, "");
+                  if (phone && (phone.length < 10 || phone.length > 11))
+                    return setMsg({
+                      ok: false,
+                      t: "Celular com DDD, por exemplo 15 99876-5432.",
+                    });
+                  void updateProfile({
+                    emergency_name: String(f.get("ename") ?? "").trim() || null,
+                    emergency_phone: phone || null,
+                  });
+                  void logEvent("info", "Ação: contato do SOS alterado");
+                }}
+              >
+                <Field
+                  id="ename"
+                  name="ename"
+                  label="Nome (ex.: Filha Ana)"
+                  defaultValue={p.emergency_name ?? ""}
+                />
+                <Field
+                  id="ephone"
+                  name="ephone"
+                  type="tel"
+                  inputMode="numeric"
+                  label="Celular com DDD"
+                  defaultValue={p.emergency_phone ?? ""}
+                />
+                <BigButton type="submit">Salvar</BigButton>
+                <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
+                  Cancelar
+                </BigButton>
+              </form>
+            </Fold>
           </>
         ) : null}
         {aba === "leitura" ? (

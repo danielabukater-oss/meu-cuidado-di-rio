@@ -329,3 +329,34 @@ describe("Perfil → Meus registros", () => {
     expect(db["symptom_logs"]!.map((x) => x["id"])).toEqual(["s1"]);
   }, 30000);
 });
+
+describe("Perfil", () => {
+  it("Leitura e App no topo; caixas que abrem para editar e fecham ao salvar", async () => {
+    db["profiles"] = [{ id: "u1", full_name: "Maria Silva", consent_at: "2026-01-01T00:00:00Z" }];
+    await open("/configuracoes");
+    const top = await screen.findByRole(
+      "navigation",
+      { name: "Ajustes do perfil" },
+      { timeout: 5000 },
+    );
+    expect(
+      within(top)
+        .getAllByRole("link")
+        .map((l) => l.textContent?.trim()),
+    ).toEqual(["Leitura", "App e conta"]);
+    expect(
+      within(screen.getByRole("navigation", { name: "Partes do perfil" }))
+        .getAllByRole("link")
+        .map((l) => l.textContent?.trim()),
+    ).toEqual(["Meus dados", "Saúde", "Família", "Meus registros"]);
+    // Fechada: só o resumo.
+    expect(screen.getByText("Maria Silva")).toBeTruthy();
+    expect(screen.queryByLabelText("Nome")).toBeNull();
+    await click(screen.getByRole("button", { name: /Meus dados/ }));
+    const nome = screen.getByLabelText("Nome") as HTMLInputElement;
+    fireEvent.change(nome, { target: { value: "Maria Souza" } });
+    await click(screen.getByRole("button", { name: "Salvar" }));
+    await screen.findByText(/Pronto, salvo!/, {}, { timeout: 5000 });
+    await waitFor(() => expect(screen.queryByLabelText("Nome")).toBeNull());
+  }, 30000);
+});
