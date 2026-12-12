@@ -140,10 +140,10 @@ afterEach(cleanup);
 const menu = () => screen.getByRole("navigation", { name: "Menu principal" });
 
 describe("Navegação", () => {
-  it("barra de baixo com Relatórios no meio e menu (☰) no topo de cada parte", async () => {
+  it("barra de baixo com Relatórios no meio e casinha no topo de cada parte", async () => {
     for (const path of ["/remedios", "/como-estou", "/consultas", "/familia", "/relatorios"]) {
       await open(path);
-      await screen.findByRole("button", { name: "Abrir o menu" }, { timeout: 5000 });
+      await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
       const links = within(menu())
         .getAllByRole("link")
         .map((l) => l.textContent?.trim());
@@ -151,29 +151,6 @@ describe("Navegação", () => {
       cleanup();
     }
   }, 60000);
-
-  it("menu lateral: Início e a árvore das partes, com grupos que abrem e fecham", async () => {
-    await open("/como-estou");
-    await act(async () => {
-      fireEvent.click(
-        await screen.findByRole("button", { name: "Abrir o menu" }, { timeout: 5000 }),
-      );
-    });
-    const dlg = screen.getByRole("dialog", { name: "Menu do Cuidar+" });
-    expect(within(dlg).getByRole("link", { name: /Início/ })).toBeTruthy();
-    // A parte atual já vem aberta
-    expect(within(dlg).getByRole("link", { name: /Se sentindo/ })).toBeTruthy();
-    const remedios = within(dlg).getByRole("button", { name: /Meus remédios/ });
-    expect(remedios.getAttribute("aria-expanded")).toBe("false");
-    await act(async () => {
-      fireEvent.click(remedios);
-    });
-    expect(within(dlg).getByRole("link", { name: /Agenda de hoje/ })).toBeTruthy();
-    await act(async () => {
-      fireEvent.click(within(dlg).getByRole("button", { name: /Fechar$/ }));
-    });
-    expect(screen.queryByRole("dialog")).toBeNull();
-  }, 30000);
 
   it("as partes não têm mais a aba Relatórios", async () => {
     for (const [path, label] of [

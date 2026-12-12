@@ -1,7 +1,7 @@
 import type { ReactNode, ButtonHTMLAttributes } from "react";
-import { CheckCircle2, AlertTriangle, Loader2, type LucideIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { CheckCircle2, AlertTriangle, Home, Loader2, type LucideIcon } from "lucide-react";
 import { VoiceFirst } from "@/components/voice-first";
-import { AppMenu } from "@/components/app-menu";
 import type { ModKey } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
@@ -71,10 +71,18 @@ export function Screen({
   return (
     <div className={cn("mx-auto w-full max-w-xl", mod ? `mod-${mod}` : "")}>
       {back || tabs ? (
-        // Fica fixo no topo ao rolar: menu (☰, com o Início) + abas da parte.
+        // Fica fixo no topo ao rolar: casinha (volta ao início) + abas da parte.
         <div className="sticky top-0 z-30 flex items-stretch gap-2 border-b-2 bg-background/95 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] shadow-sm backdrop-blur">
-          {/* ☰ Menu: Início + todas as partes do app (no lugar da casinha). */}
-          {back ? <AppMenu /> : null}
+          {back ? (
+            <Link
+              to="/app"
+              aria-label="Voltar para o início"
+              className="press flex min-h-16 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 bg-card text-sm font-bold"
+            >
+              <Home className="size-7" aria-hidden />
+              Início
+            </Link>
+          ) : null}
           {tabs ? <div className="min-w-0 flex-1">{tabs}</div> : null}
         </div>
       ) : null}

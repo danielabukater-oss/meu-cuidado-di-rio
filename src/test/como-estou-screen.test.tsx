@@ -217,6 +217,27 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
     expect(screen.getByText(/1 registro\(s\) · mais forte 3\/5/)).toBeTruthy();
     expect(screen.getByText("Observação: depois do almoço")).toBeTruthy();
     expect(screen.getByText("Junto com: Dormi mal")).toBeTruthy();
+    // Histórico: sem o botão "Se sentindo" no fim; calendário do mês e filtros.
+    // (só fica a aba "Se sentindo" lá em cima)
+    expect(screen.getAllByRole("link", { name: /Se sentindo/ })).toHaveLength(1);
+    expect(screen.getByRole("grid", { name: /Calendário de/ })).toBeTruthy();
+    expect(screen.getByText(/Tontura: 1 vez em 1 dia/)).toBeTruthy();
+    await click(
+      within(screen.getByRole("group", { name: "O que mostrar" })).getByRole("button", {
+        name: "Se sentindo",
+      }),
+    );
+    await click(
+      within(screen.getByRole("group", { name: "Quais sintomas" })).getByRole("button", {
+        name: /Tontura/,
+      }),
+    );
+    expect(screen.queryByText(/Dor de cabeça: 1 vez/)).toBeNull();
+    await click(
+      within(screen.getByRole("group", { name: "O que mostrar" })).getByRole("button", {
+        name: "Tudo",
+      }),
+    );
 
     await click(screen.getByRole("button", { name: /Editar/ }));
     await screen.findByText("Corrigir o registro");

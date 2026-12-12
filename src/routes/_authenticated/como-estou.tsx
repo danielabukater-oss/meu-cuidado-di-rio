@@ -26,10 +26,9 @@ import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { isMissing, useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { addDays, dayKey } from "@/lib/med-schedule";
-import { brDate } from "@/lib/med-doses";
+import { dayTitle } from "@/lib/med-doses";
 import {
   WELL,
-  countBy,
   editPlan,
   entryRows,
   groupByDay,
@@ -44,6 +43,31 @@ import {
   type Entry,
   type SymRow,
 } from "@/lib/symptom-report";
+import {
+  calendarDays,
+  colorMap,
+  daysSoFar,
+  filterSym,
+  filterVit,
+  historySummary,
+  inMonth,
+  markOfVital,
+  monthOf,
+  monthRange,
+  monthTitle,
+  symptomKeys,
+  vitalKeys,
+  vitalSeries,
+  VITAL_NAMES,
+  type HistFilter,
+} from "@/lib/health-history";
+import {
+  HistFilterBar,
+  Legend,
+  MonthCalendar,
+  MonthNav,
+  VitalLine,
+} from "@/components/health-calendar";
 import { ALERT, FACTORS, REGIONS, SYMPTOMS, SYM_NAMES } from "@/lib/symptom-options";
 import { AGO, hhmm, resolveWhen, whenFromDate, whenText, type When } from "@/lib/symptom-when";
 import {
@@ -826,34 +850,78 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
   );
 }
 
-// ---------- Histórico: cartões por dia (como no Histórico dos remédios) ----------
-
-const HIST_PERIODS = [
-  { days: 7, label: "7 dias" },
-  { days: 30, label: "30 dias" },
-  { days: 90, label: "3 meses" },
-];
+// ---------- Histórico: calendário do mês, filtros, resumo e linhas por dia ----------
 
 function Historico() {
   const today = dayKey(new Date());
-  const [days, setDays] = useState(30);
-  const from = addDays(today, -(days - 1));
+  const thisMonth = monthOf(today);
+  const [ym, setYm] = useState(thisMonth);
+  const [f, setF] = useState<HistFilter>({ cat: "tudo", keys: [] });
+  const [selDay, setSelDay] = useState<string | null>(null);
+  const { first, last } = monthRange(ym);
+  // Um dia de folga em cada ponta (fuso); o corte certo é feito pelo dia local.
+  const gte = `${addDays(first, -1)}T00:00`;
+  const lte = `${addDays(last, 1)}T23:59:59`;
   const sym = useList<SymptomRow>("symptom_logs", {
     order: "logged_at",
     all: true,
-    filters: [{ col: "logged_at", op: "gte", val: `${from}T00:00` }],
+    filters: [
+      { col: "logged_at", op: "gte", val: gte },
+      { col: "logged_at", op: "lte", val: lte },
+    ],
+  });
+  const vit = useList<VitalRow>("vital_signs", {
+    order: "medido_em",
+    all: true,
+    filters: [
+      { col: "medido_em", op: "gte", val: gte },
+      { col: "medido_em", op: "lte", val: lte },
+    ],
   });
   const { remove } = useSave("symptom_logs");
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<Entry | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const rows = useMemo(
-    () => normalizeRows(sym.data ?? []).filter((r) => dayKey(new Date(r.logged_at)) >= from),
-    [sym.data, from],
+
+  // Tudo do mês (para cores e botões de filtro) e o que passa no filtro.
+  const allSym = useMemo(
+    () => inMonth(normalizeRows(sym.data ?? []), ym, (r) => r.logged_at),
+    [sym.data, ym],
   );
-  const groups = groupByDay(groupEntries(rows), today);
-  const top = countBy(rows, (r) => r.symptom).slice(0, 3);
-  const isOpen = (k: string, i: number) => openDays[k] ?? i === 0;
+  const vitErr = vit.error && isMissing(vit.error) ? null : vit.error;
+  const allVit = useMemo(() => inMonth(vit.data ?? [], ym, (r) => r.medido_em), [vit.data, ym]);
+  const symMarks = symptomKeys(allSym).map((k) => ({ key: k, label: k, cat: "sentir" as const }));
+  const vitMarks = vitalKeys(allVit).map(markOfVital);
+  const colors = colorMap([...symMarks, ...vitMarks].map((m) => m.key));
+  const fSym = filterSym(allSym, f);
+  const fVit = filterVit(allVit, f);
+  const cal = calendarDays(fSym, fVit);
+  const legend = [...symMarks, ...vitMarks].filter((m) =>
+    Object.values(cal).some((d) => d.marks.some((x) => x.key === m.key)),
+  );
+  const summary = historySummary(fSym, fVit, daysSoFar(ym, today));
+  const oneVital = f.cat === "medir" && f.keys.length === 1 ? (f.keys[0] as VitalKind) : null;
+  const unitOf = (k: VitalKind) => VITAL_FORM.find((x) => x.k === k)?.unit ?? "";
+
+  // Linhas agrupadas por dia (só o dia tocado no calendário, se houver).
+  const inDay = <T,>(rows: T[], at: (r: T) => string) =>
+    selDay ? rows.filter((r) => dayKey(new Date(at(r))) === selDay) : rows;
+  const entryGroups = groupByDay(groupEntries(inDay(fSym, (r) => r.logged_at)), today);
+  const vitByDay = new Map<string, VitalRow[]>();
+  for (const r of inDay(fVit, (x) => x.medido_em)) {
+    const k = dayKey(new Date(r.medido_em));
+    vitByDay.set(k, [...(vitByDay.get(k) ?? []), r]);
+  }
+  const dayList = [...new Set([...entryGroups.map((g) => g.date), ...vitByDay.keys()])].sort(
+    (a, b) => b.localeCompare(a),
+  );
+  const isOpen = (k: string, i: number) => openDays[k] ?? (i === 0 || k === selDay);
+
+  const changeMonth = (m: string) => {
+    setYm(m);
+    setSelDay(null);
+    setOpenDays({});
+  };
 
   if (editing)
     return (
@@ -868,52 +936,94 @@ function Historico() {
     );
 
   return (
-    <DataState q={sym}>
+    <DataState
+      q={{ isLoading: sym.isLoading || vit.isLoading, error: sym.error ?? vitErr ?? null }}
+    >
       <div className="space-y-4">
-        <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
-          {HIST_PERIODS.map((p) => (
-            <button
-              key={p.days}
-              type="button"
-              aria-pressed={p.days === days}
-              className={smallChip(p.days === days)}
-              onClick={() => setDays(p.days)}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
         {msg ? <Success>{msg}</Success> : null}
-        {top.length ? (
+
+        <section className="space-y-3 rounded-2xl border-2 bg-card p-3">
+          <MonthNav ym={ym} maxYm={thisMonth} onChange={changeMonth} />
+          <MonthCalendar
+            ym={ym}
+            days={cal}
+            colors={colors}
+            today={today}
+            selected={selDay}
+            onSelect={setSelDay}
+          />
+          <Legend marks={legend} colors={colors} />
+          <p className="text-base text-muted-foreground">
+            Toque num dia colorido para ver o que teve.
+          </p>
+        </section>
+
+        <HistFilterBar
+          f={f}
+          onChange={(n) => {
+            setF(n);
+            setSelDay(null);
+          }}
+          symptoms={symMarks}
+          vitals={vitMarks}
+          colors={colors}
+        />
+
+        {oneVital ? (
+          <VitalLine
+            title={VITAL_NAMES[oneVital]}
+            unit={unitOf(oneVital)}
+            data={vitalSeries(fVit, oneVital)}
+            color={colors[oneVital] ?? "var(--mod)"}
+          />
+        ) : null}
+
+        {summary.length ? (
           <section className="mod-tint rounded-2xl border-2 mod-edge p-4">
-            <h2 className="text-xl font-bold">Para conversar com o médico</h2>
-            <ul className="mt-2 list-disc pl-6 text-lg">
-              {top.map((t) => (
-                <li key={t.label}>
-                  {t.label}: {t.n} vez(es) de {brDate(from).slice(0, 5)} até hoje
-                  {t.avg ? `, média ${String(t.avg).replace(".", ",")}/10` : ""}
-                </li>
+            <h2 className="text-xl font-bold">Resumo de {monthTitle(ym).toLowerCase()}</h2>
+            <p className="text-base">Bom para mostrar ao médico.</p>
+            <ul className="mt-2 list-disc space-y-1 pl-6 text-lg">
+              {summary.map((t) => (
+                <li key={t}>{t}</li>
               ))}
             </ul>
           </section>
         ) : null}
-        {groups.length === 0 ? <p className="text-xl">Nenhuma anotação neste período.</p> : null}
-        {groups.map((day, i) => {
-          const open = isOpen(day.date, i);
+
+        {selDay ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 mod-edge p-3">
+            <p className="text-lg font-bold">Mostrando só {dayTitle(selDay, today)}</p>
+            <button
+              type="button"
+              className="press min-h-12 rounded-xl border-2 bg-card px-3 text-lg font-bold"
+              onClick={() => setSelDay(null)}
+            >
+              Ver o mês todo
+            </button>
+          </div>
+        ) : null}
+
+        {dayList.length === 0 ? <p className="text-xl">Nenhuma anotação neste mês.</p> : null}
+        {dayList.map((date, i) => {
+          const open = isOpen(date, i);
+          const g = entryGroups.find((x) => x.date === date);
+          const vs = vitByDay.get(date) ?? [];
+          const parts = [
+            g ? `${g.entries.length} registro(s)` : "",
+            g?.max != null ? `mais forte ${g.max}/5` : "",
+            vs.length ? `${vs.length} medição(ões)` : "",
+          ].filter(Boolean);
           return (
-            <section key={day.date} className="rounded-2xl border-2 bg-card">
+            <section key={date} className="rounded-2xl border-2 bg-card">
               <button
                 type="button"
                 aria-expanded={open}
-                onClick={() => setOpenDays({ ...openDays, [day.date]: !open })}
+                onClick={() => setOpenDays({ ...openDays, [date]: !open })}
                 className="press flex w-full items-center gap-3 p-4 text-left"
               >
                 <span className="min-w-0 flex-1 space-y-1">
-                  <span className="block text-xl font-bold">{day.title}</span>
-                  <span className="block text-lg">
-                    {day.entries.length} registro(s)
-                    {day.max != null ? ` · mais forte ${day.max}/5` : ""}
-                  </span>
+                  <span className="block text-xl font-bold">{dayTitle(date, today)}</span>
+                  <span className="block text-lg">{parts.join(" · ")}</span>
                 </span>
                 {open ? (
                   <ChevronUp className="size-8 shrink-0" aria-hidden />
@@ -923,7 +1033,7 @@ function Historico() {
               </button>
               {open ? (
                 <ul className="space-y-2 px-3 pb-3">
-                  {day.entries.map((e) => (
+                  {(g?.entries ?? []).map((e) => (
                     <EntryCard
                       key={e.key}
                       e={e}
@@ -937,14 +1047,36 @@ function Historico() {
                       }}
                     />
                   ))}
+                  {vs
+                    .slice()
+                    .sort((a, b) => b.medido_em.localeCompare(a.medido_em))
+                    .map((r) => (
+                      <li
+                        key={r.id}
+                        className="flex items-center gap-3 rounded-xl border-2 p-3 text-lg"
+                      >
+                        <span
+                          aria-hidden
+                          className="size-4 shrink-0 rounded-sm"
+                          style={{ background: colors[r.tipo] }}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <b>{VITAL_NAMES[r.tipo] ?? r.tipo}:</b> {r.valor}
+                          {r.valor2 != null ? `/${r.valor2}` : ""} {r.unidade}
+                          {r.origem !== "manual" ? (
+                            <span className="text-base text-muted-foreground"> · do celular</span>
+                          ) : null}
+                        </span>
+                        <span className="font-bold tabular-nums">
+                          {hhmm(new Date(r.medido_em)).replace(":", "h")}
+                        </span>
+                      </li>
+                    ))}
                 </ul>
               ) : null}
             </section>
           );
         })}
-        <Link to="/como-estou" search={{ v: "sentir" }} className={bigBtn("primary")}>
-          <Smile aria-hidden /> Se sentindo
-        </Link>
       </div>
     </DataState>
   );
