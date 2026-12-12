@@ -17,10 +17,11 @@ import { useMeds } from "@/lib/meds-data";
 import { normalizeRows } from "@/lib/symptom-report";
 import { profileQuery } from "@/lib/profile";
 import { logEvent } from "@/lib/logger";
-import { dayKey } from "@/lib/med-schedule";
+import { addDays, dayKey } from "@/lib/med-schedule";
+import { PeriodFold } from "@/components/report-filters";
+import { spanDays } from "@/lib/report-period";
 import type { Appt } from "@/lib/appointments";
 import {
-  PERIODS,
   activitiesReport,
   apptsReport,
   familyReport,
@@ -41,51 +42,63 @@ import {
 } from "@/lib/reports";
 import { MIME, downloadBytes, shareFile, shareToWhatsApp } from "@/lib/share-file";
 
-const chip = (on: boolean) =>
-  `press flex min-h-14 items-center justify-center rounded-xl border-2 px-2 text-base font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
-
 /**
- * Aba "Relatório" de cada parte do app: escolhe o período e mostra o resumo, os gráficos
- * e os botões de WhatsApp, PDF e Excel.
+ * Relatório de uma parte do app: período (7 a 90 dias ou datas escolhidas), resumo,
+ * gráficos e os botões de enviar ao médico, WhatsApp, PDF e Excel.
  */
 export function AreaReport({ area }: { area: AreaKey }) {
-  const [days, setDays] = useState(30);
+  const today = dayKey(new Date());
+  const [from, setFrom] = useState(addDays(today, -29));
+  const [to, setTo] = useState(today);
   const picker =
     area !== "familia" ? (
-      <div role="group" aria-label="Período" className="grid grid-cols-4 gap-2">
-        {PERIODS.map((p) => (
-          <button
-            key={p.days}
-            type="button"
-            aria-pressed={p.days === days}
-            onClick={() => setDays(p.days)}
-            className={chip(p.days === days)}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
+      <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
+        <PeriodFold
+          from={from}
+          to={to}
+          today={today}
+          onChange={(f, t) => {
+            setFrom(f);
+            setTo(t);
+          }}
+        />
+      </section>
     ) : null;
-  return <AreaData area={area} days={days} extra={picker} />;
+  return (
+    <AreaData
+      area={area}
+      days={spanDays(from, to)}
+      until={to < today ? to : undefined}
+      extra={picker}
+    />
+  );
 }
 
 /** Carrega os dados da parte e mostra o relatório. */
 export function AreaData({
   area,
   days,
+  until,
   extra,
 }: {
   area: AreaKey;
   days: number;
+  /** Último dia do período (AAAA-MM-DD), quando não termina hoje. */
+  until?: string | undefined;
   /** Aparece logo abaixo dos botões (ex.: escolha do período). */
   extra?: ReactNode;
 }) {
   if (area === "remedios") return <MedsArea days={days} extra={extra} />;
   if (area === "como") return <HealthArea days={days} extra={extra} />;
-  if (area === "consultas") return <ApptsArea days={days} extra={extra} />;
-  if (area === "atividades") return <ActsArea days={days} extra={extra} />;
+  if (area === "consultas") return <ApptsArea days={days} until={until} extra={extra} />;
+  if (area === "atividades") return <ActsArea days={days} until={until} extra={extra} />;
   return <FamilyArea extra={extra} />;
 }
+
+/** Fim do período: agora, ou o fim do dia escolhido em "Até". */
+const endAt = (until?: string) => (until ? new Date(`${until}T23:59:59`) : new Date());
+const upTo = <T extends { starts_at: string }>(xs: T[], until?: string) =>
+  until ? xs.filter((x) => new Date(x.starts_at) <= endAt(until)) : xs;
 
 type Extra = { extra?: ReactNode };
 
@@ -127,20 +140,26 @@ function HealthArea({ days, extra }: { days: number } & Extra) {
   );
 }
 
-function ApptsArea({ days, extra }: { days: number } & Extra) {
+function ApptsArea({ days, until, extra }: { days: number; until?: string | undefined } & Extra) {
   const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
   return (
     <DataState q={q}>
-      <ReportView report={apptsReport(q.data ?? [], days)} extra={extra} />
+      <ReportView
+        report={apptsReport(upTo(q.data ?? [], until), days, endAt(until))}
+        extra={extra}
+      />
     </DataState>
   );
 }
 
-function ActsArea({ days, extra }: { days: number } & Extra) {
+function ActsArea({ days, until, extra }: { days: number; until?: string | undefined } & Extra) {
   const q = useList<ActivityRep & { id: string }>("activities", { order: "starts_at" });
   return (
     <DataState q={q}>
-      <ReportView report={activitiesReport(q.data ?? [], days)} extra={extra} />
+      <ReportView
+        report={activitiesReport(upTo(q.data ?? [], until), days, endAt(until))}
+        extra={extra}
+      />
     </DataState>
   );
 }

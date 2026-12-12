@@ -1587,7 +1587,6 @@ function Historico() {
     medIds: [],
     states: [],
   });
-  const [more, setMore] = useState(false);
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
   const { meds, doses, allMedications, logs, rows } = useMedsRange(f.from, f.to);
   const changes = useDoseChanges(f.from);
@@ -1615,13 +1614,7 @@ function Historico() {
             set={setF}
             meds={rows.map((r) => ({ id: r.id, name: r.name }))}
             today={today}
-            periods={[
-              { days: 1, label: "Hoje" },
-              { days: 7, label: "7 dias" },
-              { days: 30, label: "30 dias" },
-            ]}
-            open={more}
-            onToggle={() => setMore(!more)}
+            days={[1, 7, 15, 30, 60, 90]}
           />
           {flow.msg ? (
             flow.msg.ok ? (

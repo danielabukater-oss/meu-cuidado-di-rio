@@ -1,0 +1,215 @@
+// Filtros dos relatórios no mesmo padrão em todas as partes: cada filtro é uma caixa que
+// mostra o que está escolhido; ao escolher, a caixa se fecha (tela limpa); tocar abre de novo.
+import { useState, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, CalendarRange } from "lucide-react";
+import { addDays } from "@/lib/med-schedule";
+import { REPORT_DAYS, periodChoice, periodLabel } from "@/lib/report-period";
+
+const fChip = (on: boolean) =>
+  `press flex min-h-14 items-center justify-center gap-1 rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+
+/** Caixa que abre e fecha, com o título e o que está escolhido. */
+export function FilterFold({
+  title,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  summary: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border-2 bg-card">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="press flex min-h-14 w-full items-center gap-2 px-3 py-1 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-muted-foreground">{title}</span>
+          <span className="block truncate text-lg font-bold">{summary}</span>
+        </span>
+        {open ? (
+          <ChevronUp className="size-7 shrink-0" aria-hidden />
+        ) : (
+          <ChevronDown className="size-7 shrink-0" aria-hidden />
+        )}
+      </button>
+      {open ? <div className="space-y-2 border-t-2 p-2">{children}</div> : null}
+    </div>
+  );
+}
+
+/** Período: 7, 15, 30, 60, 90 dias ou "Editar datas" (de / até). */
+export function PeriodFold({
+  from,
+  to,
+  today,
+  onChange,
+  days,
+}: {
+  from: string;
+  to: string;
+  today: string;
+  onChange: (from: string, to: string) => void;
+  days?: readonly number[] | undefined;
+}) {
+  const opts = days ?? REPORT_DAYS;
+  const [open, setOpen] = useState(false);
+  const [edit, setEdit] = useState(false);
+  const [a, setA] = useState(from);
+  const [b, setB] = useState(to);
+  const cur = periodChoice(from, to, today);
+  const input = "min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg";
+  const pick = (f: string, t: string) => {
+    onChange(f, t);
+    setOpen(false);
+    setEdit(false);
+  };
+  return (
+    <FilterFold
+      title="Período"
+      summary={periodLabel(from, to, today)}
+      open={open}
+      onToggle={() => {
+        setOpen(!open);
+        setA(from);
+        setB(to);
+      }}
+    >
+      <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
+        {opts.map((d) => (
+          <button
+            key={d}
+            type="button"
+            aria-pressed={cur === d}
+            className={fChip(cur === d)}
+            onClick={() => pick(addDays(today, -(d - 1)), today)}
+          >
+            {d === 1 ? "Hoje" : `${d} dias`}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        aria-expanded={edit}
+        aria-pressed={cur === null}
+        onClick={() => setEdit(!edit)}
+        className={`${fChip(cur === null)} w-full`}
+      >
+        <CalendarRange className="size-6" aria-hidden /> Editar datas
+      </button>
+      {edit ? (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-lg font-bold">
+              De
+              <input
+                type="date"
+                className={input}
+                value={a}
+                max={b}
+                onChange={(e) => e.target.value && setA(e.target.value)}
+              />
+            </label>
+            <label className="text-lg font-bold">
+              Até
+              <input
+                type="date"
+                className={input}
+                value={b}
+                min={a}
+                max={today}
+                onChange={(e) => e.target.value && setB(e.target.value)}
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            className="press min-h-14 w-full rounded-xl border-2 mod-solid mod-edge text-lg font-bold"
+            onClick={() => pick(a <= b ? a : b, a <= b ? b : a)}
+          >
+            Usar estas datas
+          </button>
+        </div>
+      ) : null}
+    </FilterFold>
+  );
+}
+
+/**
+ * Escolha de um ou vários itens (ex.: remédios, situação). Cada toque escolhe e fecha a
+ * caixa; tocar na caixa abre de novo para escolher mais.
+ */
+export function ChoiceFold({
+  title,
+  all,
+  options,
+  value,
+  onChange,
+  multiple = true,
+}: {
+  title: string;
+  /** Texto de "todos" (ex.: "Todos", "Todas"). */
+  all: string;
+  options: { value: string; label: string }[];
+  value: string[];
+  onChange: (v: string[]) => void;
+  multiple?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const labels = options.filter((o) => value.includes(o.value)).map((o) => o.label);
+  const summary = !labels.length
+    ? all
+    : labels.length > 2
+      ? `${labels.slice(0, 2).join(", ")} e mais ${labels.length - 2}`
+      : labels.join(", ");
+  const set = (v: string[]) => {
+    onChange(v);
+    setOpen(false);
+  };
+  return (
+    <FilterFold title={title} summary={summary} open={open} onToggle={() => setOpen(!open)}>
+      <div role="group" aria-label={title} className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          aria-pressed={!value.length}
+          className={fChip(!value.length)}
+          onClick={() => set([])}
+        >
+          {all}
+        </button>
+        {options.map((o) => {
+          const on = value.includes(o.value);
+          return (
+            <button
+              key={o.value}
+              type="button"
+              aria-pressed={on}
+              className={fChip(on)}
+              onClick={() =>
+                set(
+                  multiple
+                    ? on
+                      ? value.filter((x) => x !== o.value)
+                      : [...value, o.value]
+                    : [o.value],
+                )
+              }
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      {multiple ? (
+        <p className="text-base text-muted-foreground">Para escolher mais de um, abra de novo.</p>
+      ) : null}
+    </FilterFold>
+  );
+}

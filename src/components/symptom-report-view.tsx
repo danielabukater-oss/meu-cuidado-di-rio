@@ -1,7 +1,8 @@
 // Relatório de "Como estou": filtros combináveis, mapa do corpo e gráficos.
 // Usado na área Relatórios (barra de baixo).
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Filter, X } from "lucide-react";
+import { X } from "lucide-react";
+import { ChoiceFold, PeriodFold } from "@/components/report-filters";
 import { BigButton } from "@/components/big-ui";
 import { ReportView } from "@/components/area-report";
 import { DataState } from "@/components/data-state";
@@ -23,17 +24,6 @@ import {
 
 type SymptomRow = SymRow & { id: string };
 
-const smallChip = (on: boolean) =>
-  `press flex min-h-14 items-center justify-center gap-1 rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
-const inputCls = "min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg";
-const toggleIn = (xs: string[], x: string) =>
-  xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x];
-const PERIODS = [
-  { days: 7, label: "7 dias" },
-  { days: 30, label: "30 dias" },
-  { days: 90, label: "3 meses" },
-];
-
 const INT_OPTS: { v: IntRange; label: string }[] = [
   { v: "all", label: "Todas" },
   { v: "1-2", label: "Leve (1–2)" },
@@ -52,7 +42,6 @@ export function SymptomReportView() {
     factors: [],
     intensity: "all",
   });
-  const [more, setMore] = useState(false);
   // Busca desde 30 dias antes do início (para a comparação 7 × 30 dias).
   const loadFrom = [f.from, addDays(today, -29)].sort()[0] ?? f.from;
   const sym = useList<SymptomRow>("symptom_logs", {
@@ -93,126 +82,51 @@ export function SymptomReportView() {
     (f.factors.length ? 1 : 0) +
     (f.intensity !== "all" ? 1 : 0);
 
-  const multi = (
-    title: string,
-    all: string,
-    list: string[],
-    sel: string[],
-    set: (x: string[]) => void,
-  ) => (
-    <fieldset className="space-y-2">
-      <legend className="text-lg font-bold">{title}</legend>
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          aria-pressed={!sel.length}
-          className={smallChip(!sel.length)}
-          onClick={() => set([])}
-        >
-          {all}
-        </button>
-        {list.map((x) => (
-          <button
-            key={x}
-            type="button"
-            aria-pressed={sel.includes(x)}
-            className={smallChip(sel.includes(x))}
-            onClick={() => set(toggleIn(sel, x))}
-          >
-            {x}
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  );
-
+  const o = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
   const filters = (
-    <section className="space-y-3 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
-      <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
-        {PERIODS.map((p) => {
-          const fromK = addDays(today, -(p.days - 1));
-          const on = f.from === fromK && f.to === today;
-          return (
-            <button
-              key={p.days}
-              type="button"
-              aria-pressed={on}
-              className={smallChip(on)}
-              onClick={() => setF({ ...f, from: fromK, to: today })}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        aria-expanded={more}
-        onClick={() => setMore(!more)}
-        className="press flex min-h-14 w-full items-center gap-2 rounded-xl border-2 px-3 text-left text-lg font-bold"
-      >
-        <Filter className="size-6" aria-hidden />
-        <span className="flex-1">
-          Mais filtros{n ? ` (${n} escolhido${n > 1 ? "s" : ""})` : ""}: datas, sintoma, lugar,
-          força e situação
-        </span>
-        {more ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
-      </button>
-      {more ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-lg font-bold">
-              De
-              <input
-                type="date"
-                className={inputCls}
-                value={f.from}
-                max={f.to}
-                onChange={(e) => e.target.value && setF({ ...f, from: e.target.value })}
-              />
-            </label>
-            <label className="text-lg font-bold">
-              Até
-              <input
-                type="date"
-                className={inputCls}
-                value={f.to}
-                min={f.from}
-                max={today}
-                onChange={(e) => e.target.value && setF({ ...f, to: e.target.value })}
-              />
-            </label>
-          </div>
-          {multi("Sintoma", "Todos", symOpts, f.symptoms, (x) => setF({ ...f, symptoms: x }))}
-          {multi("Parte do corpo", "Todas", regOpts, f.regions, (x) => setF({ ...f, regions: x }))}
-          <fieldset className="space-y-2">
-            <legend className="text-lg font-bold">Intensidade</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {INT_OPTS.map((o) => (
-                <button
-                  key={o.v}
-                  type="button"
-                  aria-pressed={f.intensity === o.v}
-                  className={smallChip(f.intensity === o.v)}
-                  onClick={() => setF({ ...f, intensity: o.v })}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          {multi("Situação", "Todas", facOpts, f.factors, (x) => setF({ ...f, factors: x }))}
-          {n ? (
-            <BigButton
-              variant="outline"
-              onClick={() =>
-                setF({ ...f, symptoms: [], regions: [], factors: [], intensity: "all" })
-              }
-            >
-              <X aria-hidden /> Limpar filtros
-            </BigButton>
-          ) : null}
-        </div>
+    <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
+      <PeriodFold
+        from={f.from}
+        to={f.to}
+        today={today}
+        onChange={(from, to) => setF({ ...f, from, to })}
+      />
+      <ChoiceFold
+        title="Sintoma"
+        all="Todos"
+        options={o(symOpts)}
+        value={f.symptoms}
+        onChange={(x) => setF({ ...f, symptoms: x })}
+      />
+      <ChoiceFold
+        title="Parte do corpo"
+        all="Todas"
+        options={o(regOpts)}
+        value={f.regions}
+        onChange={(x) => setF({ ...f, regions: x })}
+      />
+      <ChoiceFold
+        title="Intensidade"
+        all="Todas"
+        multiple={false}
+        options={INT_OPTS.filter((x) => x.v !== "all").map((x) => ({ value: x.v, label: x.label }))}
+        value={f.intensity === "all" ? [] : [f.intensity]}
+        onChange={(x) => setF({ ...f, intensity: (x[0] as IntRange | undefined) ?? "all" })}
+      />
+      <ChoiceFold
+        title="Situação"
+        all="Todas"
+        options={o(facOpts)}
+        value={f.factors}
+        onChange={(x) => setF({ ...f, factors: x })}
+      />
+      {n ? (
+        <BigButton
+          variant="outline"
+          onClick={() => setF({ ...f, symptoms: [], regions: [], factors: [], intensity: "all" })}
+        >
+          <X aria-hidden /> Limpar filtros
+        </BigButton>
       ) : null}
       <p className="text-base text-muted-foreground">
         Os gráficos e os arquivos usam o período e os filtros escolhidos.

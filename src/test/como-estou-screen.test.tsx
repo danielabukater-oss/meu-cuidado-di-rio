@@ -281,7 +281,7 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
     await screen.findByText("Mapa do corpo", {}, { timeout: 5000 });
     expect(screen.getByText("Frequência de cada sintoma")).toBeTruthy();
     expect(screen.getByText("Regiões mais afetadas")).toBeTruthy();
-    await click(screen.getByRole("button", { name: /Mais filtros/ }));
+    await click(screen.getByRole("button", { name: /^Intensidade/ }));
     expect(screen.getByRole("group", { name: "Intensidade" })).toBeTruthy();
     cleanup();
 

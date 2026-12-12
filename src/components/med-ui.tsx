@@ -1,8 +1,8 @@
 // Peças de tela dos Remédios usadas no Histórico (src/routes/_authenticated/remedios.tsx)
 // e no Relatório de remédios (área Relatórios).
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Clock, Filter, X } from "lucide-react";
-import { addDays } from "@/lib/med-schedule";
+import { AlertTriangle, Check, Clock, X } from "lucide-react";
+import { ChoiceFold, PeriodFold } from "@/components/report-filters";
 import { STATE_TEXT, summarize, type DoseEntry, type DoseState } from "@/lib/med-doses";
 
 /** Relógio da tela: atualiza a cada minuto (a Agenda vira o dia sozinha à meia-noite). */
@@ -62,127 +62,38 @@ export function FilterPanel({
   set,
   meds,
   today,
-  periods,
-  open,
-  onToggle,
+  days,
 }: {
   f: Filters;
   set: (f: Filters) => void;
   meds: { id: string; name: string }[];
   today: string;
-  periods: { days: number; label: string }[];
-  open: boolean;
-  onToggle: () => void;
+  /** Opções de período (padrão: 7, 15, 30, 60 e 90 dias). */
+  days?: readonly number[] | undefined;
 }) {
-  const input = "min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg";
-  const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
-  const n = (f.medIds.length ? 1 : 0) + (f.states.length ? 1 : 0);
   return (
-    <section className="space-y-3 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
-      <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
-        {periods.map((p) => {
-          const fromK = addDays(today, -(p.days - 1));
-          const on = f.from === fromK && f.to === today;
-          return (
-            <button
-              key={p.days}
-              type="button"
-              aria-pressed={on}
-              className={chipCls(on)}
-              onClick={() => set({ ...f, from: fromK, to: today })}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="press flex min-h-14 w-full items-center gap-2 rounded-xl border-2 px-3 text-left text-lg font-bold"
-      >
-        <Filter className="size-6" aria-hidden />
-        <span className="flex-1">
-          Mais filtros{n ? ` (${n} escolhido${n > 1 ? "s" : ""})` : ""}: datas, remédio e situação
-        </span>
-        {open ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
-      </button>
-      {open ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-lg font-bold">
-              De
-              <input
-                type="date"
-                className={input}
-                value={f.from}
-                max={f.to}
-                onChange={(e) => e.target.value && set({ ...f, from: e.target.value })}
-              />
-            </label>
-            <label className="text-lg font-bold">
-              Até
-              <input
-                type="date"
-                className={input}
-                value={f.to}
-                min={f.from}
-                max={today}
-                onChange={(e) => e.target.value && set({ ...f, to: e.target.value })}
-              />
-            </label>
-          </div>
-          <fieldset className="space-y-2">
-            <legend className="text-lg font-bold">Remédios</legend>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-pressed={!f.medIds.length}
-                className={chipCls(!f.medIds.length)}
-                onClick={() => set({ ...f, medIds: [] })}
-              >
-                Todos
-              </button>
-              {meds.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-pressed={f.medIds.includes(m.id)}
-                  className={chipCls(f.medIds.includes(m.id))}
-                  onClick={() => set({ ...f, medIds: toggle(f.medIds, m.id) })}
-                >
-                  {m.name}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset className="space-y-2">
-            <legend className="text-lg font-bold">Situação</legend>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-pressed={!f.states.length}
-                className={chipCls(!f.states.length)}
-                onClick={() => set({ ...f, states: [] })}
-              >
-                Todas
-              </button>
-              {STATES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={f.states.includes(s)}
-                  className={chipCls(f.states.includes(s))}
-                  onClick={() => set({ ...f, states: toggle(f.states, s) })}
-                >
-                  {STATE_TEXT[s]}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-      ) : null}
+    <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
+      <PeriodFold
+        from={f.from}
+        to={f.to}
+        today={today}
+        days={days}
+        onChange={(from, to) => set({ ...f, from, to })}
+      />
+      <ChoiceFold
+        title="Remédios"
+        all="Todos"
+        options={meds.map((m) => ({ value: m.id, label: m.name }))}
+        value={f.medIds}
+        onChange={(medIds) => set({ ...f, medIds })}
+      />
+      <ChoiceFold
+        title="Situação"
+        all="Todas"
+        options={STATES.map((st) => ({ value: st, label: STATE_TEXT[st] }))}
+        value={f.states}
+        onChange={(states) => set({ ...f, states: states as DoseState[] })}
+      />
     </section>
   );
 }

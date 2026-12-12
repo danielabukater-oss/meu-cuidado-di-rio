@@ -179,9 +179,28 @@ describe("Área Relatórios", () => {
       within(tabs)
         .getAllByRole("link")
         .map((l) => l.textContent?.trim()),
-    ).toEqual(["Remédios", "Como estou", "Consultas", "Exercício", "Família"]);
+    ).toEqual(["Remédios", "Como estou", "Consultas", "Exercício"]);
     await screen.findByRole("button", { name: /Enviar para o médico/ }, { timeout: 5000 });
-    expect(screen.getByRole("button", { name: /Mais filtros/ })).toBeTruthy();
+    // Filtros em caixas que abrem e fecham: Período, Remédios e Situação.
+    const periodo = screen.getByRole("button", { name: /Período/ });
+    expect(periodo.textContent).toMatch(/Últimos 30 dias/);
+    expect(screen.queryByRole("group", { name: "Período" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(periodo);
+    });
+    const opts = within(screen.getByRole("group", { name: "Período" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent?.trim());
+    expect(opts).toEqual(["7 dias", "15 dias", "30 dias", "60 dias", "90 dias"]);
+    expect(screen.getByRole("button", { name: /Editar datas/ })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "15 dias" }));
+    });
+    // Escolheu: a caixa se fecha e mostra o novo período.
+    expect(screen.queryByRole("group", { name: "Período" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Período/ }).textContent).toMatch(/Últimos 15 dias/);
+    expect(screen.getByRole("button", { name: /Remédios/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Situação/ })).toBeTruthy();
     cleanup();
 
     await open("/consultas?tab=relatorio");
@@ -190,7 +209,8 @@ describe("Área Relatórios", () => {
     cleanup();
 
     await open("/familia?v=relatorio");
-    await screen.findByRole("link", { name: "Família", current: "page" }, { timeout: 5000 });
+    // Sem relatório da Família: o link antigo abre o de Remédios.
+    await screen.findByRole("link", { name: "Remédios", current: "page" }, { timeout: 5000 });
     cleanup();
 
     await open("/remedios?v=relatorio");
