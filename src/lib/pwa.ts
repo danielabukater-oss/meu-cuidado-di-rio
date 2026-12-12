@@ -32,11 +32,17 @@ export async function setupPwa(onNeedRefresh: (update: () => void) => void) {
     onRegisteredSW(_url, reg) {
       if (!reg) return;
       // Atualização remota: confere a cada abertura/volta ao app e a cada 30 min.
-      setInterval(() => void reg.update(), 30 * 60 * 1000);
+      // Sem internet ou servidor lento, o navegador recusa a busca do sw.js: não é erro do app,
+      // só tenta de novo na próxima vez. Por isso o .catch (antes virava "erro" na gerência).
+      const check = () => {
+        if (!navigator.onLine) return;
+        reg.update().catch(() => undefined);
+      };
+      setInterval(check, 30 * 60 * 1000);
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") void reg.update();
+        if (document.visibilityState === "visible") check();
       });
-      window.addEventListener("online", () => void reg.update());
+      window.addEventListener("online", check);
       void (async () => {
         try {
           const cache = await caches.open(`workbox-runtime-${reg.scope}`);

@@ -10,7 +10,7 @@ import { groupDone, minutesLate, nextGroup } from "@/lib/med-schedule";
 import { Pill } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { ShieldCheck } from "lucide-react";
-import { adminOverview, ensureOwnerAdmin } from "@/lib/admin.functions";
+import { ensureOwnerAdmin } from "@/lib/admin.functions";
 import { Loading, Success } from "@/components/big-ui";
 import { VoiceFirst } from "@/components/voice-first";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
@@ -187,39 +187,23 @@ function Home() {
   );
 }
 
-/** Atalho da gerência: só aparece para o administrador, com o número de bugs novos. */
+/** Atalho da gerência: só aparece para o administrador. Sem contador (pedido do dono). */
 function AdminShortcut() {
   const ensure = useServerFn(ensureOwnerAdmin);
-  const overview = useServerFn(adminOverview);
   const admin = useQuery({
     queryKey: ["is-admin"],
     queryFn: async () => (await ensure()).admin,
     staleTime: 600000,
   });
-  const ov = useQuery({
-    queryKey: ["admin-overview"],
-    queryFn: () => overview(),
-    enabled: admin.data === true,
-    refetchInterval: 120000,
-  });
   if (!admin.data) return null;
-  const pend = (ov.data?.newReports ?? 0) + (ov.data?.newErrors ?? 0);
   // Botão pequeno ao lado do Perfil; só aparece para o administrador (o dono do app).
   return (
     <Link
       to="/admin"
-      aria-label={`Gerência${pend ? `: ${pend} novo(s)` : ""}`}
-      className="press mod-neutro relative flex min-h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-1 text-xs font-bold"
+      aria-label="Gerência"
+      className="press mod-neutro flex min-h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-1 text-xs font-bold"
     >
       <ShieldCheck className="mod-text size-6" aria-hidden /> Gerência
-      {pend ? (
-        <span
-          aria-hidden
-          className="absolute -right-2 -top-2 min-w-6 rounded-full bg-destructive px-1.5 text-center text-sm font-bold text-destructive-foreground"
-        >
-          {pend}
-        </span>
-      ) : null}
     </Link>
   );
 }

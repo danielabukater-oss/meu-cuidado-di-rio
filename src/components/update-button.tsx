@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { checkForUpdate } from "@/lib/pwa";
-import { APP_VERSION } from "@/lib/version";
+import { versionLabel } from "@/lib/version";
 import { bigBtn, Success } from "@/components/big-ui";
 
 /** "Atualizar o app": procura versão nova e aplica na hora (o app recarrega sozinho). */
@@ -32,10 +32,10 @@ export function UpdateButton() {
         {text}
       </button>
       {state === "latest" ? (
-        <Success>Tudo certo, você já tem a versão {APP_VERSION}.</Success>
+        <Success>Tudo certo, você já tem a versão de {versionLabel()}.</Success>
       ) : null}
       <p className="text-center text-base text-muted-foreground">
-        Versão {APP_VERSION} · o app também se atualiza sozinho
+        Versão de {versionLabel()} · o app também se atualiza sozinho
       </p>
     </div>
   );

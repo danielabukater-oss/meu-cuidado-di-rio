@@ -26,7 +26,7 @@ import {
   ChevronUp,
   AlertTriangle,
 } from "lucide-react";
-import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
+import { Loading, BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
@@ -1073,6 +1073,15 @@ const USAGE_HINT: Record<UsageKind, string> = {
  * Pode ser preenchido tocando, digitando ou pelo assistente guiado por voz.
  */
 function MedForm({ editId, voz }: { editId?: string | undefined; voz: boolean }) {
+  const { meds, rows } = useMeds(1);
+  const r = rows.find((x) => x.id === editId);
+  // Editar: espera o remédio carregar antes de montar o formulário. Antes, aberto direto
+  // pelo link, o formulário nascia vazio e a data de início virava "hoje" ao salvar.
+  if (editId && !r && meds.isLoading) return <Loading />;
+  return <MedFormInner key={r?.id ?? "novo"} editId={editId} voz={voz} />;
+}
+
+function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boolean }) {
   const { rows } = useMeds(1);
   const { save } = useSave("medications");
   const nav = Route.useNavigate();

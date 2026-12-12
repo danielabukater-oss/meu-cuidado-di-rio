@@ -53,14 +53,23 @@ export function installGlobalErrorCapture() {
   installed = true;
   window.addEventListener("error", (e) => {
     const err: unknown = e.error;
+    if (isNetworkNoise(e.message ?? "")) return;
     void logEvent("error", e.message || "Erro desconhecido", {
       stack: err instanceof Error ? err.stack : undefined,
     });
   });
   window.addEventListener("unhandledrejection", (e) => {
     const r: unknown = e.reason;
+    if (isNetworkNoise(r instanceof Error ? r.message : String(r))) return;
     void logEvent("error", r instanceof Error ? r.message : String(r), {
       stack: r instanceof Error ? r.stack : undefined,
     });
   });
+}
+
+/** Falhas de rede do navegador (sem internet, atualização do app) que não são bugs do app. */
+export function isNetworkNoise(msg: string): boolean {
+  return /Failed to update a ServiceWorker|Failed to register a ServiceWorker|^Failed to fetch$|NetworkError when attempting|Load failed$/i.test(
+    msg.trim(),
+  );
 }
