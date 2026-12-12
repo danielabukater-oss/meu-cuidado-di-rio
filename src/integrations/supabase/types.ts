@@ -22,6 +22,7 @@ export type Database = {
           id: string
           kind: string
           owner_id: string
+          person_id: string | null
           place: string | null
           starts_at: string
         }
@@ -33,6 +34,7 @@ export type Database = {
           id?: string
           kind: string
           owner_id: string
+          person_id?: string | null
           place?: string | null
           starts_at: string
         }
@@ -43,10 +45,19 @@ export type Database = {
           id?: string
           kind?: string
           owner_id?: string
+          person_id?: string | null
           place?: string | null
           starts_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "activities_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       app_logs: {
         Row: {
@@ -102,6 +113,7 @@ export type Database = {
           id: string
           notes: string | null
           owner_id: string
+          person_id: string | null
           place: string | null
           questions: string[]
           specialty: string | null
@@ -115,6 +127,7 @@ export type Database = {
           id?: string
           notes?: string | null
           owner_id: string
+          person_id?: string | null
           place?: string | null
           questions?: string[]
           specialty?: string | null
@@ -127,12 +140,21 @@ export type Database = {
           id?: string
           notes?: string | null
           owner_id?: string
+          person_id?: string | null
           place?: string | null
           questions?: string[]
           specialty?: string | null
           starts_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "appointments_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       care_links: {
         Row: {
@@ -306,6 +328,7 @@ export type Database = {
           is_example: boolean
           name: string
           owner_id: string
+          person_id: string | null
           photo_url: string | null
           pills: number
           purpose: string | null
@@ -326,6 +349,7 @@ export type Database = {
           is_example?: boolean
           name: string
           owner_id: string
+          person_id?: string | null
           photo_url?: string | null
           pills?: number
           purpose?: string | null
@@ -345,12 +369,67 @@ export type Database = {
           is_example?: boolean
           name?: string
           owner_id?: string
+          person_id?: string | null
           photo_url?: string | null
           pills?: number
           purpose?: string | null
           start_date?: string
           stock?: number | null
           times?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "medications_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      people: {
+        Row: {
+          allergies: string[]
+          birth_date: string | null
+          blood_type: string | null
+          conditions: string[]
+          created_at: string
+          height_cm: number | null
+          id: string
+          name: string
+          owner_id: string
+          position: number
+          relation: string | null
+          rh: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          allergies?: string[]
+          birth_date?: string | null
+          blood_type?: string | null
+          conditions?: string[]
+          created_at?: string
+          height_cm?: number | null
+          id?: string
+          name: string
+          owner_id: string
+          position?: number
+          relation?: string | null
+          rh?: string | null
+        }
+        Update: {
+          allergies?: string[]
+          birth_date?: string | null
+          blood_type?: string | null
+          conditions?: string[]
+          created_at?: string
+          height_cm?: number | null
+          id?: string
+          name?: string
+          owner_id?: string
+          position?: number
+          relation?: string | null
+          rh?: string | null
         }
         Relationships: []
       }
@@ -407,6 +486,7 @@ export type Database = {
           longitude: number | null
           note: string | null
           owner_id: string
+          person_id: string | null
           recorded_by: string | null
           symptom: string
         }
@@ -423,6 +503,7 @@ export type Database = {
           longitude?: number | null
           note?: string | null
           owner_id: string
+          person_id?: string | null
           recorded_by?: string | null
           symptom: string
         }
@@ -438,10 +519,19 @@ export type Database = {
           longitude?: number | null
           note?: string | null
           owner_id?: string
+          person_id?: string | null
           recorded_by?: string | null
           symptom?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "symptom_logs_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -469,6 +559,7 @@ export type Database = {
           medido_em: string
           origem: string
           owner_id: string
+          person_id: string | null
           recorded_by: string | null
           tipo: string
           unidade: string
@@ -482,6 +573,7 @@ export type Database = {
           medido_em?: string
           origem?: string
           owner_id: string
+          person_id?: string | null
           recorded_by?: string | null
           tipo: string
           unidade: string
@@ -494,13 +586,22 @@ export type Database = {
           medido_em?: string
           origem?: string
           owner_id?: string
+          person_id?: string | null
           recorded_by?: string | null
           tipo?: string
           unidade?: string
           valor?: number
           valor2?: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "vital_signs_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {

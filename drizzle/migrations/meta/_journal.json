@@ -29,6 +29,13 @@
       "when": 1797002978778,
       "tag": "0003_sintomas_multiplos_intensidade_0",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797048918652,
+      "tag": "0004_pessoas_por_conta",
+      "breakpoints": true
     }
   ]
 }
