@@ -228,6 +228,7 @@ describe("Remédios — outras abas", () => {
     expect(screen.getByRole("button", { name: /Gerar PDF/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Exportar Excel/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /WhatsApp/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Enviar para o médico/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Enviar para o médico/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Compartilhar pelo WhatsApp/ })).toBeInTheDocument();
   }, 30000);
 });

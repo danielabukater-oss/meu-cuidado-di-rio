@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { FileSpreadsheet, FileText, MessageCircle, Stethoscope } from "lucide-react";
+import { FileSpreadsheet, FileText, MessageCircle } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -40,7 +40,7 @@ import {
   type SymptomRep,
   type VitalRep,
 } from "@/lib/reports";
-import { MIME, downloadBytes, shareFile, shareToWhatsApp } from "@/lib/share-file";
+import { MIME, downloadBytes, shareToWhatsApp } from "@/lib/share-file";
 
 /**
  * Relatório de uma parte do app: período (7 a 90 dias ou datas escolhidas), resumo,
@@ -190,7 +190,7 @@ export function ReportView({
   const [busy, setBusy] = useState(false);
   const base = fileBase(report, person);
 
-  const run = async (what: "pdf" | "xlsx" | "whats" | "medico") => {
+  const run = async (what: "pdf" | "xlsx" | "whats") => {
     setBusy(true);
     setMsg(null);
     try {
@@ -198,18 +198,7 @@ export function ReportView({
       const bytes = pdf ? reportPdf(report, person) : reportXlsx(report, person);
       const name = `${base}.${pdf ? "pdf" : "xlsx"}`;
       const mime = pdf ? MIME.pdf : MIME.xlsx;
-      if (what === "medico") {
-        const r = await shareFile(
-          bytes,
-          name,
-          mime,
-          `${report.title}${person ? ` — ${person}` : ""}`,
-          `Olá, doutor(a). Segue o ${report.title.toLowerCase()} (${report.period}), feito no Cuidar+.\n\n${whatsappText(report, person)}`,
-        );
-        if (r === "fallback")
-          setMsg({ ok: true, t: "O PDF foi baixado. Anexe o arquivo no e-mail para o médico." });
-        else if (r === "shared") setMsg({ ok: true, t: "Pronto! Escolha como enviar ao médico." });
-      } else if (what === "whats") {
+      if (what === "whats") {
         const r = await shareToWhatsApp(bytes, name, mime, whatsappText(report, person));
         if (r === "fallback")
           setMsg({
@@ -234,9 +223,6 @@ export function ReportView({
   return (
     <div className="space-y-5">
       <div className="grid gap-3">
-        <BigButton variant="primary" loading={busy} onClick={() => void run("medico")}>
-          <Stethoscope aria-hidden /> Enviar para o médico
-        </BigButton>
         <div className="grid grid-cols-2 gap-3">
           <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
             <FileText aria-hidden /> Gerar PDF
@@ -245,7 +231,7 @@ export function ReportView({
             <FileSpreadsheet aria-hidden /> Exportar Excel
           </BigButton>
         </div>
-        <BigButton variant="secondary" disabled={busy} onClick={() => void run("whats")}>
+        <BigButton variant="primary" loading={busy} onClick={() => void run("whats")}>
           <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
         </BigButton>
         {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}

@@ -1,13 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ChevronDown,
-  ChevronUp,
-  FileSpreadsheet,
-  FileText,
-  MessageCircle,
-  Stethoscope,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, FileSpreadsheet, FileText, MessageCircle } from "lucide-react";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/components/med-ui";
@@ -34,7 +27,7 @@ import {
   reportable,
   type MedReportInput,
 } from "@/lib/med-report";
-import { MIME, downloadBytes, shareFile, shareToWhatsApp } from "@/lib/share-file";
+import { MIME, downloadBytes, shareToWhatsApp } from "@/lib/share-file";
 
 /** Relatório de remédios (filtros, resumo, cartões por dia e PDF/Excel/WhatsApp). */
 export function MedReportView() {
@@ -69,7 +62,7 @@ export function MedReportView() {
     states: f.states,
   };
 
-  const run = async (what: "pdf" | "xlsx" | "whats" | "medico") => {
+  const run = async (what: "pdf" | "xlsx" | "whats") => {
     setBusy(true);
     setMsg(null);
     try {
@@ -78,22 +71,7 @@ export function MedReportView() {
       const bytes = pdf ? medReportPdf(i) : medReportXlsx(i);
       const name = medReportFile(i, pdf ? "pdf" : "xlsx");
       const mime = pdf ? MIME.pdf : MIME.xlsx;
-      if (what === "medico") {
-        const r = await shareFile(
-          bytes,
-          name,
-          mime,
-          `Relatório de medicamentos${i.person ? ` — ${i.person}` : ""}`,
-          `Olá, doutor(a). Segue o relatório de uso dos medicamentos (${brDate(i.from)} a ${brDate(i.to)}), feito no Cuidar+.\n\n${medReportText(i)}`,
-        );
-        setMsg(
-          r === "fallback"
-            ? { ok: true, t: "O PDF foi baixado. Anexe o arquivo no e-mail para o médico." }
-            : r === "shared"
-              ? { ok: true, t: "Pronto! Escolha como enviar ao médico." }
-              : null,
-        );
-      } else if (what === "whats") {
+      if (what === "whats") {
         const r = await shareToWhatsApp(bytes, name, mime, medReportText(i));
         setMsg(
           r === "fallback"
@@ -128,9 +106,6 @@ export function MedReportView() {
       >
         <div className="space-y-4">
           <div className="grid gap-3">
-            <BigButton variant="primary" loading={busy} onClick={() => void run("medico")}>
-              <Stethoscope aria-hidden /> Enviar para o médico
-            </BigButton>
             <div className="grid grid-cols-2 gap-3">
               <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
                 <FileText aria-hidden /> Gerar PDF
@@ -139,7 +114,7 @@ export function MedReportView() {
                 <FileSpreadsheet aria-hidden /> Exportar Excel
               </BigButton>
             </div>
-            <BigButton variant="secondary" disabled={busy} onClick={() => void run("whats")}>
+            <BigButton variant="primary" loading={busy} onClick={() => void run("whats")}>
               <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
             </BigButton>
             <p className="text-base text-muted-foreground">

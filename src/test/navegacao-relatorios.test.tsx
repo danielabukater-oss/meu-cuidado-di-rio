@@ -180,7 +180,7 @@ describe("Área Relatórios", () => {
         .getAllByRole("link")
         .map((l) => l.textContent?.trim()),
     ).toEqual(["Remédios", "Como estou", "Consultas", "Exercício"]);
-    await screen.findByRole("button", { name: /Enviar para o médico/ }, { timeout: 5000 });
+    await screen.findByRole("button", { name: /Compartilhar pelo WhatsApp/ }, { timeout: 5000 });
     // Filtros em caixas que abrem e fecham: Período, Remédios e Situação.
     const periodo = screen.getByRole("button", { name: /Período/ });
     expect(periodo.textContent).toMatch(/Últimos 30 dias/);
