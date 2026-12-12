@@ -17,11 +17,11 @@ export type RecConfig = {
 };
 
 export const REC_KINDS: RecConfig[] = [
-  { k: "sintomas", label: "Como estou (sintomas)", table: "symptom_logs", col: "logged_at" },
+  { k: "sintomas", label: "Como estou", table: "symptom_logs", col: "logged_at" },
   { k: "medicoes", label: "Medições", table: "vital_signs", col: "medido_em" },
   {
     k: "doses",
-    label: "Respostas dos remédios",
+    label: "Remédios (tomei / não tomei)",
     table: "dose_logs",
     col: "scheduled_for",
     localText: true,

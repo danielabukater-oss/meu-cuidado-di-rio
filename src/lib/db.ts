@@ -61,11 +61,12 @@ export type ListOpts = {
 const PAGE = 1000;
 
 /** Lista registros do idoso logado. */
-export function useList<T extends Row>(table: string, opts: ListOpts = {}) {
+export function useList<T extends Row>(table: string, opts: ListOpts = {}, enabled = true) {
   // Pessoa escolhida (mãe, filho...): a lista muda quando troca de pessoa.
   const person = usePersonKey();
   return useQuery({
     queryKey: [table, opts, person],
+    enabled,
     retry: (n, e) => !(e instanceof TableMissing) && n < 2,
     queryFn: async () => {
       const owner = await myId();

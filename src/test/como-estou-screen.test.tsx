@@ -328,6 +328,29 @@ describe("Perfil → Meus registros", () => {
     await click(screen.getByRole("button", { name: /Sim, apagar 2/ }));
     await screen.findByText(/2 registro\(s\) apagado/, {}, { timeout: 5000 });
     expect(db["symptom_logs"]!.map((x) => x["id"])).toEqual(["s1"]);
+
+    // Vários tipos juntos: Como estou + Medições, marcar todos e apagar de uma vez.
+    db["vital_signs"] = [
+      {
+        id: "v1",
+        owner_id: "u1",
+        tipo: "peso",
+        valor: 70,
+        unidade: "kg",
+        medido_em: at,
+        origem: "manual",
+      },
+    ];
+    await click(screen.getByRole("button", { name: /^Medições/ }));
+    await screen.findByText(/2 registro\(s\) · 0 marcado/, {}, { timeout: 5000 });
+    expect(screen.getByText(/Peso 70 kg/)).toBeTruthy();
+    await click(screen.getByRole("button", { name: /Marcar todos \(2\)/ }));
+    await click(screen.getByRole("button", { name: /Apagar 2 marcado/ }));
+    expect(screen.getByText(/de Como estou, Medições\?/)).toBeTruthy();
+    await click(screen.getByRole("button", { name: /Sim, apagar 2/ }));
+    await screen.findByText(/2 registro\(s\) apagado/, {}, { timeout: 5000 });
+    expect(db["symptom_logs"]).toHaveLength(0);
+    expect(db["vital_signs"]).toHaveLength(0);
   }, 30000);
 });
 
