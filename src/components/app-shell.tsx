@@ -7,10 +7,10 @@ import { profileQuery } from "@/lib/profile";
 const nav = [
   { to: "/remedios", label: "Remédios", icon: Pill, mod: "remedios" },
   { to: "/como-estou", label: "Como estou", icon: HeartPulse, mod: "como" },
-  // Relatórios fica no meio e sempre à mão (a volta ao início é a casinha no topo).
-  { to: "/relatorios", label: "Relatórios", icon: BarChart3, mod: "neutro" },
   { to: "/consultas", label: "Consultas", icon: CalendarDays, mod: "consultas" },
   { to: "/familia", label: "Família", icon: Users, mod: "familia" },
+  // Relatórios por último (a volta ao início é a casinha no topo).
+  { to: "/relatorios", label: "Relatórios", icon: BarChart3, mod: "neutro" },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {

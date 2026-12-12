@@ -45,6 +45,7 @@ import {
   type Platform,
 } from "@/lib/phone-alarm";
 import { profileQuery } from "@/lib/profile";
+import { LATE_DAYS, addSkipped, readSkipped, writeSkipped } from "@/lib/late-skip";
 import {
   addDays,
   dayKey,
@@ -261,10 +262,27 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
   const todayDoses = all.filter((d) => d.date === today && !d.asNeeded);
   const slots = slotsOf(todayDoses);
   const nowHM = nowKey(now).slice(11);
-  // Ficaram sem resposta nos últimos 3 dias (os mais antigos: aba Histórico → Corrigir).
+  // Sem resposta de dias anteriores: ficam na Agenda até responder ou tocar em "Pular"
+  // (últimos LATE_DAYS dias; os mais antigos: aba Histórico → Corrigir).
+  const lateFrom = addDays(today, -LATE_DAYS);
+  const [skipped, setSkipped] = useState<string[]>(() => readSkipped());
+  const pular = (d: DoseEntry) => {
+    const next = addSkipped(
+      skipped,
+      d.key,
+      (k) => (k.split("|")[1] ?? "").slice(0, 10) >= lateFrom,
+    );
+    writeSkipped(next);
+    setSkipped(next);
+  };
   const lateDays = byDay(
     all.filter(
-      (d) => d.date < today && d.date >= addDays(today, -3) && d.state === "missed" && !d.asNeeded,
+      (d) =>
+        d.date < today &&
+        d.date >= lateFrom &&
+        d.state === "missed" &&
+        !d.asNeeded &&
+        !skipped.includes(d.key),
     ),
   );
   const asNeeded = rows.filter((r) => isAsNeededOn(toMedication(r), now));
@@ -370,6 +388,46 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
             <ErrorBox key={r.id}>Está acabando: {r.name}. Peça para comprar mais.</ErrorBox>
           ))}
 
+          {lateDays.length ? (
+            <section
+              aria-label="Ficaram sem resposta"
+              className="space-y-3 rounded-2xl border-2 border-amber-600 p-4"
+            >
+              <h2 className="flex items-center gap-2 text-2xl font-bold">
+                <AlertTriangle className="size-8 text-amber-700" aria-hidden /> Ficaram sem resposta
+              </h2>
+              <p className="text-lg">
+                Ficam aqui até você responder. Fica anotado como resposta tardia, com a data certa
+                da dose. Se não lembrar, toque em Pular.
+              </p>
+              {lateDays.map((day) => (
+                <div key={day.date} className="space-y-2">
+                  <h3 className="text-xl font-bold">{dayTitle(day.date, today)}</h3>
+                  {day.doses.map((d) => (
+                    <div key={d.key} className="space-y-2 rounded-xl border-2 bg-card p-3">
+                      <p className="text-xl font-bold">
+                        {brTime(d.time)} — {d.name}
+                      </p>
+                      <p className="text-lg">{d.dosage}</p>
+                      <AnswerButtons
+                        d={d}
+                        busy={flow.isBusy(d.key)}
+                        onAnswer={(x, a) => answer([x], a)}
+                      />
+                      <button
+                        type="button"
+                        className="press min-h-12 w-full rounded-xl border-2 bg-card text-lg font-semibold underline"
+                        onClick={() => pular(d)}
+                      >
+                        Pular (não lembro)
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </section>
+          ) : null}
+
           <section aria-label="Hoje" className="space-y-3">
             <h2 className="text-2xl font-bold first-letter:uppercase">
               Hoje,{" "}
@@ -430,39 +488,6 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
             </section>
           ) : null}
 
-          {lateDays.length ? (
-            <section
-              aria-label="Ficaram sem resposta"
-              className="space-y-3 rounded-2xl border-2 border-amber-600 p-4"
-            >
-              <h2 className="flex items-center gap-2 text-2xl font-bold">
-                <AlertTriangle className="size-8 text-amber-700" aria-hidden /> Ficaram sem resposta
-              </h2>
-              <p className="text-lg">
-                Se lembrar, responda agora. Fica anotado como resposta tardia, com a data certa da
-                dose. Dias mais antigos: aba Histórico.
-              </p>
-              {lateDays.map((day) => (
-                <div key={day.date} className="space-y-2">
-                  <h3 className="text-xl font-bold">{dayTitle(day.date, today)}</h3>
-                  {day.doses.map((d) => (
-                    <div key={d.key} className="space-y-2 rounded-xl border-2 bg-card p-3">
-                      <p className="text-xl font-bold">
-                        {brTime(d.time)} — {d.name}
-                      </p>
-                      <p className="text-lg">{d.dosage}</p>
-                      <AnswerButtons
-                        d={d}
-                        busy={flow.isBusy(d.key)}
-                        onAnswer={(x, a) => answer([x], a)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </section>
-          ) : null}
-
           <ProximosDias doses={all.filter((d) => d.date > today && !d.asNeeded)} today={today} />
         </div>
       </DataState>
@@ -490,6 +515,17 @@ function SlotCard({
 }) {
   const pend = doses.filter((d) => d.state === "pending");
   const done = pend.length === 0;
+  // Respondido: a caixa se fecha sozinha e fica na Agenda de hoje (sai quando virar o dia).
+  const [open, setOpen] = useState(false);
+  const show = !done || open;
+  const took = doses.filter((d) => d.state === "taken").length;
+  const notTook = doses.filter((d) => d.state === "skipped").length;
+  const doneText = [
+    took ? `${took} tomado${took > 1 ? "s" : ""}` : "",
+    notTook ? `${notTook} não tomado${notTook > 1 ? "s" : ""}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
   // Cores fixas da Agenda: amarelo = falta responder, verde = tomado, vermelho = não tomou.
   const itemCls = (d: DoseEntry) =>
     d.state === "taken"
@@ -502,34 +538,51 @@ function SlotCard({
       aria-label={`${label}, ${brTime(time)}`}
       className={`space-y-2 rounded-2xl border-2 p-3 ${done ? "border-success bg-success-soft" : "border-yellow-500 bg-yellow-50"}`}
     >
-      <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 text-left">
+      <button
+        type="button"
+        onClick={done ? () => setOpen(!open) : onOpen}
+        aria-expanded={done ? open : undefined}
+        className="flex min-h-12 w-full items-center gap-3 text-left"
+      >
         <span className="text-2xl font-bold tabular-nums">{brTime(time)}</span>
         <span className="min-w-0 flex-1">
           <span className="block text-lg font-bold">{label}</span>
           <span className="block text-base">
-            {done ? "Tudo respondido ✓" : `${pend.length} para responder`}
+            {done
+              ? `Tudo respondido ✓${doneText ? ` · ${doneText}` : ""}`
+              : `${pend.length} para responder`}
           </span>
         </span>
-        <Clock className="size-7 shrink-0" aria-hidden />
+        {done ? (
+          open ? (
+            <ChevronUp className="size-8 shrink-0" aria-hidden />
+          ) : (
+            <ChevronDown className="size-8 shrink-0" aria-hidden />
+          )
+        ) : (
+          <Clock className="size-7 shrink-0" aria-hidden />
+        )}
       </button>
-      <ul className="space-y-2">
-        {doses.map((d) => (
-          <li key={d.key} className={`space-y-2 rounded-xl border-2 p-3 ${itemCls(d)}`}>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="text-lg font-bold">{d.name}</p>
-              <StateBadge d={d} />
-            </div>
-            <p className="text-base">
-              {d.dosage} — tomar {pillsText(d.pills)}
-              {d.purpose ? ` · para ${d.purpose}` : ""}
-            </p>
-            {d.answeredAt ? (
-              <p className="text-base text-muted-foreground">Respondido {answerText(d)}</p>
-            ) : null}
-            <AnswerButtons d={d} busy={isBusy(d.key)} onAnswer={onAnswer} />
-          </li>
-        ))}
-      </ul>
+      {show ? (
+        <ul className="space-y-2">
+          {doses.map((d) => (
+            <li key={d.key} className={`space-y-2 rounded-xl border-2 p-3 ${itemCls(d)}`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="text-lg font-bold">{d.name}</p>
+                <StateBadge d={d} />
+              </div>
+              <p className="text-base">
+                {d.dosage} — tomar {pillsText(d.pills)}
+                {d.purpose ? ` · para ${d.purpose}` : ""}
+              </p>
+              {d.answeredAt ? (
+                <p className="text-base text-muted-foreground">Respondido {answerText(d)}</p>
+              ) : null}
+              <AnswerButtons d={d} busy={isBusy(d.key)} onAnswer={onAnswer} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {pend.length > 1 ? (
         <BigButton variant="secondary" onClick={onAll}>
           <CheckCheck aria-hidden /> Tomei todos ({pend.length})

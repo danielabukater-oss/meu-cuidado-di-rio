@@ -140,14 +140,14 @@ afterEach(cleanup);
 const menu = () => screen.getByRole("navigation", { name: "Menu principal" });
 
 describe("Navegação", () => {
-  it("barra de baixo com Relatórios no meio e casinha no topo de cada parte", async () => {
+  it("barra de baixo com Relatórios por último e casinha no topo de cada parte", async () => {
     for (const path of ["/remedios", "/como-estou", "/consultas", "/familia", "/relatorios"]) {
       await open(path);
       await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
       const links = within(menu())
         .getAllByRole("link")
         .map((l) => l.textContent?.trim());
-      expect(links).toEqual(["Remédios", "Como estou", "Relatórios", "Consultas", "Família"]);
+      expect(links).toEqual(["Remédios", "Como estou", "Consultas", "Família", "Relatórios"]);
       cleanup();
     }
   }, 60000);

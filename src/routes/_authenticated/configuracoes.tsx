@@ -22,7 +22,8 @@ import { HealthSync } from "@/components/health-sync";
 import { InstallButton } from "@/components/install-button";
 import { UpdateButton } from "@/components/update-button";
 import { profileQuery, saveProfile } from "@/lib/profile";
-import { useHealthProfile, bloodLabel, type HealthProfile } from "@/lib/health-profile";
+import { useHealthProfile, bloodLongLabel, type HealthProfile } from "@/lib/health-profile";
+import { BodyMeasures } from "@/components/body-measures";
 import { logEvent } from "@/lib/logger";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -226,6 +227,8 @@ function Perfil() {
         ) : null}
         {aba === "saude" ? (
           <>
+            {/* Peso, altura e IMC (o peso entra no Histórico de Como estou) */}
+            <BodyMeasures />
             {/* Ficha de saúde */}
             <Section
               title="Ficha de saúde"
@@ -243,7 +246,7 @@ function Perfil() {
                   <>
                     <p className="text-2xl">
                       <span className="text-muted-foreground">Tipo sanguíneo: </span>
-                      <b>{bloodLabel(h) ?? "não informado"}</b>
+                      <b>{bloodLongLabel(h) ?? "não informado"}</b>
                     </p>
                     <Info label="Alergias" value={h.allergies.join(", ")} />
                     <Info label="Doenças / condições" value={h.conditions.join(", ")} />

@@ -108,6 +108,7 @@ async function open(path: string) {
 
 beforeEach(() => {
   for (const k of Object.keys(db)) delete db[k];
+  localStorage.clear();
   db["profiles"] = [{ id: "u1", full_name: "Maria Silva", consent_at: "2026-01-01T00:00:00Z" }];
   db["medications"] = [
     {
@@ -135,9 +136,12 @@ afterEach(cleanup);
 describe("Remédios — Agenda", () => {
   it("Tomei grava uma linha, corrige sem duplicar e o estoque muda uma vez", async () => {
     await open("/remedios");
-    const first = (
-      await screen.findAllByRole("group", { name: "Responder Losartana" }, { timeout: 5000 })
-    )[0]!;
+    await screen.findAllByRole("group", { name: "Responder Losartana" }, { timeout: 5000 });
+    const hojeGroups = within(screen.getByRole("region", { name: "Hoje" })).getAllByRole("group", {
+      name: "Responder Losartana",
+    });
+    const hojeAntes = hojeGroups.length;
+    const first = hojeGroups[0]!;
     const tomei = within(first).getByRole("button", { name: /Tomei/ });
     await act(async () => {
       fireEvent.click(tomei);
@@ -153,8 +157,16 @@ describe("Remédios — Agenda", () => {
     await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(29));
     await screen.findByText(/Anotado que você tomou/);
 
+    // Respondido: a caixa do horário se fecha, mas continua na Agenda de hoje.
+    const hoje = screen.getByRole("region", { name: "Hoje" });
+    expect(within(hoje).getAllByRole("group", { name: "Responder Losartana" })).toHaveLength(
+      hojeAntes - 1,
+    );
+    await act(async () => {
+      fireEvent.click(within(hoje).getAllByRole("button", { name: /Tudo respondido/ })[0]!);
+    });
     // Corrigir para "Não tomei": mesma linha, estoque devolvido.
-    const again = (await screen.findAllByRole("group", { name: "Responder Losartana" }))[0]!;
+    const again = within(hoje).getAllByRole("group", { name: "Responder Losartana" })[0]!;
     await act(async () => {
       fireEvent.click(within(again).getByRole("button", { name: /Não tomei/ }));
     });
@@ -169,13 +181,23 @@ describe("Remédios — Agenda", () => {
     const groups = screen.getAllByRole("group", { name: "Responder Losartana" });
     // Os 2 de hoje + os de dias anteriores
     expect(groups.length).toBeGreaterThan(2);
-    const late = groups.at(-1)!;
+    const late = within(screen.getByRole("region", { name: "Ficaram sem resposta" })).getAllByRole(
+      "group",
+      { name: "Responder Losartana" },
+    )[0]!;
     await act(async () => {
       fireEvent.click(within(late).getByRole("button", { name: /Tomei/ }));
     });
     await waitFor(() => expect(db["dose_logs"]).toHaveLength(1));
     expect(String(db["dose_logs"]![0]!["scheduled_for"]) < `${today}T00:00`).toBe(true);
     await screen.findByText(/Anotado que você tomou \(resposta tardia\)/);
+    // "Pular" tira da Agenda sem responder.
+    const before = screen.getAllByRole("button", { name: /Pular/ }).length;
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: /Pular/ })[0]!);
+    });
+    expect(screen.queryAllByRole("button", { name: /Pular/ })).toHaveLength(before - 1);
+    expect(db["dose_logs"]).toHaveLength(1);
   }, 30000);
 });
 

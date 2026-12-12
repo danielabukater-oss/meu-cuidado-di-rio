@@ -25,6 +25,7 @@ import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { isMissing, useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
+import { useHealthProfile } from "@/lib/health-profile";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import { dayTitle } from "@/lib/med-doses";
 import {
@@ -51,8 +52,6 @@ import {
   historySummary,
   inPeriod,
   periodStart,
-  readHeight,
-  saveHeight,
   TONE_DOT,
   symptomKeys,
   vitalKeys,
@@ -850,7 +849,8 @@ function Historico() {
   const [days, setDays] = useState(30);
   const [f, setF] = useState<HistFilter>({ cat: "tudo", keys: [] });
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [height, setHeight] = useState<number | null>(() => readHeight());
+  const health = useHealthProfile();
+  const height = health.height;
   const from = periodStart(today, days);
   // Um dia de folga (fuso); o corte certo é feito pelo dia local.
   const gte = `${addDays(from, -1)}T00:00`;
@@ -924,14 +924,7 @@ function Historico() {
             </section>
           ) : null}
 
-          {needHeight ? (
-            <HeightAsk
-              onSave={(cm) => {
-                saveHeight(cm);
-                setHeight(cm);
-              }}
-            />
-          ) : null}
+          {needHeight ? <HeightAsk onSave={(cm) => void health.saveHeight(cm)} /> : null}
 
           {oneVital ? (
             <VitalLine
@@ -1018,10 +1011,7 @@ function Historico() {
                               <button
                                 type="button"
                                 className="font-bold underline"
-                                onClick={() => {
-                                  saveHeight(null);
-                                  setHeight(null);
-                                }}
+                                onClick={() => void health.saveHeight(null)}
                               >
                                 mudar
                               </button>

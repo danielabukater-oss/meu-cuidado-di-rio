@@ -1,6 +1,6 @@
 # Pendente no Lovable (precisa de crédito)
 
-Faltam **duas** mensagens no Lovable, só de banco de dados (uma por vez). Todo o resto já
+Faltam **três** mensagens no Lovable, só de banco de dados (uma por vez). Todo o resto já
 está na `main`.
 
 ## 1. Remédios: "Não respondido" automático e histórico de correções
@@ -75,3 +75,22 @@ Só isso. O código que usa essas colunas já está pronto e trata a falta delas
 1. Publish → Update no Lovable.
 2. Abrir "Como estou", anotar 2 sintomas juntos e permitir a localização.
 3. No histórico, os dois sintomas devem aparecer no mesmo cartão, com o botão "Ver no mapa".
+
+
+## 3. Perfil: altura na ficha de saúde (IMC)
+
+Sem ela, o app funciona: a altura fica guardada só no celular (em outro celular ela é pedida
+de novo). Com ela, a altura vai para o banco junto da ficha de saúde. O peso já é gravado
+como medição (`vital_signs`, tipo `peso`) e não precisa de mudança.
+
+### Mensagem para colar no chat do Lovable
+
+```
+Tarefa curta, só banco de dados. NÃO altere telas nem componentes.
+
+1. Crie e aplique uma migration com o conteúdo exato do arquivo docs/perfil-altura.sql
+   (adiciona a coluna height_cm numeric em public.health_profiles).
+2. Regenere os tipos do Supabase (src/integrations/supabase/types.ts).
+
+Só isso. O código que usa a coluna já está pronto e funciona com ou sem ela.
+```
