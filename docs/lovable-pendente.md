@@ -1,6 +1,6 @@
 # Pendente no Lovable (precisa de crédito)
 
-Faltam **três** mensagens no Lovable, só de banco de dados (uma por vez). Todo o resto já
+Faltam **quatro** mensagens no Lovable, só de banco de dados (uma por vez). Todo o resto já
 está na `main`.
 
 ## 1. Remédios: "Não respondido" automático e histórico de correções
@@ -93,4 +93,27 @@ Tarefa curta, só banco de dados. NÃO altere telas nem componentes.
 2. Regenere os tipos do Supabase (src/integrations/supabase/types.ts).
 
 Só isso. O código que usa a coluna já está pronto e funciona com ou sem ela.
+```
+
+
+## 4. Várias pessoas na conta (até 4: a titular + 3)
+
+Sem ela, o app funciona como hoje (só a titular). Com ela, aparece **Perfil → Pessoas** e o
+"Para quem?" na tela inicial; cada pessoa tem os seus remédios, sintomas, medições, consultas
+e exercícios. Os registros de hoje continuam da titular.
+
+O SQL (`docs/pessoas.sql`) foi testado num Postgres 16: roda duas vezes sem erro, barra a 5ª
+pessoa e, ao apagar uma pessoa, apaga os registros dela.
+
+### Mensagem para colar no chat do Lovable
+
+```
+Tarefa curta, só banco de dados. NÃO altere telas nem componentes.
+
+1. Crie e aplique uma migration com o conteúdo exato do arquivo docs/pessoas.sql
+   (tabela public.people com RLS can_access, limite de 3 pessoas além da titular e a
+   coluna person_id em medications, symptom_logs, vital_signs, appointments e activities).
+2. Regenere os tipos do Supabase (src/integrations/supabase/types.ts).
+
+Só isso. O código que usa isso já está pronto e funciona com ou sem esta migration.
 ```

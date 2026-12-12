@@ -18,6 +18,7 @@ import {
   Users,
   ClipboardList,
   ChevronUp,
+  UsersRound,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
@@ -30,13 +31,15 @@ import { useHealthProfile, bloodLongLabel, type HealthProfile } from "@/lib/heal
 import { BodyMeasures } from "@/components/body-measures";
 import { FamilyContacts } from "@/components/family-contacts";
 import { MyRecords } from "@/components/my-records";
+import { PeopleManager } from "@/components/people";
+import { useActivePerson } from "@/lib/person-data";
 import { logEvent } from "@/lib/logger";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { z } from "zod";
 import { Settings2 } from "lucide-react";
 
-const ABAS = ["dados", "saude", "familia", "registros", "leitura", "app"] as const;
+const ABAS = ["dados", "saude", "pessoas", "familia", "registros", "leitura", "app"] as const;
 type Aba = (typeof ABAS)[number];
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
@@ -146,6 +149,7 @@ function Perfil() {
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const search = Route.useSearch();
+  const person = useActivePerson();
   const aba: Aba = search.aba ?? "dados";
   if (isLoading || !p) return <Loading />;
   const h = health.data;
@@ -221,11 +225,12 @@ function Perfil() {
         </ModuleTabs>
       }
     >
-      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-4 gap-2">
+      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-5 gap-1.5">
         {(
           [
             ["dados", "Meus dados", UserRound],
             ["saude", "Saúde", Droplet],
+            ["pessoas", "Pessoas", UsersRound],
             ["familia", "Família", Users],
             ["registros", "Meus registros", ClipboardList],
           ] as const
@@ -235,7 +240,7 @@ function Perfil() {
             to="/configuracoes"
             search={{ aba: k }}
             aria-current={aba === k ? "page" : undefined}
-            className={`press flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1 text-center text-sm font-bold leading-tight ${aba === k ? "border-primary bg-primary text-primary-foreground shadow-md" : "bg-card"}`}
+            className={`press flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 px-0.5 text-center text-xs font-bold leading-tight ${aba === k ? "border-primary bg-primary text-primary-foreground shadow-md" : "bg-card"}`}
           >
             <I className="size-7" aria-hidden /> {t}
           </Link>
@@ -319,8 +324,15 @@ function Perfil() {
         ) : null}
         {aba === "familia" ? <FamilyContacts voz={search.voz === 1} /> : null}
         {aba === "registros" ? <MyRecords /> : null}
+        {aba === "pessoas" ? <PeopleManager /> : null}
         {aba === "saude" ? (
           <>
+            {person ? (
+              <p className="rounded-2xl border-2 border-primary bg-card p-3 text-lg">
+                Peso, altura e IMC abaixo são de <b>{person.name}</b>. A ficha de saúde dele(a) fica
+                em <b>Pessoas</b>.
+              </p>
+            ) : null}
             {/* Peso, altura e IMC (o peso entra no Histórico de Como estou) */}
             <BodyMeasures />
             {/* Ficha de saúde */}
@@ -448,7 +460,7 @@ function Perfil() {
             </Section>
           </>
         ) : null}
-        {aba === "saude" ? <HealthSync /> : null}
+        {aba === "saude" && !person ? <HealthSync /> : null}
         {aba === "app" ? (
           <>
             <Section title="Aplicativo" icon={<Smartphone aria-hidden />}>

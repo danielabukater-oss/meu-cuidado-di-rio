@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BarChart3, Pill, HeartPulse, CalendarDays, Footprints } from "lucide-react";
 import { profileQuery } from "@/lib/profile";
+import { PeopleProbe } from "@/components/people";
 
 const nav = [
   { to: "/remedios", label: "Remédios", icon: Pill, mod: "remedios" },
@@ -33,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const showNav = loc.pathname !== "/boas-vindas";
   return (
     <>
+      <PeopleProbe />
       <main className={showNav ? "pb-28" : ""}>{children}</main>
       {showNav ? (
         <nav

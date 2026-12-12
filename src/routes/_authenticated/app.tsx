@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BarChart3, Siren, UserRound } from "lucide-react";
 import { MODS } from "@/lib/modules";
 import { Logo } from "@/components/logo";
+import { PersonSwitcher } from "@/components/people";
 import { useMeds } from "@/lib/meds-data";
 import { groupDone, minutesLate, nextGroup } from "@/lib/med-schedule";
 import { Pill } from "lucide-react";
@@ -79,6 +80,10 @@ function Home() {
             {first ? `, ${first}` : ""}!
           </h1>
           <p className="mt-1 text-lg text-muted-foreground first-letter:uppercase">{dateLong()}</p>
+          {/* Várias pessoas na conta (ex.: a mãe e os filhos): escolhe de quem são os dados. */}
+          <div className="mt-3 empty:hidden">
+            <PersonSwitcher />
+          </div>
         </div>
       </header>
 

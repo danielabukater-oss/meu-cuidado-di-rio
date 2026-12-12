@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { reportBackendError } from "@/lib/logger";
+import { personScope, usePersonKey } from "@/lib/person";
 
 // Acesso às tabelas das etapas 2–7 (docs/schema-etapas-2-a-7.sql).
 // Elas ainda não estão nos tipos gerados do Supabase; quando o Lovable aplicar a
@@ -18,6 +19,7 @@ type Q = {
   gte: (c: string, v: unknown) => Q;
   lte: (c: string, v: unknown) => Q;
   in: (c: string, v: unknown[]) => Q;
+  is: (c: string, v: null) => Q;
   order: (c: string, o?: { ascending?: boolean }) => Q;
   limit: (n: number) => Q;
   range: (a: number, b: number) => Q;
@@ -60,13 +62,17 @@ const PAGE = 1000;
 
 /** Lista registros do idoso logado. */
 export function useList<T extends Row>(table: string, opts: ListOpts = {}) {
+  // Pessoa escolhida (mãe, filho...): a lista muda quando troca de pessoa.
+  const person = usePersonKey();
   return useQuery({
-    queryKey: [table, opts],
+    queryKey: [table, opts, person],
     retry: (n, e) => !(e instanceof TableMissing) && n < 2,
     queryFn: async () => {
       const owner = await myId();
+      const scope = personScope(table);
       const base = () => {
         let q = from(table).select("*").eq("owner_id", owner);
+        if (scope) q = scope.id ? q.eq("person_id", scope.id) : q.is("person_id", null);
         for (const f of opts.filters ?? []) q = q[f.op](f.col, f.val);
         if (opts.order) q = q.order(opts.order, { ascending: opts.ascending ?? false });
         return q;
@@ -98,7 +104,12 @@ export function useSave(table: string) {
   const save = useMutation({
     mutationFn: async (v: Record<string, unknown>) => {
       const owner = await myId();
-      const row = { owner_id: owner, ...v };
+      const scope = personScope(table);
+      const row = {
+        owner_id: owner,
+        ...(scope?.id && !v["id"] ? { person_id: scope.id } : {}),
+        ...v,
+      };
       const { error } = v["id"]
         ? await from(table).update(row).eq("id", v["id"])
         : await from(table).insert(row);
@@ -136,8 +147,9 @@ export function useSave(table: string) {
       onConflict: string;
     }) => {
       const owner = await myId();
+      const scope = personScope(table);
       const { error } = await from(table).upsert(
-        rows.map((r) => ({ owner_id: owner, ...r })),
+        rows.map((r) => ({ owner_id: owner, ...(scope?.id ? { person_id: scope.id } : {}), ...r })),
         { onConflict, ignoreDuplicates: false },
       );
       check(error, `salvar ${table}`);

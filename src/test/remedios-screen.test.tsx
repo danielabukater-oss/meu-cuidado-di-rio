@@ -53,6 +53,8 @@ function builder(table: string) {
     eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
     gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), q),
     lte: (c: string, v: string) => (filters.push((r) => String(r[c]) <= v), q),
+    in: (c: string, v: unknown[]) => (filters.push((r) => v.includes(r[c])), q),
+    is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), q),
     order: () => q,
     limit: () => q,
     range: (a: number, b: number) => ((range = [a, b]), q),

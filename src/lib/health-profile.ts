@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useList, useSave } from "@/lib/db";
 import { readHeight, saveHeight } from "@/lib/health-history";
+import { useActivePerson } from "@/lib/person-data";
 
 export type HealthProfile = {
   id?: string;
@@ -36,6 +37,9 @@ export function useHealthProfile() {
   const { upsert } = useSave("health_profiles");
   // A altura guardada no celular não avisa a tela: este contador redesenha depois de salvar.
   const [, bump] = useState(0);
+  // Outra pessoa da conta escolhida (ex.: um filho): a altura é a dela.
+  const person = useActivePerson();
+  const people = useSave("people");
   return {
     q,
     data: { ...EMPTY_HEALTH, ...(q.data?.[0] ?? {}) } as HealthProfile,
@@ -46,9 +50,13 @@ export function useHealthProfile() {
       }),
     saving: upsert.isPending,
     /** Altura em cm: do banco, se a coluna existir, senão a guardada no celular. */
-    height: heightOf(q.data?.[0]),
+    height: person ? Number(person.height_cm) || null : heightOf(q.data?.[0]),
     /** Guarda a altura no celular e tenta no banco (não falha se a coluna ainda não existe). */
     saveHeight: async (cm: number | null) => {
+      if (person) {
+        await people.save.mutateAsync({ id: person.id, height_cm: cm });
+        return;
+      }
       saveHeight(cm);
       bump((n) => n + 1);
       // Só grava no banco se a coluna já existe (a linha lida traz height_cm).

@@ -6,6 +6,7 @@ import { DataState } from "@/components/data-state";
 import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/components/med-ui";
 import { logEvent } from "@/lib/logger";
 import { profileQuery } from "@/lib/profile";
+import { useActivePerson } from "@/lib/person-data";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import { useMedsRange } from "@/lib/meds-data";
 import {
@@ -43,6 +44,7 @@ export function MedReportView() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const { data: p } = useQuery(profileQuery);
+  const who = useActivePerson();
   const { meds, doses, allMedications, logs, rows } = useMedsRange(f.from, f.to);
   const list = useMemo(
     () =>
@@ -54,7 +56,7 @@ export function MedReportView() {
   );
   const s = summarize(list);
   const input: MedReportInput = {
-    person: p?.full_name ?? undefined,
+    person: who?.name ?? p?.full_name ?? undefined,
     from: f.from,
     to: f.to,
     doses: list,

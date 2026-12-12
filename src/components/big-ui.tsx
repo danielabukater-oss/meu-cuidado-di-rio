@@ -4,6 +4,7 @@ import { CheckCircle2, AlertTriangle, Home, Loader2, type LucideIcon } from "luc
 import { VoiceFirst } from "@/components/voice-first";
 import type { ModKey } from "@/lib/modules";
 import { cn } from "@/lib/utils";
+import { PersonBadge } from "@/components/person-badge";
 
 type Variant = "primary" | "secondary" | "outline" | "danger" | "whatsapp";
 const variants: Record<Variant, string> = {
@@ -98,7 +99,10 @@ export function Screen({
               <Icon className="size-9" />
             </span>
           ) : null}
-          <h1 className="text-3xl font-bold leading-tight">{title}</h1>
+          <div className="min-w-0">
+            <h1 className="text-3xl font-bold leading-tight">{title}</h1>
+            <PersonBadge />
+          </div>
         </div>
       </header>
       <div className="px-4 py-6">

@@ -53,6 +53,7 @@ function builder(table: string) {
     eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
     gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), q),
     lte: (c: string, v: string) => (filters.push((r) => String(r[c]) <= v), q),
+    is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), q),
     in: (c: string, v: unknown[]) => (filters.push((r) => v.includes(r[c])), q),
     order: () => q,
     limit: () => q,
@@ -348,7 +349,7 @@ describe("Perfil", () => {
       within(screen.getByRole("navigation", { name: "Partes do perfil" }))
         .getAllByRole("link")
         .map((l) => l.textContent?.trim()),
-    ).toEqual(["Meus dados", "Saúde", "Família", "Meus registros"]);
+    ).toEqual(["Meus dados", "Saúde", "Pessoas", "Família", "Meus registros"]);
     // Fechada: só o resumo.
     expect(screen.getByText("Maria Silva")).toBeTruthy();
     expect(screen.queryByLabelText("Nome")).toBeNull();
@@ -359,4 +360,47 @@ describe("Perfil", () => {
     await screen.findByText(/Pronto, salvo!/, {}, { timeout: 5000 });
     await waitFor(() => expect(screen.queryByLabelText("Nome")).toBeNull());
   }, 30000);
+});
+
+describe("Várias pessoas na conta", () => {
+  it("cadastra um filho e cada um vê só os seus registros", async () => {
+    localStorage.clear();
+    db["people"] = [];
+    await open("/configuracoes?aba=pessoas");
+    await click(await screen.findByRole("button", { name: /Cadastrar pessoa/ }, { timeout: 5000 }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "João" } });
+    await click(screen.getByRole("button", { name: "Filho" }));
+    await click(screen.getByRole("button", { name: /Salvar/ }));
+    await screen.findByText(/João cadastrado/, {}, { timeout: 5000 });
+    const joao = db["people"]![0]!;
+    expect(joao).toMatchObject({ name: "João", relation: "Filho", owner_id: "u1" });
+    cleanup();
+
+    const at = new Date(Date.now() - 60000).toISOString();
+    db["symptom_logs"] = [
+      { id: "m", owner_id: "u1", symptom: "Tontura", intensity: 4, factors: [], logged_at: at },
+      {
+        id: "j",
+        owner_id: "u1",
+        person_id: joao["id"],
+        symptom: "Febre",
+        intensity: 6,
+        factors: [],
+        logged_at: at,
+      },
+    ];
+    localStorage.setItem("cuidar-pessoas-on", "1");
+    localStorage.setItem("cuidar-pessoa", String(joao["id"]));
+    await open("/como-estou?v=historico");
+    await screen.findByText(/Febre: 1 vez/, {}, { timeout: 5000 });
+    expect(screen.queryByText(/Tontura: 1 vez/)).toBeNull();
+    expect(screen.getByText(/Cuidando de: João/)).toBeTruthy();
+    cleanup();
+
+    localStorage.removeItem("cuidar-pessoa");
+    await open("/como-estou?v=historico");
+    await screen.findByText(/Tontura: 1 vez/, {}, { timeout: 5000 });
+    expect(screen.queryByText(/Febre: 1 vez/)).toBeNull();
+    localStorage.clear();
+  }, 40000);
 });

@@ -16,6 +16,7 @@ import { useList } from "@/lib/db";
 import { useMeds } from "@/lib/meds-data";
 import { normalizeRows } from "@/lib/symptom-report";
 import { profileQuery } from "@/lib/profile";
+import { useActivePerson } from "@/lib/person-data";
 import { logEvent } from "@/lib/logger";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import { ChoiceFold, FilterBy, PeriodFold } from "@/components/report-filters";
@@ -264,7 +265,8 @@ export function ReportView({
   children,
 }: { report: Report; children?: ReactNode } & Extra) {
   const { data: p } = useQuery(profileQuery);
-  const person = p?.full_name ?? undefined;
+  const who = useActivePerson();
+  const person = who?.name ?? p?.full_name ?? undefined;
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const base = fileBase(report, person);
