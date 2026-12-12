@@ -5,12 +5,14 @@ import { VoiceFirst } from "@/components/voice-first";
 import type { ModKey } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "secondary" | "outline" | "danger";
+type Variant = "primary" | "secondary" | "outline" | "danger" | "whatsapp";
 const variants: Record<Variant, string> = {
   primary: "bg-primary text-primary-foreground hover:bg-primary/90",
   secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/90",
   outline: "border-2 border-primary bg-card text-primary hover:bg-muted",
   danger: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+  // Verde do WhatsApp, um pouco mais escuro para a letra branca ficar legível.
+  whatsapp: "bg-[#1a8d3e] text-white hover:bg-[#167a35]",
 };
 export const bigBtn = (v: Variant = "primary") =>
   cn(

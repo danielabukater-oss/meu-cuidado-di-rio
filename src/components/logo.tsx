@@ -11,7 +11,7 @@ export function Logo({
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <img
-        src="/icon-192.png"
+        src="/icon-192-v2.png"
         alt={withName ? "" : "Cuidar+"}
         width={size}
         height={size}

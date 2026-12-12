@@ -95,6 +95,24 @@ export function MedReportView() {
   const days = byDay(list);
   return (
     <div className="space-y-4">
+      <div className="grid gap-3">
+        <div className="grid grid-cols-2 gap-3">
+          <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
+            <FileText aria-hidden /> Gerar PDF
+          </BigButton>
+          <BigButton variant="outline" disabled={busy} onClick={() => void run("xlsx")}>
+            <FileSpreadsheet aria-hidden /> Exportar Excel
+          </BigButton>
+        </div>
+        <BigButton variant="whatsapp" loading={busy} onClick={() => void run("whats")}>
+          <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
+        </BigButton>
+        <p className="text-base text-muted-foreground">
+          Os arquivos usam o período e os filtros escolhidos abaixo.
+        </p>
+        {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
+      </div>
+
       <FilterPanel
         f={f}
         set={setF}
@@ -105,24 +123,6 @@ export function MedReportView() {
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
         <div className="space-y-4">
-          <div className="grid gap-3">
-            <div className="grid grid-cols-2 gap-3">
-              <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
-                <FileText aria-hidden /> Gerar PDF
-              </BigButton>
-              <BigButton variant="outline" disabled={busy} onClick={() => void run("xlsx")}>
-                <FileSpreadsheet aria-hidden /> Exportar Excel
-              </BigButton>
-            </div>
-            <BigButton variant="primary" loading={busy} onClick={() => void run("whats")}>
-              <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
-            </BigButton>
-            <p className="text-base text-muted-foreground">
-              Os arquivos usam o período, os remédios e a situação escolhidos acima.
-            </p>
-            {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
-          </div>
-
           <section className="mod-tint mod-edge space-y-2 rounded-2xl border-2 p-4">
             <h2 className="text-2xl font-bold">Resumo</h2>
             <p className="text-base text-muted-foreground">

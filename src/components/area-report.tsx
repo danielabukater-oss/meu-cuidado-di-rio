@@ -310,7 +310,7 @@ export function ReportView({
             <FileSpreadsheet aria-hidden /> Exportar Excel
           </BigButton>
         </div>
-        <BigButton variant="primary" loading={busy} onClick={() => void run("whats")}>
+        <BigButton variant="whatsapp" loading={busy} onClick={() => void run("whats")}>
           <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
         </BigButton>
         {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
