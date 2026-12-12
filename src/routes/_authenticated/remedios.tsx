@@ -593,6 +593,31 @@ function SlotCard({
 }
 
 /** Próximos 3 dias da Agenda, por horário (só para ver). */
+/** Cor fixa de cada dia da programação: amanhã laranja, depois de amanhã roxo, depois azul. */
+const DAY_COLORS = [
+  {
+    name: "laranja",
+    box: "border-orange-500 bg-orange-50",
+    pill: "bg-orange-600",
+    dot: "bg-orange-500",
+    edge: "border-orange-500",
+  },
+  {
+    name: "roxo",
+    box: "border-purple-500 bg-purple-50",
+    pill: "bg-purple-700",
+    dot: "bg-purple-500",
+    edge: "border-purple-500",
+  },
+  {
+    name: "azul",
+    box: "border-sky-600 bg-sky-50",
+    pill: "bg-sky-700",
+    dot: "bg-sky-600",
+    edge: "border-sky-600",
+  },
+];
+
 function ProximosDias({ doses, today }: { doses: DoseEntry[]; today: string }) {
   const days = [1, 2, 3].map((i) => addDays(today, i));
   if (!doses.length) return null;
@@ -601,15 +626,28 @@ function ProximosDias({ doses, today }: { doses: DoseEntry[]; today: string }) {
       <h2 className="flex items-center gap-2 text-2xl font-bold">
         <CalendarRange className="size-8" aria-hidden /> Próximos dias
       </h2>
-      {days.map((k) => {
+      {days.map((k, i) => {
         const slots = slotsOf(doses.filter((d) => d.date === k));
+        const c = DAY_COLORS[i % DAY_COLORS.length]!;
         return (
-          <div key={k} className="space-y-2 rounded-2xl border-2 bg-card p-4">
-            <h3 className="text-xl font-bold">{dayTitle(k, today)}</h3>
+          <div
+            key={k}
+            aria-label={`${dayTitle(k, today)} (${c.name})`}
+            className={`space-y-2 rounded-2xl border-2 p-4 ${c.box}`}
+          >
+            <h3 className="flex items-center gap-2 text-xl font-bold">
+              <span aria-hidden className={`size-4 shrink-0 rounded-full ${c.dot}`} />
+              <span className={`rounded-full px-3 py-0.5 text-white ${c.pill}`}>
+                {dayTitle(k, today)}
+              </span>
+            </h3>
             {slots.length ? (
               <ul className="space-y-2">
                 {slots.map((s) => (
-                  <li key={s.time} className="text-lg">
+                  <li
+                    key={s.time}
+                    className={`rounded-xl border-l-8 bg-white/70 p-2 text-lg ${c.edge}`}
+                  >
                     <span className="font-bold">
                       {s.label} – {brTime(s.time)}:
                     </span>{" "}
