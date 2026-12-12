@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f8cff"/>
+      <stop offset="1" stop-color="#0f55d4"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.22" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="heart" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e3eeff"/>
+    </linearGradient>
+    <linearGradient id="cross" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3fe08c"/>
+      <stop offset="1" stop-color="#0e9e57"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
+      <feOffset dy="12" result="b"/>
+      <feFlood flood-color="#06307a" flood-opacity="0.45"/>
+      <feComposite in2="b" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="crossShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5"/>
+      <feOffset dy="5" result="b"/>
+      <feFlood flood-color="#05622f" flood-opacity="0.45"/>
+      <feComposite in2="b" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <g transform="translate(256 262) scale(1.16) translate(-256 -262)">
+    <path filter="url(#shadow)" fill="url(#heart)"
+      d="M256 178 C266 156 288 140 318 140 C362 140 396 176 396 224 C396 300 318 358 276 388 Q256 402 236 388 C194 358 116 300 116 224 C116 176 150 140 194 140 C224 140 246 156 256 178 Z"/>
+    <path fill="#ffffff" opacity="0.7"
+      d="M150 200 C156 170 178 156 202 156 C186 166 170 184 166 214 Q160 222 154 216 Q149 210 150 200 Z"/>
+    <g filter="url(#crossShadow)">
+      <rect x="232" y="196" width="48" height="136" rx="14" fill="url(#cross)"/>
+      <rect x="188" y="240" width="136" height="48" rx="14" fill="url(#cross)"/>
+      <rect x="238" y="202" width="12" height="40" rx="6" fill="#ffffff" opacity="0.35"/>
+    </g>
+  </g>
+</svg>
