@@ -211,15 +211,16 @@ describe("Consultas", () => {
     expect(names.some((n) => /Próximas/.test(n))).toBe(true);
     expect(names.some((n) => /Histórico/.test(n))).toBe(true);
     expect(names).toContain("Registrar consulta");
+    // Ordem: Próximas, Registrar consulta, Histórico
+    expect(names.findIndex((n) => /Próximas/.test(n))).toBe(0);
+    expect(names[1]).toBe("Registrar consulta");
+    expect(/Histórico/.test(names[2] ?? "")).toBe(true);
     expect(names.some((n) => /Por médico/.test(n))).toBe(false);
     cleanup();
 
     await open("/consultas?tab=historico");
-    await screen.findAllByText(
-      /Histórico de consultas|consulta\(s\) esperando/,
-      {},
-      { timeout: 5000 },
-    );
+    await screen.findByRole("group", { name: "O que ver" }, { timeout: 5000 });
+    expect(screen.getByRole("button", { name: /Agendadas/ })).toBeTruthy();
     const main = screen.getByRole("main");
     // Só a aba tem "Registrar consulta"; nenhum botão no conteúdo do Histórico.
     const regs = within(main)
@@ -234,6 +235,15 @@ describe("Consultas", () => {
       { name: "Registrar consulta", current: "page" },
       { timeout: 5000 },
     );
+    // Formulário fechado; abre ao tocar em "Registrar consulta". "Registrar falando" logo abaixo.
+    expect(screen.queryByLabelText(/Médico/)).toBeNull();
+    expect(
+      await screen.findByRole("button", { name: /Registrar falando/ }, { timeout: 5000 }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Marcadas/ })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Registrar consulta/ }));
+    });
     expect(await screen.findByLabelText(/Médico/, {}, { timeout: 5000 })).toBeTruthy();
     cleanup();
 

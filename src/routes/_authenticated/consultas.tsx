@@ -17,6 +17,8 @@ import {
   Lightbulb,
   CalendarClock,
   History,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
@@ -58,6 +60,15 @@ import {
   type VisitKind,
   type VisitStatus,
 } from "@/lib/appointments";
+import {
+  apptLine,
+  apptSummary,
+  apptsOfView,
+  byMonth,
+  doctorChips,
+  filterDoctors,
+  type ApptView,
+} from "@/lib/appt-history";
 
 export const Route = createFileRoute("/_authenticated/consultas")({
   validateSearch: z.object({
@@ -128,8 +139,6 @@ function Consultas() {
 
 type Tab = "proximas" | "historico" | "registrar";
 
-const fmtDate = (d: string) => new Date(d).toLocaleDateString("pt-BR");
-
 function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
   const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
   const sym = useList<SymptomRow>("symptom_logs", { order: "logged_at", limit: 300 });
@@ -137,7 +146,6 @@ function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
   const all = q.data ?? [];
   const next = upcoming(all, now);
   const past = history(all, now);
-  const pending = past.filter((a) => visitStatus(a, now) === "pendente").length;
   const g = gaps(all);
   const tabs = [
     {
@@ -145,8 +153,8 @@ function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
       t: q.data ? `Próximas (${next.length})` : "Próximas",
       i: CalendarClock,
     },
-    { k: "historico" as const, t: q.data ? `Histórico (${past.length})` : "Histórico", i: History },
     { k: "registrar" as const, t: "Registrar consulta", i: NotebookPen },
+    { k: "historico" as const, t: q.data ? `Histórico (${past.length})` : "Histórico", i: History },
   ];
   const bar = (
     <ModuleTabs label="Partes de Minhas consultas">
@@ -195,99 +203,389 @@ function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
           </div>
         ) : null}
 
-        {tab === "historico" ? (
-          <div className="space-y-5">
-            {pending ? (
-              <p className="mod-tint rounded-xl border-2 mod-edge p-3 text-lg">
-                ⏳ <b>{pending}</b> consulta(s) esperando você dizer se foi realizada. Toque na
-                linha para registrar.
-              </p>
-            ) : null}
-            {past.length ? (
-              <VisitTable list={past} now={now} caption="Histórico de consultas" />
-            ) : (
-              <p className="text-xl">Nenhuma consulta no histórico ainda.</p>
-            )}
-          </div>
-        ) : null}
-
-        {tab === "registrar" ? (
-          <div className="space-y-4">
-            <p className="text-lg">
-              Anote uma consulta que já aconteceu. Uma consulta marcada que já passou também pode
-              ser registrada tocando nela no Histórico.
-            </p>
-            <RegistrarForm key="nova" all={all} voz={voz} />
-          </div>
-        ) : null}
+        {tab === "registrar" ? <RegistrarTab all={all} voz={voz} now={now} /> : null}
+        {tab === "historico" ? <HistoricoTab all={all} now={now} /> : null}
       </DataState>
     </Screen>
   );
 }
 
-function StatusText({ st }: { st: VisitStatus }) {
-  const icon = { proxima: "📅", pendente: "⏳", realizada: "✅", nao_realizada: "❌" }[st];
+const fmtDM = (d: string) =>
+  new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+const fmtWeek = (d: string) =>
+  new Date(d).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
+
+/** Parte que abre e fecha, com título e um resumo do que tem dentro. */
+function Fold({
+  title,
+  sub,
+  open,
+  onToggle,
+  children,
+}: {
+  title: ReactNode;
+  sub?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
   return (
-    <span className="whitespace-nowrap font-bold">
-      <span aria-hidden>{icon} </span>
-      {STATUS_TEXT[st]}
-    </span>
+    <section className="rounded-2xl border-2 bg-card">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="press flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-xl font-bold">{title}</span>
+          {sub ? <span className="block text-base text-muted-foreground">{sub}</span> : null}
+        </span>
+        {open ? (
+          <ChevronUp className="size-8 shrink-0" aria-hidden />
+        ) : (
+          <ChevronDown className="size-8 shrink-0" aria-hidden />
+        )}
+      </button>
+      {open ? <div className="space-y-2 px-3 pb-3">{children}</div> : null}
+    </section>
   );
 }
 
-/** Tabela cronológica. Tocar na linha abre o registro para ver ou editar. */
-function VisitTable({ list, now, caption }: { list: Appt[]; now: Date; caption: string }) {
-  const nav = Route.useNavigate();
-  const open = (id: string) => void nav({ search: { v: "registrar", id } });
+/** Linha curta de uma consulta para escolher e registrar. */
+function PickRow({ a, now }: { a: Appt; now: Date }) {
+  const st = visitStatus(a, now);
   return (
-    <div className="space-y-2">
-      <p className="text-base text-muted-foreground">
-        Toque em uma linha para abrir ou editar. Arraste para o lado para ver todas as colunas.
-      </p>
-      <div className="overflow-x-auto rounded-2xl border-2 bg-card">
-        <table className="w-full min-w-[36rem] border-collapse text-left text-base">
-          <caption className="sr-only">{caption}</caption>
-          <thead className="mod-tint">
-            <tr>
-              {["Data", "Médico", "Especialidade", "Tipo", "Realizada", "Valor pago"].map((h) => (
-                <th key={h} scope="col" className="px-3 py-3 font-bold">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((a) => {
+    <li>
+      <Link
+        to="/consultas"
+        search={{ v: "registrar", id: a.id }}
+        className="press flex min-h-16 items-center gap-3 rounded-xl border-2 bg-card px-3 py-2"
+      >
+        <span className="w-14 shrink-0 text-center leading-tight">
+          <span className="block text-lg font-bold">{fmtDM(a.starts_at)}</span>
+          <span className="block text-sm">{fmtWeek(a.starts_at)}</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-lg font-bold">{a.doctor}</span>
+          <span className="block truncate text-base text-muted-foreground">
+            {a.specialty ?? STATUS_TEXT[st]}
+          </span>
+        </span>
+        <NotebookPen className="size-7 shrink-0" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
+// ---------- Aba Registrar consulta: curta e retrátil ----------
+
+function RegistrarTab({ all, voz, now }: { all: Appt[]; voz: boolean; now: Date }) {
+  const [mode, setMode] = useState<null | "form" | "voz">(voz ? "voz" : null);
+  const [openNext, setOpenNext] = useState(false);
+  const [openPend, setOpenPend] = useState(true);
+  const pend = history(all, now)
+    .filter((a) => visitStatus(a, now) === "pendente")
+    .reverse();
+  const next = upcoming(all, now);
+  const btnOn = "mod-solid mod-edge";
+  return (
+    <div className="space-y-3">
+      <button
+        type="button"
+        aria-expanded={mode === "form"}
+        onClick={() => setMode(mode === "form" ? null : "form")}
+        className={`press flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl border-2 px-4 text-xl font-bold [&_svg]:size-7 ${mode === "form" ? btnOn : "bg-card"}`}
+      >
+        <NotebookPen aria-hidden /> Registrar consulta
+        {mode === "form" ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+      </button>
+      {mode === "form" ? (
+        <div className="rounded-2xl border-2 mod-edge p-3">
+          <RegistrarForm key="form" all={all} voz={false} noVoiceButton />
+        </div>
+      ) : null}
+      <button
+        type="button"
+        aria-expanded={mode === "voz"}
+        onClick={() => setMode(mode === "voz" ? null : "voz")}
+        className={`press flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl border-2 px-4 text-xl font-bold [&_svg]:size-7 ${mode === "voz" ? btnOn : "bg-card"}`}
+      >
+        <Mic aria-hidden /> Registrar falando
+      </button>
+      {mode === "voz" ? (
+        <div className="rounded-2xl border-2 mod-edge p-3">
+          <RegistrarForm key="voz" all={all} voz noVoiceButton />
+        </div>
+      ) : null}
+
+      {mode ? null : (
+        <>
+          <h2 className="pt-2 text-xl font-bold">Ou escolha uma consulta marcada</h2>
+          {pend.length ? (
+            <Fold
+              title={`⏳ Esperando registro (${pend.length})`}
+              sub="Já passaram. Toque para contar como foi."
+              open={openPend}
+              onToggle={() => setOpenPend(!openPend)}
+            >
+              <ul className="space-y-2">
+                {pend.map((a) => (
+                  <PickRow key={a.id} a={a} now={now} />
+                ))}
+              </ul>
+            </Fold>
+          ) : null}
+          <Fold
+            title={`📅 Marcadas (${next.length})`}
+            sub={next[0] ? `Próxima: ${fmtDM(next[0].starts_at)} — ${next[0].doctor}` : "Nenhuma"}
+            open={openNext}
+            onToggle={() => setOpenNext(!openNext)}
+          >
+            {next.length ? (
+              <ul className="space-y-2">
+                {next.map((a) => (
+                  <PickRow key={a.id} a={a} now={now} />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-lg">Nenhuma consulta marcada.</p>
+            )}
+          </Fold>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------- Aba Histórico: Registros ou Agendadas, resumo, médicos e meses ----------
+
+const STATUS_ICON: Record<VisitStatus, string> = {
+  proxima: "📅",
+  pendente: "⏳",
+  realizada: "✅",
+  nao_realizada: "❌",
+};
+
+function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
+  const [view, setView] = useState<ApptView>("registros");
+  const [docs, setDocs] = useState<string[]>([]);
+  const [openMonths, setOpenMonths] = useState<Record<string, boolean>>({});
+  const [openId, setOpenId] = useState<string | null>(null);
+  const { remove } = useSave("appointments");
+  const base = apptsOfView(all, view, now);
+  const chips = doctorChips(base);
+  const list = filterDoctors(base, docs);
+  const groups = byMonth(list);
+  const summary = apptSummary(list, view, now);
+  const pending =
+    view === "registros" ? list.filter((a) => visitStatus(a, now) === "pendente").length : 0;
+  const counts = {
+    registros: apptsOfView(all, "registros", now).length,
+    agendadas: apptsOfView(all, "agendadas", now).length,
+  };
+  const chip = (on: boolean) =>
+    `press flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 px-3 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  const isOpen = (ym: string, i: number) => openMonths[ym] ?? i === 0;
+
+  return (
+    <div className="space-y-4">
+      <div role="group" aria-label="O que ver" className="grid grid-cols-2 gap-2">
+        {(
+          [
+            ["registros", "Registros", History],
+            ["agendadas", "Agendadas", CalendarClock],
+          ] as const
+        ).map(([k, t, I]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={view === k}
+            className={`${chip(view === k)} min-h-14 [&_svg]:size-6`}
+            onClick={() => {
+              setView(k);
+              setDocs([]);
+              setOpenId(null);
+              setOpenMonths({});
+            }}
+          >
+            <I aria-hidden /> {t} ({counts[k]})
+          </button>
+        ))}
+      </div>
+
+      {summary.length ? (
+        <section className="mod-tint rounded-2xl border-2 mod-edge p-4">
+          <h2 className="text-xl font-bold">Resumo</h2>
+          <ul className="mt-1 list-disc space-y-1 pl-6 text-lg">
+            {summary.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {pending ? (
+        <p className="rounded-xl border-2 border-yellow-500 bg-yellow-50 p-3 text-lg">
+          ⏳ <b>{pending}</b> consulta(s) esperando você dizer se foi realizada. Toque nela para
+          registrar.
+        </p>
+      ) : null}
+
+      {chips.length > 1 ? (
+        <div role="group" aria-label="Qual médico" className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            aria-pressed={!docs.length}
+            className={chip(!docs.length)}
+            onClick={() => setDocs([])}
+          >
+            Todos
+          </button>
+          {chips.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              aria-pressed={docs.includes(c.key)}
+              className={chip(docs.includes(c.key))}
+              onClick={() =>
+                setDocs(docs.includes(c.key) ? docs.filter((x) => x !== c.key) : [...docs, c.key])
+              }
+            >
+              {c.label} ({c.n})
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {!groups.length ? (
+        <p className="text-xl">
+          {view === "registros"
+            ? "Nenhuma consulta no histórico ainda."
+            : "Nenhuma consulta marcada."}
+        </p>
+      ) : null}
+
+      {groups.map((g, i) => (
+        <Fold
+          key={g.ym}
+          title={g.title}
+          sub={`${g.items.length} consulta(s)`}
+          open={isOpen(g.ym, i)}
+          onToggle={() => setOpenMonths({ ...openMonths, [g.ym]: !isOpen(g.ym, i) })}
+        >
+          <ul className="space-y-2" aria-label={`Consultas de ${g.title}`}>
+            {g.items.map((a) => {
+              const st = visitStatus(a, now);
+              const open = openId === a.id;
+              const line = apptLine(a);
               const af = parseNotes(a.notes).after;
+              const started = new Date(a.starts_at).getTime() <= now.getTime();
               return (
-                <tr
-                  key={a.id}
-                  className="cursor-pointer border-t-2 align-top hover:bg-muted"
-                  onClick={() => open(a.id)}
-                >
-                  <td className="whitespace-nowrap px-3 py-3 font-bold">
-                    <Link
-                      to="/consultas"
-                      search={{ v: "registrar", id: a.id }}
-                      className="underline"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {fmtDate(a.starts_at)}
-                    </Link>
-                  </td>
-                  <td className="px-3 py-3 font-bold">{a.doctor}</td>
-                  <td className="px-3 py-3">{a.specialty ?? "—"}</td>
-                  <td className="px-3 py-3">{af?.kind ? KIND_TEXT[af.kind] : "—"}</td>
-                  <td className="px-3 py-3">
-                    <StatusText st={visitStatus(a, now)} />
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">{paidText(af)}</td>
-                </tr>
+                <li key={a.id} className="rounded-xl border-2">
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpenId(open ? null : a.id)}
+                    className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+                  >
+                    <span className="w-14 shrink-0 text-center leading-tight">
+                      <span className="block text-lg font-bold">{fmtDM(a.starts_at)}</span>
+                      <span className="block text-sm">{fmtWeek(a.starts_at)}</span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-lg font-bold">
+                        {a.doctor}
+                        {a.specialty ? ` — ${a.specialty}` : ""}
+                      </span>
+                      {line ? (
+                        <span className="block truncate text-base text-muted-foreground">
+                          {line}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="text-2xl" aria-label={STATUS_TEXT[st]} role="img">
+                      {STATUS_ICON[st]}
+                    </span>
+                  </button>
+                  {open ? (
+                    <div className="space-y-2 border-t-2 p-3 text-lg">
+                      <p className="first-letter:uppercase">{fmt(a.starts_at)}</p>
+                      {a.place ? <p>📍 {a.place}</p> : null}
+                      {af?.kind ? <p>{KIND_TEXT[af.kind]}</p> : null}
+                      {af?.said ? <p>Orientações: {af.said}</p> : null}
+                      {af?.next ? <p>Próximos passos: {af.next}</p> : null}
+                      {af?.exams ? <p>Exames: {af.exams}</p> : null}
+                      {af?.meds ? <p>Remédios: {af.meds}</p> : null}
+                      {af?.returnDate ? (
+                        <p>Retorno: por volta de {fmtShort(af.returnDate)}</p>
+                      ) : null}
+                      {af && paidText(af) !== "—" ? <p>Valor: {paidText(af)}</p> : null}
+                      {af?.notes ? <p>Observação: {af.notes}</p> : null}
+                      {!af && view === "agendadas" ? (
+                        notesText(parseNotes(a.notes)) ? (
+                          <p>📝 {notesText(parseNotes(a.notes))}</p>
+                        ) : null
+                      ) : null}
+                      <div className="grid grid-cols-2 gap-2">
+                        {view === "registros" || started ? (
+                          <Link
+                            to="/consultas"
+                            search={{ v: "registrar", id: a.id }}
+                            className={`${bigBtn(st === "pendente" ? "primary" : "secondary")} col-span-2`}
+                          >
+                            <NotebookPen aria-hidden />
+                            {st === "pendente" || st === "proxima"
+                              ? "Contar como foi"
+                              : "Editar o registro"}
+                          </Link>
+                        ) : null}
+                        {view === "agendadas" ? (
+                          <>
+                            <Link
+                              to="/consultas"
+                              search={{ v: "resumo", id: a.id }}
+                              className={bigBtn("secondary")}
+                            >
+                              <FileText aria-hidden /> Resumo
+                            </Link>
+                            <Link
+                              to="/consultas"
+                              search={{ v: "nova", id: a.id }}
+                              className={bigBtn("outline")}
+                            >
+                              <Pencil aria-hidden /> Editar
+                            </Link>
+                          </>
+                        ) : (
+                          <Link
+                            to="/consultas"
+                            search={prefillOf(a)}
+                            className={`${bigBtn("outline")} col-span-2`}
+                          >
+                            <CalendarPlus aria-hidden /> Marcar de novo com este médico
+                          </Link>
+                        )}
+                        {view === "agendadas" ? (
+                          <BigButton
+                            variant="outline"
+                            className="col-span-2"
+                            onClick={() =>
+                              confirm("Apagar esta consulta?") && void remove.mutateAsync(a.id)
+                            }
+                          >
+                            <Trash2 aria-hidden /> Apagar
+                          </BigButton>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+                </li>
               );
             })}
-          </tbody>
-        </table>
-      </div>
+          </ul>
+        </Fold>
+      ))}
     </div>
   );
 }
@@ -478,7 +776,18 @@ function Registrar({ id, voz }: { id: string; voz: boolean }) {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz: boolean }) {
+function RegistrarForm({
+  a,
+  all,
+  voz,
+  noVoiceButton,
+}: {
+  a?: Appt | undefined;
+  all: Appt[];
+  voz: boolean;
+  /** Na aba Registrar o botão "Registrar falando" já fica fora do formulário. */
+  noVoiceButton?: boolean;
+}) {
   const { save, remove } = useSave("appointments");
   const nav = Route.useNavigate();
   const n = parseNotes(a?.notes);
@@ -771,7 +1080,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
           onFinish={salvar}
           onClose={() => setWizard(false)}
         />
-      ) : (
+      ) : noVoiceButton ? null : (
         <BigButton variant="primary" className="min-h-16 text-xl" onClick={() => setWizard(true)}>
           <Mic aria-hidden /> Registrar falando
         </BigButton>
