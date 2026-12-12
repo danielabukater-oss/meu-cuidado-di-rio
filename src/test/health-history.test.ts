@@ -1,99 +1,140 @@
 import { describe, expect, it } from "vitest";
 import {
-  addMonths,
-  calendarDays,
-  daysSoFar,
+  assessEntry,
+  assessVital,
   filterSym,
+  filterText,
   filterVit,
+  historyLines,
   historySummary,
-  monthGrid,
-  monthTitle,
+  inPeriod,
+  parseHeight,
+  periodStart,
   symptomKeys,
   vitalKeys,
   vitalSeries,
 } from "@/lib/health-history";
+import { groupEntries, type SymRow } from "@/lib/symptom-report";
 import type { VitalReading } from "@/lib/native-health";
 
-const sym = [
-  { symptom: "Tontura", intensity: 3, logged_at: "2026-12-02T10:00:00" },
-  { symptom: "Tontura", intensity: 4, logged_at: "2026-12-05T10:00:00" },
-  { symptom: "Dor de cabeça", intensity: 2, logged_at: "2026-12-05T11:00:00" },
-];
-const vit: VitalReading[] = [
+const sym: SymRow[] = [
   {
-    tipo: "pressao",
-    valor: 130,
-    valor2: 85,
-    unidade: "mmHg",
-    medido_em: "2026-12-05T09:00:00",
-    origem: "manual",
+    id: "a",
+    symptom: "Tontura",
+    intensity: 3,
+    body_region: null,
+    factors: [],
+    logged_at: "2026-12-02T10:00:00",
+    entry_id: "E1",
   },
   {
+    id: "b",
+    symptom: "Tontura",
+    intensity: 4,
+    body_region: null,
+    factors: [],
+    logged_at: "2026-12-05T10:00:00",
+    entry_id: "E2",
+  },
+  {
+    id: "c",
+    symptom: "Dor de cabeça",
+    intensity: 2,
+    body_region: null,
+    factors: [],
+    logged_at: "2026-12-05T10:00:00",
+    entry_id: "E2",
+  },
+];
+const v = (id: string, r: Omit<VitalReading, "origem">) => ({
+  id,
+  origem: "manual" as const,
+  ...r,
+});
+const vit = [
+  v("1", {
+    tipo: "pressao",
+    valor: 150,
+    valor2: 95,
+    unidade: "mmHg",
+    medido_em: "2026-12-05T09:00:00",
+  }),
+  v("2", {
     tipo: "pressao",
     valor: 120,
     valor2: 80,
     unidade: "mmHg",
     medido_em: "2026-12-03T09:00:00",
-    origem: "manual",
-  },
-  {
-    tipo: "glicemia",
-    valor: 100,
-    unidade: "mg/dL",
-    medido_em: "2026-12-03T08:00:00",
-    origem: "manual",
-  },
+  }),
+  v("3", { tipo: "peso", valor: 78, unidade: "kg", medido_em: "2026-12-06T08:00:00" }),
 ];
 
-describe("histórico do mês", () => {
-  it("mês: título, navegação e semanas de domingo a sábado", () => {
-    expect(monthTitle("2026-12")).toBe("Dezembro de 2026");
-    expect(addMonths("2026-12", 1)).toBe("2027-01");
-    expect(addMonths("2026-01", -1)).toBe("2025-12");
-    const g = monthGrid("2026-12"); // 01/12/2026 é terça
-    expect(g[0]).toEqual([
-      null,
-      null,
-      "2026-12-01",
-      "2026-12-02",
-      "2026-12-03",
-      "2026-12-04",
-      "2026-12-05",
+describe("histórico de Como estou", () => {
+  it("período de 7 a 90 dias (inclui hoje)", () => {
+    expect(periodStart("2026-12-11", 7)).toBe("2026-12-05");
+    expect(inPeriod(vit, "2026-12-05", "2026-12-11", (r) => r.medido_em).map((r) => r.id)).toEqual([
+      "1",
+      "3",
     ]);
-    expect(g.flat().filter(Boolean)).toHaveLength(31);
-    expect(daysSoFar("2026-12", "2026-12-11")).toBe(11);
-    expect(daysSoFar("2026-11", "2026-12-11")).toBe(30);
   });
-  it("calendário: o que teve em cada dia", () => {
-    const c = calendarDays(sym, vit);
-    expect(c["2026-12-05"]!.marks.map((m) => m.label)).toEqual([
-      "Tontura",
-      "Dor de cabeça",
-      "Pressão",
-    ]);
-    expect(c["2026-12-05"]!.max).toBe(4);
-    expect(c["2026-12-03"]!.marks.map((m) => m.key)).toEqual(["pressao", "glicemia"]);
-    expect(c["2026-12-04"]).toBeUndefined();
-  });
-  it("filtros: tudo, só Se sentindo, um sintoma, uma medição", () => {
+  it("filtros em dois níveis", () => {
     expect(filterSym(sym, { cat: "tudo", keys: [] })).toHaveLength(3);
     expect(filterVit(vit, { cat: "sentir", keys: [] })).toHaveLength(0);
     expect(filterSym(sym, { cat: "sentir", keys: ["Tontura"] })).toHaveLength(2);
-    expect(filterSym(sym, { cat: "medir", keys: [] })).toHaveLength(0);
-    expect(filterVit(vit, { cat: "medir", keys: ["glicemia"] })).toHaveLength(1);
+    expect(filterVit(vit, { cat: "medir", keys: ["peso"] })).toHaveLength(1);
     expect(symptomKeys(sym)).toEqual(["Tontura", "Dor de cabeça"]);
-    expect(vitalKeys(vit)).toEqual(["pressao", "glicemia"]);
+    expect(vitalKeys(vit)).toEqual(["pressao", "peso"]);
+    expect(filterText({ cat: "medir", keys: ["peso", "pressao"] })).toBe("Medições: Peso, Pressão");
+    expect(filterText({ cat: "sentir", keys: [] })).toBe("Se sentindo: todos");
   });
-  it("resumo e linha da medição", () => {
-    const s = historySummary(sym, vit, 11);
-    expect(s[0]).toBe("3 dias com anotação de 11.");
+  it("avaliação do app: IMC do idoso, pressão, saturação, temperatura", () => {
+    expect(assessVital(vit[2]!, 165)).toEqual({
+      value: "78 kg",
+      eval: "IMC 28,7, acima do peso",
+      tone: "warn",
+    });
+    expect(assessVital({ tipo: "peso", valor: 65, unidade: "kg" }, 165).eval).toBe(
+      "IMC 23,9, adequado",
+    );
+    expect(assessVital(vit[2]!).eval).toBe("");
+    expect(assessVital(vit[0]!)).toEqual({
+      value: "150/95 mmHg",
+      eval: "pressão alta",
+      tone: "bad",
+    });
+    expect(assessVital(vit[1]!).eval).toBe("pressão normal");
+    expect(assessVital({ tipo: "saturacao", valor: 93, unidade: "%" }).eval).toBe("atenção");
+    expect(assessVital({ tipo: "temperatura", valor: 38.2, unidade: "°C" }).eval).toBe("febre");
+    expect(assessEntry({ max: 4, symptoms: ["Tontura"] })).toEqual({
+      eval: "4/5, forte",
+      tone: "bad",
+    });
+    expect(parseHeight("1,65")).toBe(165);
+    expect(parseHeight("170")).toBe(170);
+    expect(parseHeight("abc")).toBeNull();
+  });
+  it("linhas do mais novo ao mais antigo, com dia e avaliação", () => {
+    const l = historyLines(groupEntries(sym), vit, 165);
+    expect(l.map((x) => `${x.day} ${x.title}${x.kind === "medir" ? ` ${x.a.value}` : ""}`)).toEqual(
+      [
+        "06/12 Peso 78 kg",
+        "05/12 Tontura, Dor de cabeça",
+        "05/12 Pressão 150/95 mmHg",
+        "03/12 Pressão 120/80 mmHg",
+        "02/12 Tontura",
+      ],
+    );
+    expect(l[0]!.a.eval).toBe("IMC 28,7, acima do peso");
+  });
+  it("resumo com os principais pontos", () => {
+    const s = historySummary(sym, vit, 30, 165);
+    expect(s[0]).toBe("4 dias com anotação nos últimos 30 dias.");
     expect(s).toContain("Tontura: 2 vezes em 2 dias, mais forte 4/5.");
-    expect(s).toContain("Pressão: 2 medições, média 125/82,5, menor 120/80, maior 130/85 mmHg.");
-    expect(s).toContain("Glicemia: 1 medição, média 100 mg/dL.");
-    expect(historySummary([], [], 11)).toEqual([]);
-    expect(vitalSeries(vit, "pressao")).toEqual([
-      { label: "03/12", valor: 120, valor2: 80 },
-      { label: "05/12", valor: 130, valor2: 85 },
-    ]);
+    expect(s).toContain(
+      "Pressão: 2 medições, média 135/88; última 150/95 mmHg (pressão alta); 1 fora do normal.",
+    );
+    expect(s).toContain("Peso: 1 medição, média 78; última 78 kg (IMC 28,7, acima do peso).");
+    expect(historySummary([], [], 30)).toEqual([]);
+    expect(vitalSeries(vit, "pressao").map((p) => p.label)).toEqual(["03/12", "05/12"]);
   });
 });

@@ -213,15 +213,23 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
       },
     ];
     await open("/como-estou?v=historico");
-    await screen.findByText(/^Hoje,/, {}, { timeout: 5000 });
-    expect(screen.getByText(/1 registro\(s\) · mais forte 3\/5/)).toBeTruthy();
-    expect(screen.getByText("Observação: depois do almoço")).toBeTruthy();
-    expect(screen.getByText("Junto com: Dormi mal")).toBeTruthy();
-    // Histórico: sem o botão "Se sentindo" no fim; calendário do mês e filtros.
-    // (só fica a aba "Se sentindo" lá em cima)
+    await screen.findByRole(
+      "list",
+      { name: "Registros do mais novo ao mais antigo" },
+      { timeout: 5000 },
+    );
+    // Sem calendário e sem o botão "Se sentindo" no fim (só a aba lá em cima).
+    expect(screen.queryByRole("grid")).toBeNull();
     expect(screen.getAllByRole("link", { name: /Se sentindo/ })).toHaveLength(1);
-    expect(screen.getByRole("grid", { name: /Calendário de/ })).toBeTruthy();
+    // Período no topo: 7, 15, 30, 60 e 90 dias.
+    expect(
+      within(screen.getByRole("group", { name: "Período" }))
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["7 dias", "15 dias", "30 dias", "60 dias", "90 dias"]);
     expect(screen.getByText(/Tontura: 1 vez em 1 dia/)).toBeTruthy();
+    expect(screen.getByText("3/5, moderada")).toBeTruthy();
+    // Filtro: grupo → itens (abre ao escolher o grupo).
     await click(
       within(screen.getByRole("group", { name: "O que mostrar" })).getByRole("button", {
         name: "Se sentindo",
@@ -233,11 +241,17 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
       }),
     );
     expect(screen.queryByText(/Dor de cabeça: 1 vez/)).toBeNull();
+    await click(screen.getByRole("button", { name: /Quais sintomas\?/ }));
+    expect(screen.queryByRole("group", { name: "Quais sintomas" })).toBeNull();
     await click(
       within(screen.getByRole("group", { name: "O que mostrar" })).getByRole("button", {
         name: "Tudo",
       }),
     );
+    // A linha abre e mostra o registro com Editar e Apagar.
+    await click(screen.getByRole("button", { name: /Dor de cabeça, Tontura/ }));
+    expect(screen.getByText("Observação: depois do almoço")).toBeTruthy();
+    expect(screen.getByText("Junto com: Dormi mal")).toBeTruthy();
 
     await click(screen.getByRole("button", { name: /Editar/ }));
     await screen.findByText("Corrigir o registro");
@@ -259,7 +273,7 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
       logged_at: new Date(Date.now() - 120000).toISOString(),
     });
     await open("/como-estou?v=historico");
-    await screen.findByText("0/5 (sem dor)", {}, { timeout: 5000 });
+    await screen.findByText("0/5, sem dor", {}, { timeout: 5000 });
     cleanup();
 
     // Link antigo do relatório leva à área Relatórios, seção Como estou.

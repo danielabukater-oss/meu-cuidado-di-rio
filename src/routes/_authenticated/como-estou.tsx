@@ -28,6 +28,7 @@ import { logEvent } from "@/lib/logger";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import { dayTitle } from "@/lib/med-doses";
 import {
+  NOT_DIAGNOSIS,
   WELL,
   editPlan,
   entryRows,
@@ -44,30 +45,22 @@ import {
   type SymRow,
 } from "@/lib/symptom-report";
 import {
-  calendarDays,
-  colorMap,
-  daysSoFar,
   filterSym,
   filterVit,
+  historyLines,
   historySummary,
-  inMonth,
-  markOfVital,
-  monthOf,
-  monthRange,
-  monthTitle,
+  inPeriod,
+  periodStart,
+  readHeight,
+  saveHeight,
+  TONE_DOT,
   symptomKeys,
   vitalKeys,
   vitalSeries,
   VITAL_NAMES,
   type HistFilter,
 } from "@/lib/health-history";
-import {
-  HistFilterBar,
-  Legend,
-  MonthCalendar,
-  MonthNav,
-  VitalLine,
-} from "@/components/health-calendar";
+import { HeightAsk, HistFilterBar, PeriodBar, VitalLine } from "@/components/health-history-ui";
 import { ALERT, FACTORS, REGIONS, SYMPTOMS, SYM_NAMES } from "@/lib/symptom-options";
 import { AGO, hhmm, resolveWhen, whenFromDate, whenText, type When } from "@/lib/symptom-when";
 import {
@@ -850,78 +843,49 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
   );
 }
 
-// ---------- Histórico: calendário do mês, filtros, resumo e linhas por dia ----------
+// ---------- Histórico: período e filtros no topo, resumo e linhas do mais novo ao mais antigo ----------
 
 function Historico() {
   const today = dayKey(new Date());
-  const thisMonth = monthOf(today);
-  const [ym, setYm] = useState(thisMonth);
+  const [days, setDays] = useState(30);
   const [f, setF] = useState<HistFilter>({ cat: "tudo", keys: [] });
-  const [selDay, setSelDay] = useState<string | null>(null);
-  const { first, last } = monthRange(ym);
-  // Um dia de folga em cada ponta (fuso); o corte certo é feito pelo dia local.
-  const gte = `${addDays(first, -1)}T00:00`;
-  const lte = `${addDays(last, 1)}T23:59:59`;
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [height, setHeight] = useState<number | null>(() => readHeight());
+  const from = periodStart(today, days);
+  // Um dia de folga (fuso); o corte certo é feito pelo dia local.
+  const gte = `${addDays(from, -1)}T00:00`;
   const sym = useList<SymptomRow>("symptom_logs", {
     order: "logged_at",
     all: true,
-    filters: [
-      { col: "logged_at", op: "gte", val: gte },
-      { col: "logged_at", op: "lte", val: lte },
-    ],
+    filters: [{ col: "logged_at", op: "gte", val: gte }],
   });
   const vit = useList<VitalRow>("vital_signs", {
     order: "medido_em",
     all: true,
-    filters: [
-      { col: "medido_em", op: "gte", val: gte },
-      { col: "medido_em", op: "lte", val: lte },
-    ],
+    filters: [{ col: "medido_em", op: "gte", val: gte }],
   });
   const { remove } = useSave("symptom_logs");
-  const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<Entry | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
-  // Tudo do mês (para cores e botões de filtro) e o que passa no filtro.
   const allSym = useMemo(
-    () => inMonth(normalizeRows(sym.data ?? []), ym, (r) => r.logged_at),
-    [sym.data, ym],
+    () => inPeriod(normalizeRows(sym.data ?? []), from, today, (r) => r.logged_at),
+    [sym.data, from, today],
+  );
+  const allVit = useMemo(
+    () => inPeriod(vit.data ?? [], from, today, (r) => r.medido_em),
+    [vit.data, from, today],
   );
   const vitErr = vit.error && isMissing(vit.error) ? null : vit.error;
-  const allVit = useMemo(() => inMonth(vit.data ?? [], ym, (r) => r.medido_em), [vit.data, ym]);
-  const symMarks = symptomKeys(allSym).map((k) => ({ key: k, label: k, cat: "sentir" as const }));
-  const vitMarks = vitalKeys(allVit).map(markOfVital);
-  const colors = colorMap([...symMarks, ...vitMarks].map((m) => m.key));
+  const symChips = symptomKeys(allSym).map((k) => ({ key: k, label: k }));
+  const vitChips = vitalKeys(allVit).map((k) => ({ key: k, label: VITAL_NAMES[k] }));
   const fSym = filterSym(allSym, f);
   const fVit = filterVit(allVit, f);
-  const cal = calendarDays(fSym, fVit);
-  const legend = [...symMarks, ...vitMarks].filter((m) =>
-    Object.values(cal).some((d) => d.marks.some((x) => x.key === m.key)),
-  );
-  const summary = historySummary(fSym, fVit, daysSoFar(ym, today));
+  const summary = historySummary(fSym, fVit, days, height);
+  const lines = historyLines(groupEntries(fSym), fVit, height);
   const oneVital = f.cat === "medir" && f.keys.length === 1 ? (f.keys[0] as VitalKind) : null;
   const unitOf = (k: VitalKind) => VITAL_FORM.find((x) => x.k === k)?.unit ?? "";
-
-  // Linhas agrupadas por dia (só o dia tocado no calendário, se houver).
-  const inDay = <T,>(rows: T[], at: (r: T) => string) =>
-    selDay ? rows.filter((r) => dayKey(new Date(at(r))) === selDay) : rows;
-  const entryGroups = groupByDay(groupEntries(inDay(fSym, (r) => r.logged_at)), today);
-  const vitByDay = new Map<string, VitalRow[]>();
-  for (const r of inDay(fVit, (x) => x.medido_em)) {
-    const k = dayKey(new Date(r.medido_em));
-    vitByDay.set(k, [...(vitByDay.get(k) ?? []), r]);
-  }
-  const dayList = [...new Set([...entryGroups.map((g) => g.date), ...vitByDay.keys()])].sort(
-    (a, b) => b.localeCompare(a),
-  );
-  const isOpen = (k: string, i: number) => openDays[k] ?? (i === 0 || k === selDay);
-
-  const changeMonth = (m: string) => {
-    setYm(m);
-    setSelDay(null);
-    setOpenDays({});
-  };
+  const needHeight = !height && fVit.some((r) => r.tipo === "peso");
 
   if (editing)
     return (
@@ -936,149 +900,151 @@ function Historico() {
     );
 
   return (
-    <DataState
-      q={{ isLoading: sym.isLoading || vit.isLoading, error: sym.error ?? vitErr ?? null }}
-    >
-      <div className="space-y-4">
-        {msg ? <Success>{msg}</Success> : null}
+    <div className="space-y-4">
+      <section className="space-y-3 rounded-2xl border-2 bg-card p-3">
+        <PeriodBar days={days} onChange={setDays} />
+        <HistFilterBar f={f} onChange={setF} symptoms={symChips} vitals={vitChips} />
+      </section>
 
-        <section className="space-y-3 rounded-2xl border-2 bg-card p-3">
-          <MonthNav ym={ym} maxYm={thisMonth} onChange={changeMonth} />
-          <MonthCalendar
-            ym={ym}
-            days={cal}
-            colors={colors}
-            today={today}
-            selected={selDay}
-            onSelect={setSelDay}
-          />
-          <Legend marks={legend} colors={colors} />
-          <p className="text-base text-muted-foreground">
-            Toque num dia colorido para ver o que teve.
-          </p>
-        </section>
+      <DataState
+        q={{ isLoading: sym.isLoading || vit.isLoading, error: sym.error ?? vitErr ?? null }}
+      >
+        <div className="space-y-4">
+          {msg ? <Success>{msg}</Success> : null}
 
-        <HistFilterBar
-          f={f}
-          onChange={(n) => {
-            setF(n);
-            setSelDay(null);
-          }}
-          symptoms={symMarks}
-          vitals={vitMarks}
-          colors={colors}
-        />
-
-        {oneVital ? (
-          <VitalLine
-            title={VITAL_NAMES[oneVital]}
-            unit={unitOf(oneVital)}
-            data={vitalSeries(fVit, oneVital)}
-            color={colors[oneVital] ?? "var(--mod)"}
-          />
-        ) : null}
-
-        {summary.length ? (
-          <section className="mod-tint rounded-2xl border-2 mod-edge p-4">
-            <h2 className="text-xl font-bold">Resumo de {monthTitle(ym).toLowerCase()}</h2>
-            <p className="text-base">Bom para mostrar ao médico.</p>
-            <ul className="mt-2 list-disc space-y-1 pl-6 text-lg">
-              {summary.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        {selDay ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 mod-edge p-3">
-            <p className="text-lg font-bold">Mostrando só {dayTitle(selDay, today)}</p>
-            <button
-              type="button"
-              className="press min-h-12 rounded-xl border-2 bg-card px-3 text-lg font-bold"
-              onClick={() => setSelDay(null)}
-            >
-              Ver o mês todo
-            </button>
-          </div>
-        ) : null}
-
-        {dayList.length === 0 ? <p className="text-xl">Nenhuma anotação neste mês.</p> : null}
-        {dayList.map((date, i) => {
-          const open = isOpen(date, i);
-          const g = entryGroups.find((x) => x.date === date);
-          const vs = vitByDay.get(date) ?? [];
-          const parts = [
-            g ? `${g.entries.length} registro(s)` : "",
-            g?.max != null ? `mais forte ${g.max}/5` : "",
-            vs.length ? `${vs.length} medição(ões)` : "",
-          ].filter(Boolean);
-          return (
-            <section key={date} className="rounded-2xl border-2 bg-card">
-              <button
-                type="button"
-                aria-expanded={open}
-                onClick={() => setOpenDays({ ...openDays, [date]: !open })}
-                className="press flex w-full items-center gap-3 p-4 text-left"
-              >
-                <span className="min-w-0 flex-1 space-y-1">
-                  <span className="block text-xl font-bold">{dayTitle(date, today)}</span>
-                  <span className="block text-lg">{parts.join(" · ")}</span>
-                </span>
-                {open ? (
-                  <ChevronUp className="size-8 shrink-0" aria-hidden />
-                ) : (
-                  <ChevronDown className="size-8 shrink-0" aria-hidden />
-                )}
-              </button>
-              {open ? (
-                <ul className="space-y-2 px-3 pb-3">
-                  {(g?.entries ?? []).map((e) => (
-                    <EntryCard
-                      key={e.key}
-                      e={e}
-                      onEdit={() => {
-                        setMsg(null);
-                        setEditing(e);
-                      }}
-                      onRemove={() => {
-                        if (!confirm("Apagar este registro?")) return;
-                        for (const s of e.items) void remove.mutateAsync(s.id);
-                      }}
-                    />
-                  ))}
-                  {vs
-                    .slice()
-                    .sort((a, b) => b.medido_em.localeCompare(a.medido_em))
-                    .map((r) => (
-                      <li
-                        key={r.id}
-                        className="flex items-center gap-3 rounded-xl border-2 p-3 text-lg"
-                      >
-                        <span
-                          aria-hidden
-                          className="size-4 shrink-0 rounded-sm"
-                          style={{ background: colors[r.tipo] }}
-                        />
-                        <span className="min-w-0 flex-1">
-                          <b>{VITAL_NAMES[r.tipo] ?? r.tipo}:</b> {r.valor}
-                          {r.valor2 != null ? `/${r.valor2}` : ""} {r.unidade}
-                          {r.origem !== "manual" ? (
-                            <span className="text-base text-muted-foreground"> · do celular</span>
-                          ) : null}
-                        </span>
-                        <span className="font-bold tabular-nums">
-                          {hhmm(new Date(r.medido_em)).replace(":", "h")}
-                        </span>
-                      </li>
-                    ))}
-                </ul>
-              ) : null}
+          {summary.length ? (
+            <section className="mod-tint rounded-2xl border-2 mod-edge p-4">
+              <h2 className="text-xl font-bold">Resumo — principais pontos</h2>
+              <ul className="mt-1 list-disc space-y-1 pl-6 text-lg">
+                {summary.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+              <p className="mt-2 text-base">{NOT_DIAGNOSIS}</p>
             </section>
-          );
-        })}
-      </div>
-    </DataState>
+          ) : null}
+
+          {needHeight ? (
+            <HeightAsk
+              onSave={(cm) => {
+                saveHeight(cm);
+                setHeight(cm);
+              }}
+            />
+          ) : null}
+
+          {oneVital ? (
+            <VitalLine
+              title={VITAL_NAMES[oneVital]}
+              unit={unitOf(oneVital)}
+              data={vitalSeries(fVit, oneVital)}
+            />
+          ) : null}
+
+          {lines.length ? (
+            <ul className="space-y-2" aria-label="Registros do mais novo ao mais antigo">
+              {lines.map((l) => {
+                const open = openKey === l.key;
+                const value = l.kind === "medir" ? l.a.value : "";
+                return (
+                  <li key={l.key} className="rounded-xl border-2 bg-card">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      onClick={() => setOpenKey(open ? null : l.key)}
+                      className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+                    >
+                      <span className="w-14 shrink-0 text-center leading-tight">
+                        <span className="block text-lg font-bold">{l.day}</span>
+                        <span className="block text-sm">
+                          {hhmm(new Date(l.at)).replace(":", "h")}
+                        </span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-lg font-bold">
+                          {l.title}
+                          {value ? ` — ${value}` : ""}
+                        </span>
+                        {l.a.eval ? (
+                          <span className="flex items-center gap-1.5 text-base">
+                            {l.a.tone ? (
+                              <span
+                                aria-hidden
+                                className={`size-3 shrink-0 rounded-full ${TONE_DOT[l.a.tone]}`}
+                              />
+                            ) : null}
+                            {l.a.eval}
+                          </span>
+                        ) : null}
+                      </span>
+                      {open ? (
+                        <ChevronUp className="size-7 shrink-0" aria-hidden />
+                      ) : (
+                        <ChevronDown className="size-7 shrink-0" aria-hidden />
+                      )}
+                    </button>
+                    {open ? (
+                      l.kind === "sentir" ? (
+                        <ul className="px-2 pb-2">
+                          <EntryCard
+                            e={l.entry}
+                            onEdit={() => {
+                              setMsg(null);
+                              setEditing(l.entry);
+                            }}
+                            onRemove={() => {
+                              if (!confirm("Apagar este registro?")) return;
+                              for (const s of l.entry.items) void remove.mutateAsync(s.id);
+                            }}
+                          />
+                        </ul>
+                      ) : (
+                        <div className="space-y-1 border-t-2 p-3 text-lg">
+                          <p>
+                            {new Date(l.at).toLocaleString("pt-BR", {
+                              weekday: "long",
+                              day: "numeric",
+                              month: "long",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </p>
+                          <p>
+                            {l.vital.origem === "manual" ? "Anotado no app" : "Veio do celular"}
+                          </p>
+                          {l.vital.tipo === "peso" && height ? (
+                            <p>
+                              Altura usada no IMC: {String(height / 100).replace(".", ",")} m ·{" "}
+                              <button
+                                type="button"
+                                className="font-bold underline"
+                                onClick={() => {
+                                  saveHeight(null);
+                                  setHeight(null);
+                                }}
+                              >
+                                mudar
+                              </button>
+                            </p>
+                          ) : null}
+                          {l.a.tone ? (
+                            <p className="text-base text-muted-foreground">
+                              Avaliação do app só como referência. Converse com seu médico.
+                            </p>
+                          ) : null}
+                        </div>
+                      )
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-xl">Nenhuma anotação neste período.</p>
+          )}
+        </div>
+      </DataState>
+    </div>
   );
 }
 
