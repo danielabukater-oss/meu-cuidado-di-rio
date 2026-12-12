@@ -19,7 +19,7 @@ export type Mod = {
   hint: string;
   icon: LucideIcon;
   /** Rota pronta; quando ausente, abre "Em breve". */
-  to?: "/sos" | "/atividades" | "/remedios" | "/como-estou" | "/consultas" | "/familia";
+  to?: "/sos" | "/atividades" | "/remedios" | "/como-estou" | "/consultas" | "/familia" | "/exames";
 };
 
 // Mesma ordem, cor e ícone em todo o app.
@@ -48,8 +48,9 @@ export const MODS: Mod[] = [
   {
     key: "exames",
     title: "Entender meus exames",
-    hint: "Explicação em palavras simples",
+    hint: "Foto ou PDF, explicado simples",
     icon: FileSearch,
+    to: "/exames",
   },
   {
     key: "familia",

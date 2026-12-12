@@ -22,6 +22,7 @@ import { Route as AuthenticatedComoEstouRouteImport } from './routes/_authentica
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedConsultasRouteImport } from './routes/_authenticated/consultas'
 import { Route as AuthenticatedEmBreveRouteImport } from './routes/_authenticated/em-breve'
+import { Route as AuthenticatedExamesRouteImport } from './routes/_authenticated/exames'
 import { Route as AuthenticatedFamiliaRouteImport } from './routes/_authenticated/familia'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedRemediosRouteImport } from './routes/_authenticated/remedios'
@@ -93,6 +94,11 @@ const AuthenticatedEmBreveRoute = AuthenticatedEmBreveRouteImport.update({
   path: '/em-breve',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedExamesRoute = AuthenticatedExamesRouteImport.update({
+  id: '/exames',
+  path: '/exames',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedFamiliaRoute = AuthenticatedFamiliaRouteImport.update({
   id: '/familia',
   path: '/familia',
@@ -132,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/consultas': typeof AuthenticatedConsultasRoute
   '/em-breve': typeof AuthenticatedEmBreveRoute
+  '/exames': typeof AuthenticatedExamesRoute
   '/familia': typeof AuthenticatedFamiliaRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/remedios': typeof AuthenticatedRemediosRoute
@@ -151,6 +158,7 @@ export interface FileRoutesByTo {
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/consultas': typeof AuthenticatedConsultasRoute
   '/em-breve': typeof AuthenticatedEmBreveRoute
+  '/exames': typeof AuthenticatedExamesRoute
   '/familia': typeof AuthenticatedFamiliaRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/remedios': typeof AuthenticatedRemediosRoute
@@ -172,6 +180,7 @@ export interface FileRoutesById {
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/consultas': typeof AuthenticatedConsultasRoute
   '/_authenticated/em-breve': typeof AuthenticatedEmBreveRoute
+  '/_authenticated/exames': typeof AuthenticatedExamesRoute
   '/_authenticated/familia': typeof AuthenticatedFamiliaRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/remedios': typeof AuthenticatedRemediosRoute
@@ -193,6 +202,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/consultas'
     | '/em-breve'
+    | '/exames'
     | '/familia'
     | '/relatorios'
     | '/remedios'
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/consultas'
     | '/em-breve'
+    | '/exames'
     | '/familia'
     | '/relatorios'
     | '/remedios'
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/_authenticated/configuracoes'
     | '/_authenticated/consultas'
     | '/_authenticated/em-breve'
+    | '/_authenticated/exames'
     | '/_authenticated/familia'
     | '/_authenticated/relatorios'
     | '/_authenticated/remedios'
@@ -341,6 +353,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEmBreveRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/exames': {
+      id: '/_authenticated/exames'
+      path: '/exames'
+      fullPath: '/exames'
+      preLoaderRoute: typeof AuthenticatedExamesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/familia': {
       id: '/_authenticated/familia'
       path: '/familia'
@@ -388,6 +407,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedConsultasRoute: typeof AuthenticatedConsultasRoute
   AuthenticatedEmBreveRoute: typeof AuthenticatedEmBreveRoute
+  AuthenticatedExamesRoute: typeof AuthenticatedExamesRoute
   AuthenticatedFamiliaRoute: typeof AuthenticatedFamiliaRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedRemediosRoute: typeof AuthenticatedRemediosRoute
@@ -403,6 +423,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedConsultasRoute: AuthenticatedConsultasRoute,
   AuthenticatedEmBreveRoute: AuthenticatedEmBreveRoute,
+  AuthenticatedExamesRoute: AuthenticatedExamesRoute,
   AuthenticatedFamiliaRoute: AuthenticatedFamiliaRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedRemediosRoute: AuthenticatedRemediosRoute,
