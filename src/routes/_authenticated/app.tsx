@@ -69,12 +69,15 @@ function Home() {
             <p className="text-lg text-muted-foreground first-letter:uppercase">{dateLong()}</p>
           </div>
         </div>
-        <Link
-          to="/configuracoes"
-          className="press flex min-h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-2 text-sm font-bold"
-        >
-          <UserRound className="size-6" aria-hidden /> Perfil
-        </Link>
+        <div className="flex shrink-0 gap-2">
+          <AdminShortcut />
+          <Link
+            to="/configuracoes"
+            className="press flex min-h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-2 text-sm font-bold"
+          >
+            <UserRound className="size-6" aria-hidden /> Perfil
+          </Link>
+        </div>
       </header>
 
       <div className="mt-4">
@@ -170,8 +173,6 @@ function Home() {
         </p>
       </section>
 
-      <AdminShortcut />
-
       <div className="mt-8">
         <ReportProblem />
       </div>
@@ -196,27 +197,19 @@ function AdminShortcut() {
   });
   if (!admin.data) return null;
   const pend = (ov.data?.newReports ?? 0) + (ov.data?.newErrors ?? 0);
+  // Botão pequeno ao lado do Perfil; só aparece para o administrador (o dono do app).
   return (
     <Link
       to="/admin"
-      className="press mod-neutro mt-6 flex min-h-20 items-center gap-4 rounded-2xl border-2 mod-edge bg-card p-3"
+      aria-label={`Gerência${pend ? `: ${pend} novo(s)` : ""}`}
+      className="press mod-neutro relative flex min-h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-1 text-xs font-bold"
     >
-      <span
-        className="mod-solid flex size-14 shrink-0 items-center justify-center rounded-2xl"
-        aria-hidden
-      >
-        <ShieldCheck className="size-8" />
-      </span>
-      <span className="flex-1 leading-tight">
-        <span className="block text-xl font-bold">Gerência</span>
-        <span className="block text-base text-muted-foreground">
-          {ov.data
-            ? `${ov.data.users} usuários · ${pend} bug(s) novo(s) · ${ov.data.sosToday} SOS hoje`
-            : "Usuários, bugs e ações"}
-        </span>
-      </span>
+      <ShieldCheck className="mod-text size-6" aria-hidden /> Gerência
       {pend ? (
-        <span className="rounded-full bg-destructive px-3 py-1 text-lg font-bold text-destructive-foreground">
+        <span
+          aria-hidden
+          className="absolute -right-2 -top-2 min-w-6 rounded-full bg-destructive px-1.5 text-center text-sm font-bold text-destructive-foreground"
+        >
           {pend}
         </span>
       ) : null}
