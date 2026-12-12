@@ -100,14 +100,14 @@ function Home() {
         <ul className="grid grid-cols-2 gap-3">
           {MODS.map((m) => {
             const Icon = m.icon;
-            const cls = `press mod-${m.key} flex h-full min-h-36 w-full flex-col gap-2 rounded-2xl border-2 bg-card p-3 text-left`;
+            const cls = `press mod-${m.key} mod-tile flex h-full min-h-36 w-full flex-col gap-2 rounded-3xl border-2 bg-card p-3 text-left`;
             const inner = (
               <>
                 <span
-                  className="mod-solid flex size-12 items-center justify-center rounded-xl"
+                  className="mod-solid mod-icon flex size-14 items-center justify-center rounded-2xl"
                   aria-hidden
                 >
-                  <Icon className="size-7" />
+                  <Icon className="size-8" strokeWidth={2.4} />
                 </span>
                 <span className="leading-tight">
                   <span className="block text-xl font-bold">{m.title}</span>
@@ -135,13 +135,13 @@ function Home() {
       <Link
         to="/relatorios"
         search={{ p: "remedios", d: 30 }}
-        className="press mod-neutro mt-3 flex min-h-20 items-center gap-4 rounded-2xl border-2 mod-edge bg-card p-3"
+        className="press mod-neutro mod-tile mt-3 flex min-h-20 items-center gap-4 rounded-3xl border-2 bg-card p-3"
       >
         <span
-          className="mod-solid flex size-14 shrink-0 items-center justify-center rounded-2xl"
+          className="mod-solid mod-icon flex size-14 shrink-0 items-center justify-center rounded-2xl"
           aria-hidden
         >
-          <BarChart3 className="size-8" />
+          <BarChart3 className="size-8" strokeWidth={2.4} />
         </span>
         <span className="leading-tight">
           <span className="block text-xl font-bold">Relatórios e gráficos</span>

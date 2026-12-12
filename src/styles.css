@@ -76,16 +76,16 @@
 }
 
 :root {
-  --radius: 1rem;
+  --radius: 1.25rem;
   --background: oklch(0.975 0.008 230);
   --foreground: oklch(0.25 0.04 250);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.25 0.04 250);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.25 0.04 250);
-  --primary: oklch(0.45 0.12 248);
+  --primary: oklch(0.5 0.17 255);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.47 0.1 162);
+  --secondary: oklch(0.5 0.13 160);
   --secondary-foreground: oklch(0.99 0 0);
   --muted: oklch(0.94 0.015 230);
   --muted-foreground: oklch(0.42 0.03 250);
@@ -156,22 +156,23 @@ html[data-font="A++"] { font-size: 24px; }
  * "o azul é dos remédios" sem precisar ler.
  */
 :root {
-  --m-remedios: oklch(0.44 0.09 215);
-  --m-remedios-soft: oklch(0.95 0.03 215);
-  --m-como: oklch(0.45 0.11 150);
-  --m-como-soft: oklch(0.95 0.035 150);
-  --m-consultas: oklch(0.45 0.14 305);
-  --m-consultas-soft: oklch(0.95 0.03 305);
-  --m-exames: oklch(0.48 0.11 65);
-  --m-exames-soft: oklch(0.95 0.04 80);
-  --m-familia: oklch(0.44 0.14 265);
-  --m-familia-soft: oklch(0.95 0.03 265);
-  --m-atividades: oklch(0.48 0.16 355);
-  --m-atividades-soft: oklch(0.95 0.03 355);
-  --m-sos: oklch(0.5 0.2 27);
-  --m-sos-soft: oklch(0.95 0.035 27);
-  --m-neutro: oklch(0.42 0.04 250);
-  --m-neutro-soft: oklch(0.94 0.012 240);
+  /* Cores vivas, mas com contraste para letra branca (L ≈ 0,5). */
+  --m-remedios: oklch(0.52 0.13 215);
+  --m-remedios-soft: oklch(0.94 0.05 215);
+  --m-como: oklch(0.52 0.15 150);
+  --m-como-soft: oklch(0.94 0.06 150);
+  --m-consultas: oklch(0.5 0.2 305);
+  --m-consultas-soft: oklch(0.94 0.05 305);
+  --m-exames: oklch(0.53 0.15 55);
+  --m-exames-soft: oklch(0.95 0.06 75);
+  --m-familia: oklch(0.5 0.19 265);
+  --m-familia-soft: oklch(0.94 0.05 265);
+  --m-atividades: oklch(0.52 0.21 355);
+  --m-atividades-soft: oklch(0.94 0.05 355);
+  --m-sos: oklch(0.53 0.22 27);
+  --m-sos-soft: oklch(0.95 0.05 27);
+  --m-neutro: oklch(0.48 0.09 255);
+  --m-neutro-soft: oklch(0.94 0.03 245);
 }
 .contrast {
   --m-remedios-soft: oklch(1 0 0);
@@ -193,7 +194,20 @@ html[data-font="A++"] { font-size: 24px; }
 .mod-neutro { --mod: var(--m-neutro); --mod-soft: var(--m-neutro-soft); }
 
 /* Peças que usam a cor da parte do app (--mod) */
-.mod-solid { background: var(--mod); color: oklch(0.99 0 0); }
+.mod-solid {
+  background: var(--mod);
+  background-image: linear-gradient(140deg, color-mix(in oklch, var(--mod) 88%, white), var(--mod) 65%);
+  color: oklch(0.99 0 0);
+}
+/* Cartões coloridos da tela inicial: fundo na cor da parte, borda e sombra. */
+.mod-tile {
+  background-image: linear-gradient(160deg, var(--mod-soft), oklch(1 0 0) 85%);
+  border-color: color-mix(in oklch, var(--mod) 55%, white);
+  box-shadow: 0 6px 16px -8px color-mix(in oklch, var(--mod) 60%, transparent);
+}
+.contrast .mod-tile { background-image: none; border-color: var(--mod); box-shadow: none; }
+.contrast .mod-solid { background-image: none; }
+.mod-icon { box-shadow: 0 6px 14px -6px color-mix(in oklch, var(--mod) 70%, transparent); }
 .mod-tint { background: var(--mod-soft); }
 .mod-text { color: var(--mod); }
 .mod-edge { border-color: var(--mod); }

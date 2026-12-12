@@ -48,9 +48,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Link
                     to={n.to}
                     aria-current={active ? "page" : undefined}
-                    className={`mod-${n.mod} flex min-h-[76px] flex-col items-center justify-center gap-1 border-t-4 px-1 text-center text-sm font-bold leading-tight ${active ? "mod-tint mod-edge mod-text" : "border-transparent text-foreground"}`}
+                    className={`mod-${n.mod} flex min-h-[76px] flex-col items-center justify-center gap-1 px-1 text-center text-sm font-bold leading-tight ${active ? "mod-text" : "text-foreground"}`}
                   >
-                    <Icon className="mod-text size-8" aria-hidden />
+                    <span
+                      aria-hidden
+                      className={`flex h-9 w-12 items-center justify-center rounded-full ${active ? "mod-solid mod-icon" : "mod-tint"}`}
+                    >
+                      <Icon className={`size-6 ${active ? "" : "mod-text"}`} strokeWidth={2.4} />
+                    </span>
                     {n.label}
                   </Link>
                 </li>

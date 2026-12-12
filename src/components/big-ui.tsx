@@ -90,7 +90,7 @@ export function Screen({
         <div className="flex items-center gap-4">
           {Icon ? (
             <span
-              className="mod-solid flex size-16 shrink-0 items-center justify-center rounded-2xl"
+              className="mod-solid mod-icon flex size-16 shrink-0 items-center justify-center rounded-3xl"
               aria-hidden
             >
               <Icon className="size-9" />

@@ -15,7 +15,7 @@ export function ModuleTabs({ children, label }: { children: ReactNode; label: st
 
 /** Estilo de uma aba (Link ou botão). */
 export const tabCls = (on: boolean) =>
-  `press flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1 text-center text-base font-bold leading-tight [&_svg]:size-6 [&_svg]:shrink-0 ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  `press flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-1 text-center text-base font-bold leading-tight [&_svg]:size-6 [&_svg]:shrink-0 ${on ? "mod-solid mod-edge mod-icon" : "bg-card mod-text"}`;
 
 /** Conteúdo padrão da aba "Relatórios". */
 export function ReportTabLabel() {
