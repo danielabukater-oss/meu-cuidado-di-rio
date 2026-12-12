@@ -1,6 +1,6 @@
 # Pendente no Lovable (precisa de crédito)
 
-Faltam **quatro** mensagens no Lovable, só de banco de dados (uma por vez). Todo o resto já
+Faltam **três** mensagens no Lovable, só de banco de dados (uma por vez). Todo o resto já
 está na `main`.
 
 ## 1. Remédios: "Não respondido" automático e histórico de correções
@@ -96,7 +96,7 @@ Só isso. O código que usa a coluna já está pronto e funciona com ou sem ela.
 ```
 
 
-## 4. Várias pessoas na conta (até 4: a titular + 3)
+## ~~4. Várias pessoas na conta (até 4: a titular + 3)~~ — FEITO em 12/12/2026 (commit 41c6b19)
 
 Sem ela, o app funciona como hoje (só a titular). Com ela, aparece **Perfil → Pessoas** e o
 "Para quem?" na tela inicial; cada pessoa tem os seus remédios, sintomas, medições, consultas
