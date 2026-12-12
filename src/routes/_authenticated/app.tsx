@@ -58,25 +58,27 @@ function Home() {
   const first = p?.full_name?.split(" ")[0];
   return (
     <div className="mx-auto w-full max-w-xl px-4 pb-8 pt-4">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Logo size={44} withName={false} />
-          <div className="min-w-0">
-            <h1 className="text-[1.7rem] font-bold leading-tight">
-              {greeting()}
-              {first ? `, ${first}` : ""}!
-            </h1>
-            <p className="text-lg text-muted-foreground first-letter:uppercase">{dateLong()}</p>
+      <header className="space-y-3">
+        {/* Linha 1: logo grande à esquerda; Gerência (só admin) e Perfil à direita. */}
+        <div className="flex items-center justify-between gap-2">
+          <Logo size={56} className="min-w-0" />
+          <div className="flex shrink-0 items-center gap-2">
+            <AdminShortcut />
+            <Link
+              to="/configuracoes"
+              className="press flex min-h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-2 text-sm font-bold"
+            >
+              <UserRound className="size-6" aria-hidden /> Perfil
+            </Link>
           </div>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <AdminShortcut />
-          <Link
-            to="/configuracoes"
-            className="press flex min-h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card px-2 text-sm font-bold"
-          >
-            <UserRound className="size-6" aria-hidden /> Perfil
-          </Link>
+        {/* Linha 2: saudação e data, com a largura toda. */}
+        <div className="rounded-3xl border-2 border-primary/20 bg-primary/5 px-4 py-3">
+          <h1 className="text-3xl font-bold leading-tight">
+            {greeting()}
+            {first ? `, ${first}` : ""}!
+          </h1>
+          <p className="mt-1 text-lg text-muted-foreground first-letter:uppercase">{dateLong()}</p>
         </div>
       </header>
 

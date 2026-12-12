@@ -9,7 +9,7 @@ export function Logo({
   className?: string;
 }) {
   return (
-    <span className={`inline-flex items-center gap-3 ${className}`}>
+    <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <img
         src="/icon-192.png"
         alt={withName ? "" : "Cuidar+"}
@@ -17,7 +17,9 @@ export function Logo({
         height={size}
         className="shrink-0 rounded-2xl"
       />
-      {withName ? <span className="text-3xl font-bold text-primary">Cuidar+</span> : null}
+      {withName ? (
+        <span className="text-[1.75rem] font-extrabold tracking-tight text-primary">Cuidar+</span>
+      ) : null}
     </span>
   );
 }
