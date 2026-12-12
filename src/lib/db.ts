@@ -17,6 +17,7 @@ type Q = {
   eq: (c: string, v: unknown) => Q;
   gte: (c: string, v: unknown) => Q;
   lte: (c: string, v: unknown) => Q;
+  in: (c: string, v: unknown[]) => Q;
   order: (c: string, o?: { ascending?: boolean }) => Q;
   limit: (n: number) => Q;
   range: (a: number, b: number) => Q;
@@ -112,6 +113,20 @@ export function useSave(table: string) {
     },
     onSuccess: done,
   });
+  /** Apaga vários de uma vez (em lotes de 100), só do próprio usuário. */
+  const removeMany = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const owner = await myId();
+      for (let i = 0; i < ids.length; i += 100) {
+        const { error } = await from(table)
+          .delete()
+          .eq("owner_id", owner)
+          .in("id", ids.slice(i, i + 100));
+        check(error, `apagar ${table}`);
+      }
+    },
+    onSuccess: done,
+  });
   const upsert = useMutation({
     mutationFn: async ({
       rows,
@@ -129,7 +144,7 @@ export function useSave(table: string) {
     },
     onSuccess: done,
   });
-  return { save, remove, upsert };
+  return { save, remove, removeMany, upsert };
 }
 
 export const isMissing = (e: unknown) => e instanceof TableMissing;

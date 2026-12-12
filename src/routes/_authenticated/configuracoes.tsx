@@ -16,6 +16,7 @@ import {
   X,
   Plus,
   Users,
+  ClipboardList,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
@@ -26,13 +27,14 @@ import { profileQuery, saveProfile } from "@/lib/profile";
 import { useHealthProfile, bloodLongLabel, type HealthProfile } from "@/lib/health-profile";
 import { BodyMeasures } from "@/components/body-measures";
 import { FamilyContacts } from "@/components/family-contacts";
+import { MyRecords } from "@/components/my-records";
 import { logEvent } from "@/lib/logger";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { z } from "zod";
 import { Settings2 } from "lucide-react";
 
-const ABAS = ["dados", "saude", "familia", "leitura", "app"] as const;
+const ABAS = ["dados", "saude", "familia", "registros", "leitura", "app"] as const;
 type Aba = (typeof ABAS)[number];
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
@@ -137,12 +139,13 @@ function Perfil() {
 
   return (
     <Screen title="Meu perfil" back mod="neutro" icon={UserRound}>
-      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-5 gap-1.5">
+      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-3 gap-2">
         {(
           [
             ["dados", "Meus dados", UserRound],
             ["saude", "Saúde", Droplet],
             ["familia", "Família", Users],
+            ["registros", "Meus registros", ClipboardList],
             ["leitura", "Leitura", Type],
             ["app", "App e conta", Settings2],
           ] as const
@@ -234,6 +237,7 @@ function Perfil() {
           </>
         ) : null}
         {aba === "familia" ? <FamilyContacts voz={search.voz === 1} /> : null}
+        {aba === "registros" ? <MyRecords /> : null}
         {aba === "saude" ? (
           <>
             {/* Peso, altura e IMC (o peso entra no Histórico de Como estou) */}

@@ -53,6 +53,7 @@ function builder(table: string) {
     eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
     gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), q),
     lte: (c: string, v: string) => (filters.push((r) => String(r[c]) <= v), q),
+    in: (c: string, v: unknown[]) => (filters.push((r) => v.includes(r[c])), q),
     order: () => q,
     limit: () => q,
     range: (a: number, b: number) => ((range = [a, b]), q),
@@ -301,4 +302,30 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
     await open("/como-estou?v=medir");
     await screen.findByText("O que você mediu?", {}, { timeout: 5000 });
   }, 40000);
+});
+
+describe("Perfil → Meus registros", () => {
+  it("marca só os repetidos e apaga de uma vez, com confirmação", async () => {
+    const at = new Date(Date.now() - 60000).toISOString();
+    const r = (id: string, created: string) => ({
+      id,
+      owner_id: "u1",
+      symptom: "Tontura",
+      body_region: null,
+      intensity: 6,
+      factors: [],
+      logged_at: at,
+      created_at: created,
+    });
+    db["symptom_logs"] = [r("s1", "1"), r("s2", "2"), r("s3", "3")];
+    await open("/configuracoes?aba=registros");
+    await screen.findByText(/3 registro\(s\) · 0 marcado/, {}, { timeout: 5000 });
+    await click(screen.getByRole("button", { name: /Só os repetidos \(2\)/ }));
+    expect(screen.getByText(/3 registro\(s\) · 2 marcado/)).toBeTruthy();
+    await click(screen.getByRole("button", { name: /Apagar 2 marcado/ }));
+    expect(screen.getByText(/Não dá para desfazer/)).toBeTruthy();
+    await click(screen.getByRole("button", { name: /Sim, apagar 2/ }));
+    await screen.findByText(/2 registro\(s\) apagado/, {}, { timeout: 5000 });
+    expect(db["symptom_logs"]!.map((x) => x["id"])).toEqual(["s1"]);
+  }, 30000);
 });
