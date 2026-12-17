@@ -5,7 +5,7 @@ import { VoiceFirst } from "@/components/voice-first";
 import type { ModKey } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { PersonBadge } from "@/components/person-badge";
-import { NavLevel1, NavLevel2, useActiveNav } from "@/components/app-nav";
+import { NavLevel2, useActiveNav } from "@/components/app-nav";
 
 type Variant = "primary" | "secondary" | "outline" | "danger" | "whatsapp";
 const variants: Record<Variant, string> = {
@@ -78,23 +78,19 @@ export function Screen({
   const nav = useActiveNav();
   return (
     <div className={cn("mx-auto w-full max-w-xl", mod ? `mod-${mod}` : "")}>
-      {back ? (
-        // Fica fixo no topo ao rolar: casinha (volta ao início) + Nível 1 da navegação.
-        <div className="sticky top-0 z-30 flex items-stretch gap-2 border-b-2 bg-background/95 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] shadow-sm backdrop-blur">
-          <Link
-            to="/app"
-            aria-label="Voltar para o início"
-            className="press flex min-h-16 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 bg-card text-sm font-bold"
-          >
-            <Home className="size-7" aria-hidden />
-            Início
-          </Link>
-          <NavLevel1 />
-        </div>
-      ) : null}
       <header className={cn("px-4 pb-5 pt-4", mod ? "mod-tint border-b-4 mod-edge" : "")}>
         <div className="flex items-center gap-4">
-          {Icon ? (
+          {/* Casinha no lugar do ícone: volta ao início (uma linha só no topo, mais simples). */}
+          {back ? (
+            <Link
+              to="/app"
+              aria-label="Voltar para o início"
+              className="press flex size-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 bg-card text-sm font-bold"
+            >
+              <Home className="size-7" aria-hidden />
+              Início
+            </Link>
+          ) : Icon ? (
             <span
               className="mod-solid mod-icon flex size-16 shrink-0 items-center justify-center rounded-3xl"
               aria-hidden

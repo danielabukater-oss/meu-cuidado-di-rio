@@ -1,12 +1,12 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { History, Siren, UserRound, Users } from "lucide-react";
+import { Siren, UserRound, Users } from "lucide-react";
 import { Screen, bigBtn } from "@/components/big-ui";
 import { FamilyContacts } from "@/components/family-contacts";
 import { profileQuery } from "@/lib/profile";
 
-// Rede de Apoio: Família | Médicos | Emergência (Nível 2 da navegação, ver src/lib/nav.ts).
+// Rede de Apoio: Família | Emergência (Nível 2 da navegação, ver src/lib/nav.ts).
 // Links antigos (e a voz, que abre /familia) continuam funcionando.
 export const Route = createFileRoute("/_authenticated/familia")({
   validateSearch: z.object({
@@ -26,7 +26,7 @@ const fmtPhone = (d?: string | null) =>
 function RedeDeApoio() {
   const { voz, v } = Route.useSearch();
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ v: "exportar" }} replace />;
-  const tab = v === "medicos" || v === "emergencia" ? v : "familia";
+  const tab = v === "emergencia" ? "emergencia" : "familia";
   return (
     <Screen
       title="Rede de Apoio"
@@ -36,23 +36,8 @@ function RedeDeApoio() {
       voice={!(tab === "familia" && voz === 1)}
     >
       {tab === "familia" ? <FamilyContacts voz={voz === 1} /> : null}
-      {tab === "medicos" ? <Medicos /> : null}
       {tab === "emergencia" ? <Emergencia /> : null}
     </Screen>
-  );
-}
-
-function Medicos() {
-  return (
-    <div className="space-y-4">
-      <p className="text-xl">
-        Os médicos das suas consultas ficam guardados no histórico, com as datas e o que foi
-        conversado.
-      </p>
-      <Link to="/consultas" search={{ tab: "historico" }} className={bigBtn("outline")}>
-        <History aria-hidden /> Ver médicos no histórico de consultas
-      </Link>
-    </div>
   );
 }
 

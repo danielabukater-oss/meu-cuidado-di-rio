@@ -1,13 +1,13 @@
-// Navegação em 2 níveis.
-// Nível 1: barra rolável no topo (Remédios, Como estou, Consultas, Exercício, Relatórios,
-// Exames, Rotina, Rede de Apoio). Nível 2: 3 abas logo abaixo do título, conforme o Nível 1.
-// Só 1 item de cada nível fica ativo por vez. Funções puras (testadas em src/test/nav.test.ts).
+// Navegação simples em 2 níveis.
+// Nível 1: barra fixa embaixo (Remédios, Como estou, Consultas, Exercício, Relatórios).
+// Nível 2: até 3 abas logo abaixo do título da parte aberta. Só 1 item de cada nível ativo.
+// Rede de Apoio abre pela tela inicial (não fica na barra). Só entra aqui o que já funciona.
+// Funções puras (testadas em src/test/nav.test.ts).
 
 import type { ModId } from "./visible-mods";
 import { reportModsFor } from "./visible-mods";
 
-export type L1Key =
-  "remedios" | "como" | "consultas" | "atividades" | "relatorios" | "exames" | "rotina" | "rede";
+export type L1Key = "remedios" | "como" | "consultas" | "atividades" | "relatorios" | "rede";
 
 export type NavTarget = { to: string; search?: Record<string, string | number> };
 
@@ -26,14 +26,15 @@ export type L1Item = {
   mod: string;
   /** Parte do app que liga/desliga este item (Perfil → App e conta). */
   part: ModId | "relatorios";
-  sub: [L2Item, L2Item, L2Item];
+  /** Fica na barra de baixo? */
+  bar: boolean;
+  sub: L2Item[];
 };
-
-const soon = (t: string): NavTarget => ({ to: "/em-breve", search: { t } });
 
 export const NAV: L1Item[] = [
   {
     key: "remedios",
+    bar: true,
     label: "Remédios",
     mod: "remedios",
     part: "remedios",
@@ -49,6 +50,7 @@ export const NAV: L1Item[] = [
   },
   {
     key: "como",
+    bar: true,
     label: "Como estou",
     mod: "como",
     part: "como",
@@ -72,6 +74,7 @@ export const NAV: L1Item[] = [
   },
   {
     key: "consultas",
+    bar: true,
     label: "Consultas",
     mod: "consultas",
     part: "consultas",
@@ -91,6 +94,7 @@ export const NAV: L1Item[] = [
   },
   {
     key: "atividades",
+    bar: true,
     label: "Exercício",
     mod: "atividades",
     part: "atividades",
@@ -110,6 +114,7 @@ export const NAV: L1Item[] = [
   },
   {
     key: "relatorios",
+    bar: true,
     label: "Relatórios",
     mod: "neutro",
     part: "relatorios",
@@ -134,35 +139,13 @@ export const NAV: L1Item[] = [
     ],
   },
   {
-    key: "exames",
-    label: "Exames",
-    mod: "exames",
-    part: "exames",
-    sub: [
-      { key: "agendados", label: "Agendados", target: soon("Exames agendados") },
-      { key: "resultados", label: "Resultados", target: { to: "/exames" } },
-      { key: "pedidos", label: "Pedidos", target: soon("Pedidos de exame") },
-    ],
-  },
-  {
-    key: "rotina",
-    label: "Rotina",
-    mod: "rotina",
-    part: "rotina",
-    sub: [
-      { key: "agua", label: "Água", target: soon("Água") },
-      { key: "sono", label: "Sono", target: soon("Sono") },
-      { key: "lembretes", label: "Lembretes", target: soon("Lembretes") },
-    ],
-  },
-  {
     key: "rede",
+    bar: false,
     label: "Rede de Apoio",
     mod: "familia",
     part: "familia",
     sub: [
       { key: "familia", label: "Família", target: { to: "/familia", search: { v: "familia" } } },
-      { key: "medicos", label: "Médicos", target: { to: "/familia", search: { v: "medicos" } } },
       {
         key: "emergencia",
         label: "Emergência",
@@ -174,10 +157,12 @@ export const NAV: L1Item[] = [
 
 export const navItem = (k: L1Key): L1Item => NAV.find((n) => n.key === k) as L1Item;
 
-/** Itens do Nível 1 que a pessoa vê (Perfil → App e conta → Partes que aparecem). */
+/** Itens da barra de baixo que a pessoa vê (Perfil → App e conta → Partes que aparecem). */
 export function l1For(visible: ModId[]): L1Item[] {
-  return NAV.filter((n) =>
-    n.part === "relatorios" ? reportModsFor(visible).length > 0 : visible.includes(n.part),
+  return NAV.filter(
+    (n) =>
+      n.bar &&
+      (n.part === "relatorios" ? reportModsFor(visible).length > 0 : visible.includes(n.part)),
   );
 }
 
@@ -188,7 +173,7 @@ export function l2For(item: L1Item, visible: ModId[]): L2Item[] {
 
 /** Primeiro destino de um item do Nível 1 (para a tela inicial e para a barra). */
 export function l1Target(item: L1Item, visible: ModId[]): NavTarget {
-  return (l2For(item, visible)[0] ?? item.sub[0]).target;
+  return (l2For(item, visible)[0] ?? (item.sub[0] as L2Item)).target;
 }
 
 export type ActiveNav = { l1: L1Key; l2: string } | null;
@@ -244,25 +229,9 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
               : "semanal";
       return { l1: "relatorios", l2 };
     }
-    case "/exames":
-      return { l1: "exames", l2: "resultados" };
     case "/familia":
-      return { l1: "rede", l2: v === "medicos" || v === "emergencia" ? v : "familia" };
-    case "/em-breve": {
-      const t = s(search["t"]);
-      for (const n of NAV)
-        for (const x of n.sub)
-          if (x.target.to === "/em-breve" && x.target.search?.["t"] === t)
-            return { l1: n.key, l2: x.key };
-      return null;
-    }
+      return { l1: "rede", l2: v === "emergencia" ? "emergencia" : "familia" };
     default:
       return null;
   }
-}
-
-/** Título do subitem ativo (para telas "em breve"). */
-export function l2Label(a: ActiveNav): string | undefined {
-  if (!a) return undefined;
-  return navItem(a.l1).sub.find((x) => x.key === a.l2)?.label;
 }

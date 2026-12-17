@@ -3,11 +3,11 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { profileQuery } from "@/lib/profile";
 import { PeopleProbe } from "@/components/people";
+import { BottomBar } from "@/components/app-nav";
 import { pathAllowed } from "@/lib/visible-mods";
 import { useVisibleMods } from "@/lib/visible-mods-data";
 
-// A navegação fica no topo de cada parte (2 níveis: ver src/components/app-nav.tsx).
-// A antiga barra de baixo saiu para não haver duas barras ativas ao mesmo tempo.
+// Navegação simples: barra fixa embaixo (Nível 1) e até 3 abas abaixo do título (Nível 2).
 export function AppShell({ children }: { children: ReactNode }) {
   const { data: profile } = useQuery(profileQuery);
   const loc = useLocation();
@@ -35,7 +35,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <PeopleProbe />
-      <main className="pb-8">{children}</main>
+      <main className={loc.pathname === "/boas-vindas" ? "" : "pb-28"}>{children}</main>
+      {loc.pathname !== "/boas-vindas" ? <BottomBar /> : null}
     </>
   );
 }

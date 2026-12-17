@@ -2,15 +2,12 @@ import { Link, useLocation } from "@tanstack/react-router";
 import {
   BarChart3,
   CalendarDays,
-  FileSearch,
   Footprints,
   HeartPulse,
   Pill,
-  Sunrise,
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
 import { l1For, l1Target, l2For, navItem, resolveNav, type L1Key, type NavTarget } from "@/lib/nav";
 import { useVisibleMods } from "@/lib/visible-mods-data";
 
@@ -20,8 +17,6 @@ const ICON: Record<L1Key, LucideIcon> = {
   consultas: CalendarDays,
   atividades: Footprints,
   relatorios: BarChart3,
-  exames: FileSearch,
-  rotina: Sunrise,
   rede: Users,
 };
 
@@ -35,36 +30,38 @@ export function useActiveNav() {
   return resolveNav(loc.pathname, (loc.search ?? {}) as Record<string, unknown>);
 }
 
-/** Nível 1: barra rolável com ícone e rótulo curto. Só 1 item ativo. */
-export function NavLevel1() {
+/** Nível 1: barra fixa embaixo, com as partes que a pessoa vê. Só 1 item ativo. */
+export function BottomBar() {
   const active = useActiveNav();
   const visible = useVisibleMods();
   const items = l1For(visible);
-  const ref = useRef<HTMLAnchorElement>(null);
-  // Deixa o item ativo à vista quando a barra não cabe na tela.
-  useEffect(() => {
-    ref.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
-  }, [active?.l1]);
+  if (!items.length) return null;
   return (
-    <nav aria-label="Menu principal" className="min-w-0 flex-1">
-      <ul className="flex snap-x gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <nav
+      aria-label="Menu principal"
+      className="fixed inset-x-0 bottom-0 z-40 border-t-2 bg-card pb-[env(safe-area-inset-bottom)]"
+    >
+      <ul
+        className="mx-auto grid max-w-xl"
+        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+      >
         {items.map((n) => {
           const on = active?.l1 === n.key;
           const Icon = ICON[n.key];
           return (
-            <li key={n.key} className="shrink-0 snap-start">
+            <li key={n.key} className="min-w-0">
               <Link
                 {...linkProps(l1Target(n, visible))}
-                ref={on ? ref : undefined}
                 aria-current={on ? "page" : undefined}
-                className={`press mod-${n.mod} flex min-h-16 w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1 text-center text-xs font-bold leading-tight ${on ? "mod-solid mod-edge mod-icon" : "bg-card text-foreground"}`}
+                className={`mod-${n.mod} flex min-h-[76px] flex-col items-center justify-center gap-1 px-0.5 text-center text-[0.8rem] font-bold leading-tight ${on ? "mod-text" : "text-foreground"}`}
               >
-                <Icon
-                  className={`size-6 shrink-0 ${on ? "" : "mod-text"}`}
-                  strokeWidth={2.4}
+                <span
                   aria-hidden
-                />
-                <span className="line-clamp-2 w-full break-words">{n.label}</span>
+                  className={`flex h-9 w-12 items-center justify-center rounded-full ${on ? "mod-solid mod-icon" : "mod-tint"}`}
+                >
+                  <Icon className={`size-6 ${on ? "" : "mod-text"}`} strokeWidth={2.4} />
+                </span>
+                <span className="w-full">{n.label}</span>
               </Link>
             </li>
           );
@@ -74,7 +71,7 @@ export function NavLevel1() {
   );
 }
 
-/** Nível 2: 3 abas logo abaixo do título, conforme o item ativo. Só 1 subitem ativo. */
+/** Nível 2: até 3 abas logo abaixo do título, conforme o item ativo. Só 1 subitem ativo. */
 export function NavLevel2() {
   const active = useActiveNav();
   const visible = useVisibleMods();
@@ -96,7 +93,7 @@ export function NavLevel2() {
                 aria-current={on ? "page" : undefined}
                 className={`press flex min-h-14 w-full items-center justify-center rounded-full border-2 px-2 text-center text-base font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card mod-text"}`}
               >
-                <span className="line-clamp-2 break-words">{x.label}</span>
+                <span>{x.label}</span>
               </Link>
             </li>
           );

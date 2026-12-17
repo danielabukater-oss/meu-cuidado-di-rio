@@ -144,33 +144,16 @@ const texts = (el: HTMLElement) =>
   within(el)
     .getAllByRole("link")
     .map((l) => l.textContent?.trim());
-const L1 = [
-  "Remédios",
-  "Como estou",
-  "Consultas",
-  "Exercício",
-  "Relatórios",
-  "Exames",
-  "Rotina",
-  "Rede de Apoio",
-];
+const L1 = ["Remédios", "Como estou", "Consultas", "Exercício", "Relatórios"];
 
-describe("Navegação em 2 níveis", () => {
-  it("Nível 1 com 8 itens e casinha no topo; só 1 ativo e sem barra de baixo", async () => {
+describe("Navegação simples", () => {
+  it("barra de baixo com 5 partes, casinha no topo e 3 abas abaixo do título", async () => {
     for (const [path, active, sub, subs] of [
       ["/remedios", "Remédios", "Partes de Remédios", ["Agenda", "Meus remédios", "Histórico"]],
       ["/como-estou", "Como estou", "Partes de Como estou", ["Registrar", "Sintomas", "Evolução"]],
       ["/consultas", "Consultas", "Partes de Consultas", ["Próximas", "Agendar", "Histórico"]],
       ["/atividades", "Exercício", "Partes de Exercício", ["Meta", "Registrar", "Histórico"]],
       ["/relatorios", "Relatórios", "Partes de Relatórios", ["Semanal", "Adesão", "Exportar"]],
-      ["/exames", "Exames", "Partes de Exames", ["Agendados", "Resultados", "Pedidos"]],
-      ["/em-breve?t=Água", "Rotina", "Partes de Rotina", ["Água", "Sono", "Lembretes"]],
-      [
-        "/familia",
-        "Rede de Apoio",
-        "Partes de Rede de Apoio",
-        ["Família", "Médicos", "Emergência"],
-      ],
     ] as const) {
       await open(path);
       await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
@@ -180,11 +163,21 @@ describe("Navegação em 2 níveis", () => {
       const nav2 = await level2(sub);
       expect(texts(nav2)).toEqual([...subs]);
       expect(within(nav2).getAllByRole("link", { current: "page" })).toHaveLength(1);
-      // Só 2 barras de navegação na tela: Nível 1 e Nível 2.
+      // Só 2 barras: a de baixo e as abas da parte.
       expect(screen.getAllByRole("navigation")).toHaveLength(2);
       cleanup();
     }
   }, 90000);
+
+  it("Rede de Apoio com Família e Emergência; Exames sem abas", async () => {
+    await open("/familia");
+    const nav2 = await level2("Partes de Rede de Apoio");
+    expect(texts(nav2)).toEqual(["Família", "Emergência"]);
+    cleanup();
+    await open("/exames");
+    await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
+    expect(screen.queryByRole("link", { current: "page" })).toBeNull();
+  }, 60000);
 });
 
 describe("Relatórios", () => {

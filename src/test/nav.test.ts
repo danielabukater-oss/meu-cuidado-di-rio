@@ -3,16 +3,13 @@ import { NAV, l1For, l2For, navItem, resolveNav } from "@/lib/nav";
 import { ALL_MODS } from "@/lib/visible-mods";
 
 describe("navegação em 2 níveis", () => {
-  it("Nível 1 na ordem pedida, cada um com 3 subitens", () => {
-    expect(NAV.map((n) => n.label)).toEqual([
+  it("barra de baixo com 5 partes e até 3 abas em cada uma (só o que já funciona)", () => {
+    expect(l1For([...ALL_MODS]).map((n) => n.label)).toEqual([
       "Remédios",
       "Como estou",
       "Consultas",
       "Exercício",
       "Relatórios",
-      "Exames",
-      "Rotina",
-      "Rede de Apoio",
     ]);
     const subs = Object.fromEntries(NAV.map((n) => [n.label, n.sub.map((x) => x.label)]));
     expect(subs).toEqual({
@@ -21,9 +18,7 @@ describe("navegação em 2 níveis", () => {
       Consultas: ["Próximas", "Agendar", "Histórico"],
       Exercício: ["Meta", "Registrar", "Histórico"],
       Relatórios: ["Semanal", "Adesão", "Exportar"],
-      Exames: ["Agendados", "Resultados", "Pedidos"],
-      Rotina: ["Água", "Sono", "Lembretes"],
-      "Rede de Apoio": ["Família", "Médicos", "Emergência"],
+      "Rede de Apoio": ["Família", "Emergência"],
     });
   });
 
@@ -49,16 +44,16 @@ describe("navegação em 2 níveis", () => {
     expect(resolveNav("/familia", { voz: 1 })).toEqual({ l1: "rede", l2: "familia" });
     expect(resolveNav("/configuracoes", {})).toBeNull();
     expect(resolveNav("/app", {})).toBeNull();
+    expect(resolveNav("/exames", {})).toBeNull();
   });
 
   it("respeita as partes escolhidas para a pessoa", () => {
-    expect(l1For([...ALL_MODS]).length).toBe(8);
     const so = l1For(["como"]);
     expect(so.map((n) => n.key)).toEqual(["como", "relatorios"]);
     expect(l2For(navItem("relatorios"), ["como"]).map((x) => x.key)).toEqual([
       "semanal",
       "exportar",
     ]);
-    expect(l1For(["exames"]).map((n) => n.key)).toEqual(["exames"]);
+    expect(l1For(["exames"])).toEqual([]);
   });
 });
