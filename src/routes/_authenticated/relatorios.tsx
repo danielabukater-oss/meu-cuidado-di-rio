@@ -2,21 +2,29 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { BarChart3 } from "lucide-react";
 import { Screen } from "@/components/big-ui";
+import { ChipRow } from "@/components/app-nav";
 import { AreaReport } from "@/components/area-report";
 import { MedReportView } from "@/components/med-report-view";
 import { SymptomReportView } from "@/components/symptom-report-view";
-import { MyRecords } from "@/components/my-records";
-import { l2For, navItem, resolveNav } from "@/lib/nav";
+import {
+  REPORT_PERIODS,
+  l2For,
+  navItem,
+  reportPeriod,
+  reportType,
+  type ReportType,
+} from "@/lib/nav";
 import { useVisibleMods } from "@/lib/visible-mods-data";
 
-// Relatórios: Semanal | Adesão | Exportar (Nível 2 da navegação, ver src/lib/nav.ts).
+// Relatórios em 3 níveis: Relatórios (barra de baixo) → tipo (Remédios, Como estou,
+// Consultas, Exercício) → período (7 dias, 30 dias, Outro período). Ver src/lib/nav.ts.
 export const Route = createFileRoute("/_authenticated/relatorios")({
   validateSearch: z.object({
-    v: z.enum(["semanal", "adesao", "exportar"]).optional(),
-    /** Antigo: relatório de uma parte. Mantido para links antigos (e a voz) continuarem abrindo. */
     p: z.enum(["remedios", "como", "consultas", "atividades", "familia"]).optional(),
-    /** Antigo: período escolhido. */
+    /** Período: 7, 30 ou 0 (outro período, escolher as datas). */
     d: z.number().optional(),
+    /** Antigo (Semanal/Adesão/Exportar): links antigos continuam abrindo. */
+    v: z.string().optional(),
   }),
   head: () => ({ meta: [{ title: "Relatórios — Cuidar+" }] }),
   component: Relatorios,
@@ -25,27 +33,39 @@ export const Route = createFileRoute("/_authenticated/relatorios")({
 function Relatorios() {
   const s = Route.useSearch();
   const visible = useVisibleMods();
-  const allowed = l2For(navItem("relatorios"), visible).map((x) => x.key);
-  const asked = resolveNav("/relatorios", s)?.l2 ?? "semanal";
-  // Subitem escondido para esta pessoa: abre o primeiro que aparece.
-  const v = allowed.includes(asked) ? asked : (allowed[0] ?? "exportar");
-  // Links antigos de Consultas e Exercício continuam mostrando o relatório deles.
-  const legacy = v === "semanal" && (s.p === "consultas" || s.p === "atividades") ? s.p : null;
+  const allowed = l2For(navItem("relatorios"), visible).map((x) => x.key as ReportType);
+  const asked = reportType(s);
+  // Tipo escondido para esta pessoa: abre o primeiro que aparece.
+  const type = allowed.includes(asked) ? asked : (allowed[0] ?? "remedios");
+  const d = reportPeriod(s);
+  const period = d || undefined;
   return (
     <Screen
       title="Relatórios"
       back
-      mod={v === "adesao" ? "remedios" : v === "semanal" ? (legacy ?? "como") : "neutro"}
+      mod={type}
       icon={BarChart3}
+      subnav={
+        <ChipRow
+          label="Período do relatório"
+          title="Período"
+          mod={type}
+          items={REPORT_PERIODS.map((x) => ({
+            key: String(x.d),
+            label: x.label,
+            on: x.d === d,
+            target: { to: "/relatorios", search: { p: type, d: x.d } },
+          }))}
+        />
+      }
     >
-      {legacy ? (
-        <AreaReport area={legacy} />
-      ) : v === "semanal" ? (
-        <SymptomReportView />
-      ) : v === "adesao" ? (
-        <MedReportView />
+      {/* key: ao trocar o tipo ou o período, o relatório recomeça com as datas certas. */}
+      {type === "remedios" ? (
+        <MedReportView key={`r${d}`} period={period} />
+      ) : type === "como" ? (
+        <SymptomReportView key={`c${d}`} period={period} />
       ) : (
-        <MyRecords />
+        <AreaReport key={`${type}${d}`} area={type} period={period} />
       )}
     </Screen>
   );

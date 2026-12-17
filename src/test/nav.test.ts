@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV, l1For, l2For, navItem, resolveNav } from "@/lib/nav";
+import { NAV, l1For, l2For, navItem, reportPeriod, resolveNav } from "@/lib/nav";
 import { ALL_MODS } from "@/lib/visible-mods";
 
 describe("navegação em 2 níveis", () => {
@@ -17,7 +17,7 @@ describe("navegação em 2 níveis", () => {
       "Como estou": ["Registrar", "Sintomas", "Evolução"],
       Consultas: ["Próximas", "Agendar", "Histórico"],
       Exercício: ["Meta", "Registrar", "Histórico"],
-      Relatórios: ["Semanal", "Adesão", "Exportar"],
+      Relatórios: ["Remédios", "Como estou", "Consultas", "Exercício"],
       "Rede de Apoio": ["Família", "Emergência"],
     });
   });
@@ -37,10 +37,12 @@ describe("navegação em 2 níveis", () => {
       l2: "historico",
     });
     expect(resolveNav("/atividades", {})).toEqual({ l1: "atividades", l2: "meta" });
-    expect(resolveNav("/relatorios", { p: "remedios" })).toEqual({
+    expect(resolveNav("/relatorios", { v: "adesao" })).toEqual({
       l1: "relatorios",
-      l2: "adesao",
+      l2: "remedios",
     });
+    expect(resolveNav("/relatorios", { v: "semanal" })).toEqual({ l1: "relatorios", l2: "como" });
+    expect(resolveNav("/relatorios", {})).toEqual({ l1: "relatorios", l2: "remedios" });
     expect(resolveNav("/familia", { voz: 1 })).toEqual({ l1: "rede", l2: "familia" });
     expect(resolveNav("/configuracoes", {})).toBeNull();
     expect(resolveNav("/app", {})).toBeNull();
@@ -50,10 +52,14 @@ describe("navegação em 2 níveis", () => {
   it("respeita as partes escolhidas para a pessoa", () => {
     const so = l1For(["como"]);
     expect(so.map((n) => n.key)).toEqual(["como", "relatorios"]);
-    expect(l2For(navItem("relatorios"), ["como"]).map((x) => x.key)).toEqual([
-      "semanal",
-      "exportar",
-    ]);
+    expect(l2For(navItem("relatorios"), ["como"]).map((x) => x.key)).toEqual(["como"]);
     expect(l1For(["exames"])).toEqual([]);
+  });
+
+  it("relatórios: período padrão 30 dias; 7, 30 ou outro", () => {
+    expect(reportPeriod({})).toBe(30);
+    expect(reportPeriod({ d: 7 })).toBe(7);
+    expect(reportPeriod({ d: 0 })).toBe(0);
+    expect(reportPeriod({ d: 45 })).toBe(30);
   });
 });

@@ -232,8 +232,8 @@ describe("Remédios — outras abas", () => {
     expect(screen.getByRole("button", { name: /WhatsApp/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Enviar para o médico/ })).toBeNull();
     const zap = screen.getByRole("button", { name: /Compartilhar pelo WhatsApp/ });
-    // Botões de compartilhar vêm antes dos filtros.
-    const periodo = screen.getByRole("button", { name: /Período/ });
+    // Botões de compartilhar vêm antes dos filtros (o período fica na aba de cima).
+    const periodo = screen.getByRole("button", { name: /Remédio/ });
     expect(zap.compareDocumentPosition(periodo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }, 30000);
 });

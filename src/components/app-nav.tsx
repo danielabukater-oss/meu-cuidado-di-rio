@@ -75,29 +75,62 @@ export function BottomBar() {
 export function NavLevel2() {
   const active = useActiveNav();
   const visible = useVisibleMods();
+  const loc = useLocation();
   if (!active) return null;
   const item = navItem(active.l1);
   const subs = l2For(item, visible);
+  const cur = (loc.search ?? {}) as Record<string, unknown>;
   return (
-    <nav aria-label={`Partes de ${item.label}`} className={`mod-${item.mod} px-4 pt-4`}>
-      <ul
-        className="grid gap-2"
-        style={{ gridTemplateColumns: `repeat(${subs.length}, minmax(0, 1fr))` }}
-      >
-        {subs.map((x) => {
-          const on = active.l2 === x.key;
-          return (
-            <li key={x.key} className="min-w-0">
-              <Link
-                {...linkProps(x.target)}
-                aria-current={on ? "page" : undefined}
-                className={`press flex min-h-14 w-full items-center justify-center rounded-full border-2 px-2 text-center text-base font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card mod-text"}`}
-              >
-                <span>{x.label}</span>
-              </Link>
-            </li>
-          );
-        })}
+    <ChipRow
+      label={`Partes de ${item.label}`}
+      title={item.key === "relatorios" ? "Qual relatório?" : undefined}
+      mod={item.mod}
+      items={subs.map((x) => {
+        // Mantém o que deve continuar ao trocar de aba (ex.: período dos relatórios).
+        const carry = Object.fromEntries(
+          (x.keep ?? []).filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]]),
+        ) as Record<string, string | number>;
+        return {
+          key: x.key,
+          label: x.label,
+          mod: x.mod,
+          on: active.l2 === x.key,
+          target: { ...x.target, search: { ...x.target.search, ...carry } },
+        };
+      })}
+    />
+  );
+}
+
+/** Linha de abas (Nível 2 e Nível 3). Até 3 lado a lado; 4 ou mais em 2 colunas. */
+export function ChipRow({
+  label,
+  title,
+  mod,
+  items,
+}: {
+  label: string;
+  /** Título pequeno acima das abas (ajuda quando há 2 linhas de abas, como em Relatórios). */
+  title?: string | undefined;
+  mod: string;
+  items: { key: string; label: string; on: boolean; target: NavTarget; mod?: string | undefined }[];
+}) {
+  const cols = items.length > 3 ? 2 : items.length;
+  return (
+    <nav aria-label={label} className={`mod-${mod} px-4 pt-4`}>
+      {title ? <p className="mb-2 text-lg font-bold">{title}</p> : null}
+      <ul className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {items.map((x) => (
+          <li key={x.key} className={`min-w-0 ${x.mod ? `mod-${x.mod}` : ""}`}>
+            <Link
+              {...linkProps(x.target)}
+              aria-current={x.on ? "page" : undefined}
+              className={`press flex min-h-14 w-full items-center justify-center rounded-full border-2 px-2 text-center text-base font-bold leading-tight ${x.on ? "mod-solid mod-edge" : "bg-card mod-text"}`}
+            >
+              <span>{x.label}</span>
+            </Link>
+          </li>
+        ))}
       </ul>
     </nav>
   );

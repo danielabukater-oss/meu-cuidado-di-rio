@@ -17,6 +17,10 @@ export type L2Item = {
   target: NavTarget;
   /** Parte que precisa estar visível para a pessoa (Relatórios). */
   needs?: ModId;
+  /** Itens da busca atual que continuam ao trocar de aba (ex.: o período dos relatórios). */
+  keep?: readonly string[];
+  /** Cor própria da aba (Relatórios usa a cor de cada parte). */
+  mod?: string;
 };
 
 export type L1Item = {
@@ -118,25 +122,22 @@ export const NAV: L1Item[] = [
     label: "Relatórios",
     mod: "neutro",
     part: "relatorios",
-    sub: [
-      {
-        key: "semanal",
-        label: "Semanal",
-        target: { to: "/relatorios", search: { v: "semanal" } },
-        needs: "como",
-      },
-      {
-        key: "adesao",
-        label: "Adesão",
-        target: { to: "/relatorios", search: { v: "adesao" } },
-        needs: "remedios",
-      },
-      {
-        key: "exportar",
-        label: "Exportar",
-        target: { to: "/relatorios", search: { v: "exportar" } },
-      },
-    ],
+    // Nível 2 = tipo de relatório; Nível 3 = período (ver REPORT_PERIODS).
+    sub: (
+      [
+        ["remedios", "Remédios"],
+        ["como", "Como estou"],
+        ["consultas", "Consultas"],
+        ["atividades", "Exercício"],
+      ] as const
+    ).map(([k, label]) => ({
+      key: k,
+      label,
+      target: { to: "/relatorios", search: { p: k } },
+      needs: k,
+      mod: k,
+      keep: ["d"],
+    })),
   },
   {
     key: "rede",
@@ -217,21 +218,36 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
               ? "historico"
               : "meta",
       };
-    case "/relatorios": {
-      const pp = s(search["p"]);
-      const l2 =
-        v === "semanal" || v === "adesao" || v === "exportar"
-          ? v
-          : pp === "remedios"
-            ? "adesao"
-            : pp === "como" || pp === "consultas" || pp === "atividades"
-              ? "semanal"
-              : "semanal";
-      return { l1: "relatorios", l2 };
-    }
+    case "/relatorios":
+      return { l1: "relatorios", l2: reportType(search) };
     case "/familia":
       return { l1: "rede", l2: v === "emergencia" ? "emergencia" : "familia" };
     default:
       return null;
   }
+}
+
+export type ReportType = "remedios" | "como" | "consultas" | "atividades";
+const REPORT_TYPES: ReportType[] = ["remedios", "como", "consultas", "atividades"];
+
+/** Tipo de relatório pedido (links antigos: Adesão = Remédios, Semanal = Como estou). */
+export function reportType(search: Record<string, unknown>): ReportType {
+  const p = s(search["p"]);
+  if (REPORT_TYPES.includes(p as ReportType)) return p as ReportType;
+  const v = s(search["v"]);
+  if (v === "semanal") return "como";
+  return "remedios";
+}
+
+/** Nível 3 dos Relatórios: período. 0 = outro período (escolher as datas). */
+export const REPORT_PERIODS = [
+  { d: 7, label: "7 dias" },
+  { d: 30, label: "30 dias" },
+  { d: 0, label: "Outro período" },
+] as const;
+
+/** Período pedido (padrão 30 dias). */
+export function reportPeriod(search: Record<string, unknown>): 7 | 30 | 0 {
+  const d = search["d"];
+  return d === 7 || d === 0 ? d : 30;
 }

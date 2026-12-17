@@ -32,11 +32,11 @@ const INT_OPTS: { v: IntRange; label: string }[] = [
   { v: "4-5", label: "Forte (4–5)" },
 ];
 
-export function SymptomReportView() {
+export function SymptomReportView({ period }: { period?: number | undefined } = {}) {
   const now = useMemo(() => new Date(), []);
   const today = dayKey(now);
   const [f, setF] = useState<SymFilters>({
-    from: addDays(today, -29),
+    from: addDays(today, -((period ?? 30) - 1)),
     to: today,
     symptoms: [],
     regions: [],
@@ -87,12 +87,14 @@ export function SymptomReportView() {
   const o = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
   const filters = (
     <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
-      <PeriodFold
-        from={f.from}
-        to={f.to}
-        today={today}
-        onChange={(from, to) => setF({ ...f, from, to })}
-      />
+      {period ? null : (
+        <PeriodFold
+          from={f.from}
+          to={f.to}
+          today={today}
+          onChange={(from, to) => setF({ ...f, from, to })}
+        />
+      )}
       <FilterBy<SymFocus>
         options={[
           { key: "sintoma", label: "Sintoma" },

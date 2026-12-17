@@ -31,11 +31,11 @@ import {
 import { MIME, downloadBytes, shareToWhatsApp } from "@/lib/share-file";
 
 /** Relatório de remédios (filtros, resumo, cartões por dia e PDF/Excel/WhatsApp). */
-export function MedReportView() {
+export function MedReportView({ period }: { period?: number | undefined } = {}) {
   const now = useNow();
   const today = dayKey(now);
   const [f, setF] = useState<Filters>({
-    from: addDays(today, -29),
+    from: addDays(today, -((period ?? 30) - 1)),
     to: today,
     medIds: [],
     states: [],
@@ -110,7 +110,7 @@ export function MedReportView() {
           <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
         </BigButton>
         <p className="text-base text-muted-foreground">
-          Os arquivos usam o período e os filtros escolhidos abaixo.
+          Os arquivos usam o período e os filtros escolhidos.
         </p>
         {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
       </div>
@@ -120,6 +120,7 @@ export function MedReportView() {
         set={setF}
         meds={rows.map((r) => ({ id: r.id, name: r.name }))}
         today={today}
+        noPeriod={!!period}
       />
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}

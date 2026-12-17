@@ -153,7 +153,12 @@ describe("Navegação simples", () => {
       ["/como-estou", "Como estou", "Partes de Como estou", ["Registrar", "Sintomas", "Evolução"]],
       ["/consultas", "Consultas", "Partes de Consultas", ["Próximas", "Agendar", "Histórico"]],
       ["/atividades", "Exercício", "Partes de Exercício", ["Meta", "Registrar", "Histórico"]],
-      ["/relatorios", "Relatórios", "Partes de Relatórios", ["Semanal", "Adesão", "Exportar"]],
+      [
+        "/relatorios",
+        "Relatórios",
+        "Partes de Relatórios",
+        ["Remédios", "Como estou", "Consultas", "Exercício"],
+      ],
     ] as const) {
       await open(path);
       await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
@@ -163,8 +168,8 @@ describe("Navegação simples", () => {
       const nav2 = await level2(sub);
       expect(texts(nav2)).toEqual([...subs]);
       expect(within(nav2).getAllByRole("link", { current: "page" })).toHaveLength(1);
-      // Só 2 barras: a de baixo e as abas da parte.
-      expect(screen.getAllByRole("navigation")).toHaveLength(2);
+      // Só a barra de baixo e as abas da parte (Relatórios tem também o período: 3 níveis).
+      expect(screen.getAllByRole("navigation")).toHaveLength(path === "/relatorios" ? 3 : 2);
       cleanup();
     }
   }, 90000);
@@ -181,33 +186,42 @@ describe("Navegação simples", () => {
 });
 
 describe("Relatórios", () => {
-  it("Semanal, Adesão e Exportar; links antigos acendem o subitem certo", async () => {
-    await open("/relatorios?v=adesao");
+  it("3 níveis: Relatórios → tipo → período (7, 30 ou outro)", async () => {
+    await open("/relatorios?p=remedios");
     await screen.findByRole("button", { name: /Compartilhar pelo WhatsApp/ }, { timeout: 5000 });
-    expect(screen.getByRole("link", { name: "Adesão", current: "page" })).toBeTruthy();
-    // Filtros em caixas que abrem e fecham: Período, Remédios e Situação.
-    const periodo = screen.getByRole("button", { name: /Período/ });
-    expect(periodo.textContent).toMatch(/Últimos 30 dias/);
-    await act(async () => {
-      fireEvent.click(periodo);
-    });
-    const opts = within(screen.getByRole("group", { name: "Período" }))
-      .getAllByRole("button")
-      .map((b) => b.textContent?.trim());
-    expect(opts).toEqual(["7 dias", "15 dias", "30 dias", "60 dias", "90 dias"]);
+    expect(screen.getByRole("link", { name: "Remédios", current: "page" })).toBeTruthy();
+    const periodo = await level2("Período do relatório");
+    expect(texts(periodo)).toEqual(["7 dias", "30 dias", "Outro período"]);
+    expect(within(periodo).getByRole("link", { current: "page" }).textContent).toBe("30 dias");
+    // Período escolhido na aba: sem a caixa Período repetida embaixo.
+    expect(screen.queryByRole("button", { name: /^Período/ })).toBeNull();
     cleanup();
 
-    await open("/remedios?v=relatorio");
-    await screen.findByRole("link", { name: "Adesão", current: "page" }, { timeout: 5000 });
+    // Outro período: aparece a caixa para escolher as datas.
+    await open("/relatorios?p=remedios&d=0");
+    const caixa = await screen.findByRole("button", { name: /^Período/ }, { timeout: 5000 });
+    await act(async () => {
+      fireEvent.click(caixa);
+    });
+    expect(screen.getByRole("group", { name: "Período" })).toBeTruthy();
+    cleanup();
+
+    // Trocar o tipo mantém o período escolhido.
+    await open("/relatorios?p=remedios&d=7");
+    const tipos = await level2("Partes de Relatórios");
+    expect(within(tipos).getByRole("link", { name: "Consultas" }).getAttribute("href")).toMatch(
+      /d=7/,
+    );
     cleanup();
 
     await open("/consultas?tab=relatorio");
     await screen.findByText("Relatório de consultas", {}, { timeout: 5000 });
-    expect(screen.getByRole("link", { name: "Semanal", current: "page" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Consultas", current: "page" })).toBeTruthy();
     cleanup();
 
-    await open("/relatorios?v=exportar");
-    await screen.findByRole("link", { name: "Exportar", current: "page" }, { timeout: 5000 });
+    // Links antigos: Adesão abre Remédios.
+    await open("/relatorios?v=adesao");
+    await screen.findByRole("link", { name: "Remédios", current: "page" }, { timeout: 5000 });
   }, 60000);
 });
 

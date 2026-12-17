@@ -54,6 +54,7 @@ export function Screen({
   icon: Icon,
   voice,
   tabs,
+  subnav,
 }: {
   title: string;
   children: ReactNode;
@@ -73,6 +74,8 @@ export function Screen({
    * navegação em 2 níveis (src/lib/nav.ts) e esta prop é ignorada, para não haver 2 barras.
    */
   tabs?: ReactNode;
+  /** Nível 3 (ex.: período dos relatórios): logo abaixo das abas do Nível 2. */
+  subnav?: ReactNode;
 }) {
   const showVoice = voice ?? (!!mod && mod !== "sos");
   const nav = useActiveNav();
@@ -106,6 +109,7 @@ export function Screen({
       </header>
       {/* Nível 2: 3 abas logo abaixo do título (ou as abas próprias de telas como o Perfil). */}
       {nav ? <NavLevel2 /> : tabs ? <div className="px-4 pt-4">{tabs}</div> : null}
+      {subnav}
       <div className="px-4 py-6">
         {showVoice ? <VoiceFirst /> : null}
         {children}

@@ -63,6 +63,7 @@ export function FilterPanel({
   meds,
   today,
   days,
+  noPeriod,
 }: {
   f: Filters;
   set: (f: Filters) => void;
@@ -70,6 +71,8 @@ export function FilterPanel({
   today: string;
   /** Opções de período (padrão: 7, 15, 30, 60 e 90 dias). */
   days?: readonly number[] | undefined;
+  /** Período já escolhido fora (Relatórios → 7 ou 30 dias): esconde a caixa Período. */
+  noPeriod?: boolean;
 }) {
   type K = "remedio" | "situacao";
   const [focus, setFocus] = useState<K[]>(() => [
@@ -78,13 +81,15 @@ export function FilterPanel({
   ]);
   return (
     <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
-      <PeriodFold
-        from={f.from}
-        to={f.to}
-        today={today}
-        days={days}
-        onChange={(from, to) => set({ ...f, from, to })}
-      />
+      {noPeriod ? null : (
+        <PeriodFold
+          from={f.from}
+          to={f.to}
+          today={today}
+          days={days}
+          onChange={(from, to) => set({ ...f, from, to })}
+        />
+      )}
       <FilterBy<K>
         options={[
           { key: "remedio", label: "Remédio" },
