@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
-import { adjustStock, isMissing, useList, useSave } from "@/lib/db";
+import { adjustStock, deleteWhere, isMissing, useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import {
   dayKey,
@@ -219,6 +219,43 @@ export function useDoseAnswer() {
   );
 
   return { answer, busy, isBusy: (key: string) => busy.includes(key) };
+}
+
+/**
+ * Histórico → Apagar um lançamento de remédio (a resposta da dose).
+ * Se estava "tomado", devolve os comprimidos ao estoque. Remédio de horário volta a
+ * aparecer como sem resposta; remédio "quando precisar" some da lista.
+ */
+export function useDoseDelete() {
+  const qc = useQueryClient();
+  return useCallback(
+    async (i: {
+      medicationId: string;
+      scheduledFor: string;
+      prev?: string | undefined;
+      pills?: number;
+    }) => {
+      await deleteWhere("dose_logs", {
+        medication_id: i.medicationId,
+        scheduled_for: i.scheduledFor,
+      });
+      qc.setQueriesData<DoseRow[]>({ queryKey: ["dose_logs"] }, (old) =>
+        Array.isArray(old)
+          ? old.filter(
+              (r) => !(r.medication_id === i.medicationId && r.scheduled_for === i.scheduledFor),
+            )
+          : old,
+      );
+      if (i.prev === "taken")
+        await adjustStock(i.medicationId, i.pills ?? 1).catch(() => undefined);
+      void qc.invalidateQueries({ queryKey: ["dose_logs"] });
+      void qc.invalidateQueries({ queryKey: ["medications"] });
+      void logEvent("info", "Ação: lançamento de remédio apagado", {
+        extra: { estavaTomado: i.prev === "taken" },
+      });
+    },
+    [qc],
+  );
 }
 
 /** Compatível com a tela inicial: marca várias doses de uma vez. */

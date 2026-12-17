@@ -20,6 +20,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
@@ -547,17 +548,13 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
                             <CalendarPlus aria-hidden /> Marcar de novo com este médico
                           </Link>
                         )}
-                        {view === "agendadas" ? (
-                          <BigButton
-                            variant="outline"
-                            className="col-span-2"
-                            onClick={() =>
-                              confirm("Apagar esta consulta?") && void remove.mutateAsync(a.id)
-                            }
-                          >
-                            <Trash2 aria-hidden /> Apagar
-                          </BigButton>
-                        ) : null}
+                        {/* Qualquer consulta do histórico pode ser apagada (com confirmação). */}
+                        <DeleteButton
+                          className="col-span-2"
+                          what="esta consulta"
+                          note={af ? "O registro do que aconteceu nela também sai." : undefined}
+                          onDelete={() => remove.mutateAsync(a.id)}
+                        />
                       </div>
                     </div>
                   ) : null}

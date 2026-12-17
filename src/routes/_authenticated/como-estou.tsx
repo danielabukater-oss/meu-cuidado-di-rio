@@ -17,6 +17,7 @@ import {
   Pencil,
   X,
 } from "lucide-react";
+import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
@@ -835,6 +836,7 @@ function Historico() {
     filters: [{ col: "medido_em", op: "gte", val: gte }],
   });
   const { remove } = useSave("symptom_logs");
+  const removeVital = useSave("vital_signs").remove;
   const [editing, setEditing] = useState<Entry | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -992,6 +994,10 @@ function Historico() {
                               Avaliação do app só como referência. Converse com seu médico.
                             </p>
                           ) : null}
+                          <DeleteButton
+                            what="esta medição"
+                            onDelete={() => removeVital.mutateAsync(l.vital.id)}
+                          />
                         </div>
                       )
                     ) : null}

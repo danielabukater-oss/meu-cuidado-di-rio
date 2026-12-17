@@ -237,3 +237,44 @@ describe("Remédios — outras abas", () => {
     expect(zap.compareDocumentPosition(periodo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }, 30000);
 });
+
+describe("Remédios — Histórico: apagar lançamento", () => {
+  it("apaga a resposta com confirmação e devolve o estoque", async () => {
+    db["dose_logs"] = [
+      {
+        id: "d1",
+        owner_id: "u1",
+        medication_id: "m1",
+        scheduled_for: `${today}T00:00`,
+        status: "taken",
+        recorded_at: new Date().toISOString(),
+      },
+    ];
+    db["medications"]![0]!["stock"] = 29;
+    await open("/remedios?v=historico");
+    await screen.findByText(/tomou 1 de/, {}, { timeout: 5000 });
+    const apagar = screen.getAllByRole("button", { name: /^Apagar$/ });
+    // Só a dose que tem resposta gravada tem "Apagar".
+    expect(apagar).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(apagar[0]!);
+    });
+    const dialog = screen.getByRole("alertdialog", { name: "Confirmar apagar" });
+    expect(within(dialog).getByText(/comprimidos voltam para o estoque/)).toBeTruthy();
+    // Cancelar não apaga nada.
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: /Cancelar/ }));
+    });
+    expect(db["dose_logs"]).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: /^Apagar$/ })[0]!);
+    });
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Apagar$/ }),
+      );
+    });
+    await waitFor(() => expect(db["dose_logs"]).toHaveLength(0));
+    await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(30));
+  }, 30000);
+});

@@ -63,12 +63,14 @@ import {
   toMedication,
   useDoseAnswer,
   useDoseChanges,
+  useDoseDelete,
   useMeds,
   useMedsRange,
   type Answer,
   type DoseChangeRow,
   type MedRow,
 } from "@/lib/meds-data";
+import { DeleteButton } from "@/components/delete-button";
 import { alarmOn, withAlarm } from "@/lib/med-history";
 import {
   answerText,
@@ -1533,13 +1535,17 @@ function DoseCard({
   changes,
   busy,
   onAnswer,
+  onDelete,
 }: {
   d: DoseEntry;
   changes: DoseChangeRow[];
   busy: boolean;
   onAnswer: (d: DoseEntry, a: Answer) => void;
+  /** Histórico: apagar o lançamento (a resposta gravada). */
+  onDelete?: ((d: DoseEntry) => Promise<unknown>) | undefined;
 }) {
   const [edit, setEdit] = useState(false);
+  const recorded = !!d.answeredAt || d.state === "taken" || d.state === "skipped";
   return (
     <li className="space-y-2 rounded-xl border-2 bg-card p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -1586,6 +1592,17 @@ function DoseCard({
           <Pencil aria-hidden /> Corrigir
         </button>
       )}
+      {onDelete && recorded && !d.future ? (
+        <DeleteButton
+          what="este lançamento"
+          note={
+            d.asNeeded
+              ? "O registro sai do histórico."
+              : `A dose de ${brTime(d.time)} volta a ficar sem resposta.${d.state === "taken" ? " Os comprimidos voltam para o estoque." : ""}`
+          }
+          onDelete={() => onDelete(d)}
+        />
+      ) : null}
     </li>
   );
 }
@@ -1603,6 +1620,7 @@ function Historico() {
   const { meds, doses, allMedications, logs, rows } = useMedsRange(f.from, f.to);
   const changes = useDoseChanges(f.from);
   const flow = useAnswerFlow(logs);
+  const apagarDose = useDoseDelete();
   const list = useMemo(
     () =>
       filterDoses(
@@ -1673,6 +1691,14 @@ function Historico() {
                           (c) => c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
                         )}
                         onAnswer={(x, a) => void flow.run([x], a, today)}
+                        onDelete={(x) =>
+                          apagarDose({
+                            medicationId: x.medId,
+                            scheduledFor: x.scheduledFor,
+                            prev: x.state,
+                            pills: x.pills,
+                          })
+                        }
                       />
                     ))}
                   </ul>
