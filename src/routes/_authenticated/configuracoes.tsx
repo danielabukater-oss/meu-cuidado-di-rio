@@ -32,6 +32,7 @@ import { BodyMeasures } from "@/components/body-measures";
 import { FamilyContacts } from "@/components/family-contacts";
 import { MyRecords } from "@/components/my-records";
 import { PeopleManager } from "@/components/people";
+import { VisibleModsSettings } from "@/components/visible-mods";
 import { useActivePerson } from "@/lib/person-data";
 import { logEvent } from "@/lib/logger";
 import { deleteMyAccount } from "@/lib/account.functions";
@@ -463,6 +464,9 @@ function Perfil() {
         {aba === "saude" && !person ? <HealthSync /> : null}
         {aba === "app" ? (
           <>
+            {/* Partes que aparecem para cada pessoa da conta */}
+            <VisibleModsSettings />
+
             <Section title="Aplicativo" icon={<Smartphone aria-hidden />}>
               <InstallButton />
               <UpdateButton />

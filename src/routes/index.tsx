@@ -11,13 +11,13 @@ import { Logo } from "@/components/logo";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Cuidar+ — Saúde simples para idosos e familiares" },
+      { title: "Cuidar+ — Saúde simples para você e sua família" },
       {
         name: "description",
         content:
           "Instale o Cuidar+ no celular: lembretes de remédios, consultas e acompanhamento da família, com letras grandes.",
       },
-      { property: "og:title", content: "Cuidar+ — Saúde simples para idosos" },
+      { property: "og:title", content: "Cuidar+ — Saúde simples para você e sua família" },
       {
         property: "og:description",
         content: "Remédios, consultas e família em um app fácil de usar.",

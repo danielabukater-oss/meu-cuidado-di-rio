@@ -3,7 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen } from "@/components/big-ui";
-import { profileQuery, saveProfile } from "@/lib/profile";
+import { cleanPhone, NoSession, profileQuery, saveProfile } from "@/lib/profile";
+import { logEvent } from "@/lib/logger";
+import { supabase } from "@/integrations/supabase/client";
+import { ModsPicker } from "@/components/visible-mods";
+import { ALL_MODS, type ModId } from "@/lib/visible-mods";
+import { useSaveVisibleMods } from "@/lib/visible-mods-data";
 
 export const Route = createFileRoute("/_authenticated/boas-vindas")({
   head: () => ({ meta: [{ title: "Boas-vindas — Cuidar+" }] }),
@@ -17,7 +22,9 @@ function Welcome() {
   const [step, setStep] = useState<1 | 2>(1);
   const [err, setErr] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [fail, setFail] = useState(false);
+  const [fail, setFail] = useState<null | "erro" | "sessao">(null);
+  const [mods, setMods] = useState<ModId[]>([...ALL_MODS]);
+  const saveMods = useSaveVisibleMods();
   if (isLoading) return <Loading />;
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -26,7 +33,7 @@ function Welcome() {
     const name = String(f.get("name") ?? "").trim();
     const birth = String(f.get("birth") ?? "");
     const ename = String(f.get("ename") ?? "").trim();
-    const ephone = String(f.get("ephone") ?? "").replace(/\D/g, "");
+    const ephone = cleanPhone(String(f.get("ephone") ?? ""));
     const er: Record<string, string> = {};
     if (name.length < 2) er["name"] = "Escreva o nome.";
     if (ephone && (ephone.length < 10 || ephone.length > 11))
@@ -34,7 +41,7 @@ function Welcome() {
     setErr(er);
     if (Object.keys(er).length) return;
     setSaving(true);
-    setFail(false);
+    setFail(null);
     try {
       await saveProfile({
         full_name: name,
@@ -43,10 +50,13 @@ function Welcome() {
         emergency_phone: ephone || null,
         consent_at: new Date().toISOString(),
       });
+      // Partes que aparecem para a titular (se escolheu todas, não precisa guardar nada).
+      if (mods.length < ALL_MODS.length) await saveMods(null, mods).catch(() => undefined);
+      void logEvent("info", "Ação: cadastro inicial concluído");
       await qc.invalidateQueries({ queryKey: ["profile"] });
       void navigate({ to: "/app" });
-    } catch {
-      setFail(true);
+    } catch (e) {
+      setFail(e instanceof NoSession ? "sessao" : "erro");
     } finally {
       setSaving(false);
     }
@@ -71,12 +81,12 @@ function Welcome() {
 
   return (
     <Screen title="Quem vai usar o Cuidar+?">
-      <p className="mb-4 text-lg">Um familiar pode preencher para você.</p>
+      <p className="mb-4 text-lg">Um familiar pode preencher para você. Só o nome é obrigatório.</p>
       <form onSubmit={(e) => void submit(e)} className="space-y-5" noValidate>
         <Field
           id="name"
           name="name"
-          label="Nome da pessoa idosa"
+          label="Nome de quem vai usar"
           defaultValue={p?.full_name ?? ""}
           autoComplete="name"
           error={err["name"]}
@@ -103,7 +113,33 @@ function Welcome() {
           defaultValue={p?.emergency_phone ?? ""}
           error={err["ephone"]}
         />
-        {fail ? <ErrorBox>Não conseguimos salvar. Tente de novo.</ErrorBox> : null}
+        <fieldset className="space-y-2">
+          <legend className="text-lg font-bold">O que vai aparecer no app?</legend>
+          <p className="text-base text-muted-foreground">
+            Toque para tirar o que não vai usar. Dá para mudar depois em Perfil → App e conta.
+          </p>
+          <ModsPicker value={mods} onChange={setMods} />
+        </fieldset>
+        {Object.keys(err).length ? (
+          <ErrorBox>Falta arrumar: {Object.values(err).join(" ")}</ErrorBox>
+        ) : null}
+        {fail === "sessao" ? (
+          <ErrorBox>
+            Sua entrada no app expirou. Toque em “Entrar de novo” e use o seu e-mail e senha.
+            <BigButton
+              type="button"
+              variant="outline"
+              className="mt-3"
+              onClick={() => void supabase.auth.signOut().then(() => navigate({ to: "/entrar" }))}
+            >
+              Entrar de novo
+            </BigButton>
+          </ErrorBox>
+        ) : fail ? (
+          <ErrorBox>
+            Não conseguimos salvar. Verifique a internet e toque de novo em “Salvar e começar”.
+          </ErrorBox>
+        ) : null}
         <BigButton type="submit" loading={saving}>
           Salvar e começar
         </BigButton>

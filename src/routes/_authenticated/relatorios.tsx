@@ -6,6 +6,8 @@ import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { AreaReport } from "@/components/area-report";
 import { MedReportView } from "@/components/med-report-view";
 import { SymptomReportView } from "@/components/symptom-report-view";
+import { reportModsFor } from "@/lib/visible-mods";
+import { useVisibleMods } from "@/lib/visible-mods-data";
 
 // Área Relatórios (botão do meio da barra de baixo). Junta os relatórios que antes ficavam
 // dentro de cada parte do app, cada um com os mesmos filtros, gráficos e botões de antes.
@@ -29,8 +31,12 @@ type Section = (typeof SECTIONS)[number]["key"];
 
 function Relatorios() {
   const s = Route.useSearch();
-  // O relatório da Família saiu; links antigos abrem o de Remédios.
-  const area: Section = !s.p || s.p === "familia" ? "remedios" : s.p;
+  // Só os relatórios das partes que esta pessoa vê (Perfil → App e conta).
+  const allowed = reportModsFor(useVisibleMods());
+  const sections = SECTIONS.filter((x) => allowed.includes(x.key));
+  // O relatório da Família saiu; links antigos (ou parte escondida) abrem o primeiro que aparece.
+  const asked = !s.p || s.p === "familia" ? "remedios" : s.p;
+  const area: Section = allowed.includes(asked) ? asked : (allowed[0] ?? "remedios");
   return (
     <Screen
       title="Relatórios"
@@ -39,7 +45,7 @@ function Relatorios() {
       icon={BarChart3}
       tabs={
         <ModuleTabs label="Escolha o relatório">
-          {SECTIONS.map((x) => (
+          {sections.map((x) => (
             <Link
               key={x.key}
               to="/relatorios"

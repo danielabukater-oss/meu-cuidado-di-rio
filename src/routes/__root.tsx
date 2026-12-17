@@ -74,17 +74,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Cuidar+ — Saúde simples para idosos" },
+      { title: "Cuidar+ — Saúde simples para você e sua família" },
       {
         name: "description",
         content:
-          "Cuidar+ ajuda idosos e familiares a cuidar da saúde: remédios, consultas e bem-estar.",
+          "Cuidar+ ajuda você e sua família a cuidar da saúde: remédios, consultas e bem-estar.",
       },
       { name: "theme-color", content: "#1b62d6" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Cuidar+" },
       { property: "og:title", content: "Cuidar+" },
-      { property: "og:description", content: "Saúde simples para idosos e familiares." },
+      { property: "og:description", content: "Saúde simples para você e sua família." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

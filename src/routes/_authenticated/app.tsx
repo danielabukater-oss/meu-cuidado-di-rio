@@ -17,6 +17,8 @@ import { buildIcs, downloadIcs } from "@/lib/phone-links";
 import { parseVoice, type VoiceIntent } from "@/lib/voice-parser";
 import { ReportProblem } from "@/components/report-problem";
 import { profileQuery, greeting, dateLong } from "@/lib/profile";
+import { reportModsFor } from "@/lib/visible-mods";
+import { useVisibleMods } from "@/lib/visible-mods-data";
 
 export const Route = createFileRoute("/_authenticated/app")({
   head: () => ({
@@ -29,6 +31,10 @@ function Home() {
   const { data: p, isLoading } = useQuery(profileQuery);
   const navigate = useNavigate();
   const [done, setDone] = useState<string | null>(null);
+  // Só as partes escolhidas para esta pessoa (Perfil → App e conta).
+  const visible = useVisibleMods();
+  const mods = MODS.filter((m) => visible.includes(m.key));
+  const firstReport = reportModsFor(visible)[0];
   const onVoice = (i: VoiceIntent) => {
     if (i.kind === "alarm" || i.kind === "activity") {
       const start = new Date();
@@ -104,11 +110,11 @@ function Home() {
         </section>
       </div>
 
-      <NextDose />
+      {visible.includes("remedios") ? <NextDose /> : null}
 
       <nav aria-label="Partes do Cuidar+" className="mt-5">
-        <ul className="grid grid-cols-2 gap-3">
-          {MODS.map((m) => {
+        <ul className={`grid gap-3 ${mods.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
+          {mods.map((m) => {
             const Icon = m.icon;
             const cls = `press mod-${m.key} mod-tile flex h-full min-h-36 w-full flex-col gap-2 rounded-3xl border-2 bg-card p-3 text-left`;
             const inner = (
@@ -142,24 +148,26 @@ function Home() {
         </ul>
       </nav>
 
-      <Link
-        to="/relatorios"
-        search={{ p: "remedios", d: 30 }}
-        className="press mod-neutro mod-tile mt-3 flex min-h-20 items-center gap-4 rounded-3xl border-2 bg-card p-3"
-      >
-        <span
-          className="mod-solid mod-icon flex size-14 shrink-0 items-center justify-center rounded-2xl"
-          aria-hidden
+      {firstReport ? (
+        <Link
+          to="/relatorios"
+          search={{ p: firstReport, d: 30 }}
+          className="press mod-neutro mod-tile mt-3 flex min-h-20 items-center gap-4 rounded-3xl border-2 bg-card p-3"
         >
-          <BarChart3 className="size-8" strokeWidth={2.4} />
-        </span>
-        <span className="leading-tight">
-          <span className="block text-xl font-bold">Relatórios e gráficos</span>
-          <span className="block text-base text-muted-foreground">
-            Histórico em gráfico, PDF e Excel para enviar no WhatsApp
+          <span
+            className="mod-solid mod-icon flex size-14 shrink-0 items-center justify-center rounded-2xl"
+            aria-hidden
+          >
+            <BarChart3 className="size-8" strokeWidth={2.4} />
           </span>
-        </span>
-      </Link>
+          <span className="leading-tight">
+            <span className="block text-xl font-bold">Relatórios e gráficos</span>
+            <span className="block text-base text-muted-foreground">
+              Histórico em gráfico, PDF e Excel para enviar no WhatsApp
+            </span>
+          </span>
+        </Link>
+      ) : null}
 
       {/* SOS fica separado, abaixo do conteúdo, para não ser tocado sem querer.
           Ao tocar, ainda há 5 segundos para cancelar. */}

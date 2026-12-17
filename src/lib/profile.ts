@@ -1,24 +1,38 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { reportBackendError } from "./logger";
+import { logEvent, reportBackendError } from "./logger";
+
+/** Id da conta logada. Lê a sessão guardada no celular (não depende da internet). */
+async function currentUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  if (data.session?.user.id) return data.session.user.id;
+  const { data: u } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  return u.user?.id ?? null;
+}
+
+export class NoSession extends Error {}
+
+/** Celular só com números, sem o 55 do Brasil e sem o 0 da operadora. */
+export function cleanPhone(v: string): string {
+  let d = v.replace(/\D/g, "");
+  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) d = d.slice(2);
+  if ((d.length === 11 || d.length === 12) && d.startsWith("0")) d = d.slice(1);
+  return d;
+}
 
 export const profileQuery = queryOptions({
   queryKey: ["profile"],
   queryFn: async () => {
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) return null;
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", u.user.id)
-      .maybeSingle();
+    const uid = await currentUserId();
+    if (!uid) return null;
+    const { data, error } = await supabase.from("profiles").select("*").eq("id", uid).maybeSingle();
     if (error) {
       reportBackendError("carregar perfil", error);
       throw error;
     }
     return (
       data ?? {
-        id: u.user.id,
+        id: uid,
         full_name: null,
         birth_date: null,
         emergency_name: null,
@@ -34,15 +48,34 @@ export const profileQuery = queryOptions({
 });
 
 export async function saveProfile(patch: Record<string, string | boolean | null>) {
-  const { data: u } = await supabase.auth.getUser();
-  if (!u.user) throw new Error("no user");
-  const { error } = await supabase
-    .from("profiles")
-    .upsert({ id: u.user.id, ...patch, updated_at: new Date().toISOString() });
-  if (error) {
-    reportBackendError("salvar perfil", error);
-    throw error;
+  const uid = await currentUserId();
+  if (!uid) {
+    void logEvent("error", "Falha ao salvar perfil: sem sessão");
+    throw new NoSession("sem sessão");
   }
+  const row = { id: uid, ...patch, updated_at: new Date().toISOString() };
+  // A linha do perfil já nasce com a conta; atualiza e, se não existir, cria.
+  let lastErr: { message?: string; code?: string } | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .update(row)
+        .eq("id", uid)
+        .select("id");
+      if (!error && data && data.length) return;
+      if (!error) {
+        const ins = await supabase.from("profiles").upsert(row);
+        if (!ins.error) return;
+        lastErr = ins.error;
+      } else lastErr = error;
+    } catch (e) {
+      lastErr = { message: e instanceof Error ? e.message : String(e), code: "rede" };
+    }
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  reportBackendError("salvar perfil", lastErr);
+  throw new Error(lastErr?.message ?? "falha ao salvar perfil");
 }
 
 export function greeting(d = new Date()): string {

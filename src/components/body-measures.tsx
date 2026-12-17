@@ -157,7 +157,7 @@ export function BodyMeasures() {
           </div>
           <p className="text-base text-muted-foreground">
             Deixe em branco o que não mudou. Cada peso salvo entra no Histórico de Como estou. IMC
-            de 22 a 27 é adequado para pessoas idosas.
+            de 22 a 27 é adequado a partir dos 60 anos.
           </p>
           <BigButton loading={save.isPending} onClick={() => void salvar()}>
             Salvar

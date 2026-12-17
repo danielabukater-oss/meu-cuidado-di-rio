@@ -234,7 +234,7 @@ export const EXAMS: ExamDef[] = [
     aliases: ["sodio", "sódio"],
     plausible: [100, 180],
     range: () => r(135, 145, "135 a 145 mEq/L"),
-    low: "Sódio baixo (pode dar confusão e fraqueza em idosos). Mostre ao médico.",
+    low: "Sódio baixo (pode dar confusão e fraqueza, mais ainda depois dos 60 anos). Mostre ao médico.",
     high: "Sódio alto; pode ser pouca água. Mostre ao médico.",
   },
   {

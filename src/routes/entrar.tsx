@@ -1,10 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Logo } from "@/components/logo";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LogIn, UserPlus, KeyRound, ArrowLeft, Mail } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { BigButton, ErrorBox, Field, Success } from "@/components/big-ui";
 import { logEvent, reportBackendError } from "@/lib/logger";
+import { canEnterApp } from "@/lib/auth-session";
 
 export const Route = createFileRoute("/entrar")({
   head: () => ({
@@ -45,6 +46,13 @@ function AuthPage() {
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Já entrou antes neste celular: vai direto para o app (só sai quem tocar em "Sair").
+  useEffect(() => {
+    void canEnterApp().then((ok) => {
+      if (ok) void navigate({ to: "/app", replace: true });
+    });
+  }, [navigate]);
 
   function switchTo(m: Mode) {
     setMode(m);

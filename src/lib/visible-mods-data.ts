@@ -1,0 +1,81 @@
+// Onde fica a escolha "partes que aparecem": nos dados da conta (vale em todos os celulares
+// da conta, sem mudar o banco) e uma cópia no celular para abrir na hora, mesmo sem internet.
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { activePersonId, peopleOn, usePersonKey } from "./person";
+import { logEvent, reportBackendError } from "./logger";
+import {
+  parseVisibleMap,
+  setVisibleFor,
+  visibleFor,
+  type ModId,
+  type VisibleMap,
+} from "./visible-mods";
+
+const META = "cuidar_abas";
+const LOCAL = "cuidar-abas";
+const QK = ["abas"] as const;
+
+function readLocal(): VisibleMap | undefined {
+  try {
+    const s = globalThis.localStorage?.getItem(LOCAL);
+    return s ? parseVisibleMap(JSON.parse(s)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function writeLocal(map: VisibleMap) {
+  try {
+    globalThis.localStorage?.setItem(LOCAL, JSON.stringify(map));
+  } catch {
+    /* sem espaço: fica só na conta */
+  }
+}
+
+async function loadMap(): Promise<VisibleMap> {
+  const { data } = await supabase.auth.getSession();
+  const meta = data.session?.user.user_metadata as Record<string, unknown> | undefined;
+  if (!data.session) return readLocal() ?? {};
+  const map = parseVisibleMap(meta?.[META]);
+  writeLocal(map);
+  return map;
+}
+
+/** Mapa pessoa → partes que aparecem. */
+export function useVisibleMap() {
+  return useQuery({
+    queryKey: QK,
+    queryFn: loadMap,
+    initialData: readLocal,
+    initialDataUpdatedAt: 0,
+    staleTime: 60_000,
+  });
+}
+
+/** Partes que aparecem para a pessoa escolhida agora. */
+export function useVisibleMods(): ModId[] {
+  usePersonKey();
+  const { data } = useVisibleMap();
+  const id = peopleOn() ? activePersonId() : null;
+  return visibleFor(data ?? {}, id);
+}
+
+/** Salva a escolha de uma pessoa (null = titular). */
+export function useSaveVisibleMods() {
+  const qc = useQueryClient();
+  return async (personId: string | null, list: ModId[]) => {
+    const current = qc.getQueryData<VisibleMap>(QK) ?? (await loadMap());
+    const next = setVisibleFor(current, personId, list);
+    const { error } = await supabase.auth.updateUser({ data: { [META]: next } });
+    if (error) {
+      reportBackendError("salvar partes que aparecem", error);
+      throw error;
+    }
+    writeLocal(next);
+    qc.setQueryData(QK, next);
+    void logEvent("info", "Ação: partes que aparecem alteradas", {
+      extra: { quantas: next[personId || "titular"]?.length ?? 0 },
+    });
+  };
+}
