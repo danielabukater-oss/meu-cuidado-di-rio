@@ -28,7 +28,7 @@ import {
   reportable,
   type MedReportInput,
 } from "@/lib/med-report";
-import { MIME, downloadBytes, shareToWhatsApp } from "@/lib/share-file";
+import { MIME, downloadBytes, sharePending, shareToWhatsApp } from "@/lib/share-file";
 
 /** Relatório de remédios (filtros, resumo, cartões por dia e PDF/Excel/WhatsApp). */
 export function MedReportView({ period }: { period?: number | undefined } = {}) {
@@ -42,6 +42,8 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
   });
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
+  // PDF pronto esperando mais um toque para abrir o WhatsApp.
+  const [tap, setTap] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const { data: p } = useQuery(profileQuery);
   const who = useActivePerson();
@@ -67,6 +69,7 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
   const run = async (what: "pdf" | "xlsx" | "whats") => {
     setBusy(true);
     setMsg(null);
+    setTap(false);
     try {
       const i = { ...input, now: new Date() };
       const pdf = what !== "xlsx";
@@ -75,12 +78,15 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
       const mime = pdf ? MIME.pdf : MIME.xlsx;
       if (what === "whats") {
         const r = await shareToWhatsApp(bytes, name, mime, medReportText(i));
+        setTap(r === "tap");
         setMsg(
           r === "fallback"
             ? { ok: true, t: "O PDF foi baixado. No WhatsApp, toque no clipe e anexe o arquivo." }
             : r === "shared"
-              ? { ok: true, t: "Pronto! Escolha a conversa no WhatsApp." }
-              : null,
+              ? { ok: true, t: "Pronto! O PDF foi para a lista. Escolha o WhatsApp e a conversa." }
+              : r === "tap"
+                ? { ok: true, t: "O PDF está pronto. Toque em “Enviar o PDF agora”." }
+                : null,
         );
       } else {
         downloadBytes(bytes, name, mime);
@@ -113,6 +119,20 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
           Os arquivos usam o período e os filtros escolhidos.
         </p>
         {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
+        {tap ? (
+          <BigButton
+            variant="whatsapp"
+            onClick={() =>
+              void sharePending().then((r) => {
+                setTap(r === "tap");
+                if (r === "shared")
+                  setMsg({ ok: true, t: "Pronto! Escolha o WhatsApp e a conversa." });
+              })
+            }
+          >
+            <MessageCircle aria-hidden /> Enviar o PDF agora
+          </BigButton>
+        ) : null}
       </div>
 
       <FilterPanel

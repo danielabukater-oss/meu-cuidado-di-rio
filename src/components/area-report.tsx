@@ -44,7 +44,7 @@ import {
   type SymptomRep,
   type VitalRep,
 } from "@/lib/reports";
-import { MIME, downloadBytes, shareToWhatsApp } from "@/lib/share-file";
+import { MIME, downloadBytes, sharePending, shareToWhatsApp } from "@/lib/share-file";
 
 /**
  * Relatório de uma parte do app: período (7 a 90 dias ou datas escolhidas), resumo,
@@ -269,11 +269,14 @@ export function ReportView({
   const person = who?.name ?? p?.full_name ?? undefined;
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // PDF pronto esperando mais um toque para abrir o WhatsApp.
+  const [tap, setTap] = useState(false);
   const base = fileBase(report, person);
 
   const run = async (what: "pdf" | "xlsx" | "whats") => {
     setBusy(true);
     setMsg(null);
+    setTap(false);
     try {
       const pdf = what !== "xlsx";
       const bytes = pdf ? reportPdf(report, person) : reportXlsx(report, person);
@@ -281,12 +284,19 @@ export function ReportView({
       const mime = pdf ? MIME.pdf : MIME.xlsx;
       if (what === "whats") {
         const r = await shareToWhatsApp(bytes, name, mime, whatsappText(report, person));
+        setTap(r === "tap");
         if (r === "fallback")
           setMsg({
             ok: true,
             t: "O PDF foi baixado. No WhatsApp, toque no clipe e anexe o arquivo.",
           });
-        else if (r === "shared") setMsg({ ok: true, t: "Pronto! Escolha a conversa no WhatsApp." });
+        else if (r === "shared")
+          setMsg({
+            ok: true,
+            t: "Pronto! O PDF foi para a lista. Escolha o WhatsApp e a conversa.",
+          });
+        else if (r === "tap")
+          setMsg({ ok: true, t: "O PDF está pronto. Toque em “Enviar o PDF agora”." });
       } else {
         downloadBytes(bytes, name, mime);
         setMsg({ ok: true, t: `Arquivo ${pdf ? "PDF" : "Excel"} salvo no celular.` });
@@ -316,6 +326,20 @@ export function ReportView({
           <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
         </BigButton>
         {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
+        {tap ? (
+          <BigButton
+            variant="whatsapp"
+            onClick={() =>
+              void sharePending().then((r) => {
+                setTap(r === "tap");
+                if (r === "shared")
+                  setMsg({ ok: true, t: "Pronto! Escolha o WhatsApp e a conversa." });
+              })
+            }
+          >
+            <MessageCircle aria-hidden /> Enviar o PDF agora
+          </BigButton>
+        ) : null}
       </div>
 
       {extra}
