@@ -5,6 +5,7 @@ import { VoiceFirst } from "@/components/voice-first";
 import type { ModKey } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { PersonBadge } from "@/components/person-badge";
+import { NavLevel1, NavLevel2, useActiveNav } from "@/components/app-nav";
 
 type Variant = "primary" | "secondary" | "outline" | "danger" | "whatsapp";
 const variants: Record<Variant, string> = {
@@ -67,26 +68,28 @@ export function Screen({
    * guiado já estiver aberto na tela.
    */
   voice?: boolean;
-  /** Abas da parte (ver ModuleTabs): ficam fixas no topo ao rolar a tela. */
+  /**
+   * Abas próprias de telas fora da navegação (ex.: Perfil). Nas partes do app quem manda é a
+   * navegação em 2 níveis (src/lib/nav.ts) e esta prop é ignorada, para não haver 2 barras.
+   */
   tabs?: ReactNode;
 }) {
   const showVoice = voice ?? (!!mod && mod !== "sos");
+  const nav = useActiveNav();
   return (
     <div className={cn("mx-auto w-full max-w-xl", mod ? `mod-${mod}` : "")}>
-      {back || tabs ? (
-        // Fica fixo no topo ao rolar: casinha (volta ao início) + abas da parte.
+      {back ? (
+        // Fica fixo no topo ao rolar: casinha (volta ao início) + Nível 1 da navegação.
         <div className="sticky top-0 z-30 flex items-stretch gap-2 border-b-2 bg-background/95 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] shadow-sm backdrop-blur">
-          {back ? (
-            <Link
-              to="/app"
-              aria-label="Voltar para o início"
-              className="press flex min-h-16 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 bg-card text-sm font-bold"
-            >
-              <Home className="size-7" aria-hidden />
-              Início
-            </Link>
-          ) : null}
-          {tabs ? <div className="min-w-0 flex-1">{tabs}</div> : null}
+          <Link
+            to="/app"
+            aria-label="Voltar para o início"
+            className="press flex min-h-16 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 bg-card text-sm font-bold"
+          >
+            <Home className="size-7" aria-hidden />
+            Início
+          </Link>
+          <NavLevel1 />
         </div>
       ) : null}
       <header className={cn("px-4 pb-5 pt-4", mod ? "mod-tint border-b-4 mod-edge" : "")}>
@@ -100,11 +103,13 @@ export function Screen({
             </span>
           ) : null}
           <div className="min-w-0">
-            <h1 className="text-3xl font-bold leading-tight">{title}</h1>
+            <h1 className="break-words text-3xl font-bold leading-tight">{title}</h1>
             <PersonBadge />
           </div>
         </div>
       </header>
+      {/* Nível 2: 3 abas logo abaixo do título (ou as abas próprias de telas como o Perfil). */}
+      {nav ? <NavLevel2 /> : tabs ? <div className="px-4 pt-4">{tabs}</div> : null}
       <div className="px-4 py-6">
         {showVoice ? <VoiceFirst /> : null}
         {children}

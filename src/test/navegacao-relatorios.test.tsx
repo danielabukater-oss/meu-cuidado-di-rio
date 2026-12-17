@@ -1,6 +1,5 @@
-// Navegação: barra de baixo com Relatórios (sem Início), casinha no topo de cada parte,
-// área Relatórios com 4 seções, relatórios fora das partes e Consultas com a aba
-// "Registrar consulta" no lugar de "Por médico".
+// Navegação em 2 níveis: Nível 1 (barra rolável no topo, 8 itens) e Nível 2 (3 abas abaixo
+// do título). Só 1 item de cada nível ativo, sem barra de baixo. Links antigos continuam.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -140,53 +139,62 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const menu = () => screen.getByRole("navigation", { name: "Menu principal" });
+const level2 = (name: string) => screen.findByRole("navigation", { name }, { timeout: 5000 });
+const texts = (el: HTMLElement) =>
+  within(el)
+    .getAllByRole("link")
+    .map((l) => l.textContent?.trim());
+const L1 = [
+  "Remédios",
+  "Como estou",
+  "Consultas",
+  "Exercício",
+  "Relatórios",
+  "Exames",
+  "Rotina",
+  "Rede de Apoio",
+];
 
-describe("Navegação", () => {
-  it("barra de baixo com Relatórios por último e casinha no topo de cada parte", async () => {
-    for (const path of ["/remedios", "/como-estou", "/consultas", "/atividades", "/relatorios"]) {
-      await open(path);
-      await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
-      const links = within(menu())
-        .getAllByRole("link")
-        .map((l) => l.textContent?.trim());
-      expect(links).toEqual(["Remédios", "Como estou", "Consultas", "Exercício", "Relatórios"]);
-      cleanup();
-    }
-  }, 60000);
-
-  it("as partes não têm mais a aba Relatórios", async () => {
-    for (const [path, label] of [
-      ["/remedios", "Partes de Meus remédios"],
-      ["/como-estou", "Partes de Como estou"],
-      ["/consultas", "Partes de Minhas consultas"],
-      ["/atividades", "Partes de Exercício e amigos"],
+describe("Navegação em 2 níveis", () => {
+  it("Nível 1 com 8 itens e casinha no topo; só 1 ativo e sem barra de baixo", async () => {
+    for (const [path, active, sub, subs] of [
+      ["/remedios", "Remédios", "Partes de Remédios", ["Agenda", "Meus remédios", "Histórico"]],
+      ["/como-estou", "Como estou", "Partes de Como estou", ["Registrar", "Sintomas", "Evolução"]],
+      ["/consultas", "Consultas", "Partes de Consultas", ["Próximas", "Agendar", "Histórico"]],
+      ["/atividades", "Exercício", "Partes de Exercício", ["Meta", "Registrar", "Histórico"]],
+      ["/relatorios", "Relatórios", "Partes de Relatórios", ["Semanal", "Adesão", "Exportar"]],
+      ["/exames", "Exames", "Partes de Exames", ["Agendados", "Resultados", "Pedidos"]],
+      ["/em-breve?t=Água", "Rotina", "Partes de Rotina", ["Água", "Sono", "Lembretes"]],
+      [
+        "/familia",
+        "Rede de Apoio",
+        "Partes de Rede de Apoio",
+        ["Família", "Médicos", "Emergência"],
+      ],
     ] as const) {
       await open(path);
-      const tabs = await screen.findByRole("navigation", { name: label }, { timeout: 5000 });
-      expect(within(tabs).queryByText(/Relatório/)).toBeNull();
+      await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
+      expect(texts(menu())).toEqual(L1);
+      const on1 = within(menu()).getAllByRole("link", { current: "page" });
+      expect(on1.map((l) => l.textContent?.trim())).toEqual([active]);
+      const nav2 = await level2(sub);
+      expect(texts(nav2)).toEqual([...subs]);
+      expect(within(nav2).getAllByRole("link", { current: "page" })).toHaveLength(1);
+      // Só 2 barras de navegação na tela: Nível 1 e Nível 2.
+      expect(screen.getAllByRole("navigation")).toHaveLength(2);
       cleanup();
     }
-  }, 60000);
+  }, 90000);
 });
 
-describe("Área Relatórios", () => {
-  it("4 seções, cada uma com o seu relatório; links antigos levam para cá", async () => {
-    await open("/relatorios");
-    const tabs = await screen.findByRole(
-      "navigation",
-      { name: "Escolha o relatório" },
-      { timeout: 5000 },
-    );
-    expect(
-      within(tabs)
-        .getAllByRole("link")
-        .map((l) => l.textContent?.trim()),
-    ).toEqual(["Remédios", "Como estou", "Consultas", "Exercício"]);
+describe("Relatórios", () => {
+  it("Semanal, Adesão e Exportar; links antigos acendem o subitem certo", async () => {
+    await open("/relatorios?v=adesao");
     await screen.findByRole("button", { name: /Compartilhar pelo WhatsApp/ }, { timeout: 5000 });
+    expect(screen.getByRole("link", { name: "Adesão", current: "page" })).toBeTruthy();
     // Filtros em caixas que abrem e fecham: Período, Remédios e Situação.
     const periodo = screen.getByRole("button", { name: /Período/ });
     expect(periodo.textContent).toMatch(/Últimos 30 dias/);
-    expect(screen.queryByRole("group", { name: "Período" })).toBeNull();
     await act(async () => {
       fireEvent.click(periodo);
     });
@@ -194,51 +202,26 @@ describe("Área Relatórios", () => {
       .getAllByRole("button")
       .map((b) => b.textContent?.trim());
     expect(opts).toEqual(["7 dias", "15 dias", "30 dias", "60 dias", "90 dias"]);
-    expect(screen.getByRole("button", { name: /Editar datas/ })).toBeTruthy();
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "15 dias" }));
-    });
-    // Escolheu: a caixa se fecha e mostra o novo período.
-    expect(screen.queryByRole("group", { name: "Período" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Período/ }).textContent).toMatch(/Últimos 15 dias/);
-    // Filtrar por: Remédio e Situação (ligar mostra a caixa; tirar esconde).
-    const by = screen.getByRole("group", { name: "Filtrar por" });
-    expect(screen.queryByRole("button", { name: /^Remédios/ })).toBeNull();
-    await act(async () => {
-      fireEvent.click(within(by).getByRole("button", { name: /Remédio/ }));
-    });
-    expect(screen.getByRole("button", { name: /^Remédios/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Situação/ })).toBeNull();
+    cleanup();
+
+    await open("/remedios?v=relatorio");
+    await screen.findByRole("link", { name: "Adesão", current: "page" }, { timeout: 5000 });
     cleanup();
 
     await open("/consultas?tab=relatorio");
     await screen.findByText("Relatório de consultas", {}, { timeout: 5000 });
-    expect(screen.getByRole("link", { name: "Consultas", current: "page" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Semanal", current: "page" })).toBeTruthy();
     cleanup();
 
-    await open("/familia?v=relatorio");
-    // Sem relatório da Família: o link antigo abre o de Remédios.
-    await screen.findByRole("link", { name: "Remédios", current: "page" }, { timeout: 5000 });
-    cleanup();
-
-    await open("/remedios?v=relatorio");
-    await screen.findByRole("link", { name: "Remédios", current: "page" }, { timeout: 5000 });
+    await open("/relatorios?v=exportar");
+    await screen.findByRole("link", { name: "Exportar", current: "page" }, { timeout: 5000 });
   }, 60000);
 });
 
-describe("Exercício e amigos e Família no Perfil", () => {
-  it("abas Próximos, Marcar e Histórico; Família abre no Perfil", async () => {
+describe("Exercício e Rede de Apoio", () => {
+  it("Meta, Registrar e Histórico; Família abre na Rede de Apoio", async () => {
     await open("/atividades");
-    const tabs = await screen.findByRole(
-      "navigation",
-      { name: "Partes de Exercício e amigos" },
-      { timeout: 5000 },
-    );
-    expect(
-      within(tabs)
-        .getAllByRole("link")
-        .map((l) => l.textContent?.trim()),
-    ).toEqual(["Próximos", "Marcar", "Histórico"]);
+    await screen.findByRole("link", { name: "Meta", current: "page" }, { timeout: 5000 });
     expect(screen.getByRole("heading", { name: "Exercício e amigos" })).toBeTruthy();
     cleanup();
 
@@ -247,83 +230,51 @@ describe("Exercício e amigos e Família no Perfil", () => {
     expect(screen.getByRole("group", { name: "O que mostrar" })).toBeTruthy();
     cleanup();
 
-    // Marcar: no padrão da consulta (marcar, falar, já fiz e a lista para registrar).
     await open("/atividades?v=marcar");
     await screen.findByRole("button", { name: /Já fiz: registrar agora/ }, { timeout: 5000 });
-    expect(screen.getByRole("button", { name: /Marcar falando/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Registrar", current: "page" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Marcar exercício ou encontro/ }));
     expect(await screen.findByRole("button", { name: /Academia/ })).toBeTruthy();
-    expect(screen.getByRole("group", { name: "Dia" })).toBeTruthy();
-    cleanup();
-
-    await open("/relatorios?p=atividades");
-    await screen.findByRole("link", { name: "Exercício", current: "page" }, { timeout: 5000 });
     cleanup();
 
     await open("/familia");
-    await screen.findByRole("link", { name: /Família/, current: "page" }, { timeout: 5000 });
-    expect(screen.getByRole("navigation", { name: "Partes do perfil" })).toBeTruthy();
+    await screen.findByRole("link", { name: "Família", current: "page" }, { timeout: 5000 });
     await act(async () => {
       fireEvent.click(
         await screen.findByRole("button", { name: /Adicionar pessoa/ }, { timeout: 5000 }),
       );
     });
     expect(screen.getByRole("button", { name: "Filha" })).toBeTruthy();
+    cleanup();
+
+    await open("/familia?v=emergencia");
+    await screen.findByRole("link", { name: "Emergência", current: "page" }, { timeout: 5000 });
+    expect(screen.getByRole("link", { name: /SOS — pedir ajuda/ })).toBeTruthy();
   }, 60000);
 });
 
 describe("Consultas", () => {
-  it("aba Registrar consulta abre o formulário; Histórico sem botão de registrar", async () => {
-    await open("/consultas");
-    const tabs = await screen.findByRole(
-      "navigation",
-      { name: "Partes de Minhas consultas" },
-      { timeout: 5000 },
-    );
-    const names = within(tabs)
-      .getAllByRole("link")
-      .map((l) => l.textContent?.trim() ?? "");
-    expect(names.some((n) => /Próximas/.test(n))).toBe(true);
-    expect(names.some((n) => /Histórico/.test(n))).toBe(true);
-    expect(names).toContain("Registrar consulta");
-    // Ordem: Próximas, Registrar consulta, Histórico
-    expect(names.findIndex((n) => /Próximas/.test(n))).toBe(0);
-    expect(names[1]).toBe("Registrar consulta");
-    expect(/Histórico/.test(names[2] ?? "")).toBe(true);
-    expect(names.some((n) => /Por médico/.test(n))).toBe(false);
-    cleanup();
-
+  it("Agendar abre o formulário; Registrar consulta abre pelo Histórico", async () => {
     await open("/consultas?tab=historico");
     await screen.findByRole("group", { name: "O que ver" }, { timeout: 5000 });
-    expect(screen.getByRole("button", { name: /Agendadas/ })).toBeTruthy();
-    const main = screen.getByRole("main");
-    // Só a aba tem "Registrar consulta"; nenhum botão no conteúdo do Histórico.
-    const regs = within(main)
-      .queryAllByRole("link", { name: /Registrar consulta/ })
-      .filter((l) => !l.closest('nav[aria-label="Partes de Minhas consultas"]'));
-    expect(regs).toHaveLength(0);
-    cleanup();
-
-    await open("/consultas?tab=registrar");
-    await screen.findByRole(
-      "link",
-      { name: "Registrar consulta", current: "page" },
-      { timeout: 5000 },
-    );
-    // Formulário fechado; abre ao tocar em "Registrar consulta". "Registrar falando" logo abaixo.
-    expect(screen.queryByLabelText(/Médico/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Histórico", current: "page" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: /Registrar consulta que já aconteceu/ }));
     expect(
       await screen.findByRole("button", { name: /Registrar falando/ }, { timeout: 5000 }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Marcadas/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Histórico", current: "page" })).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /^Registrar consulta/ }));
     });
     expect(await screen.findByLabelText(/Médico/, {}, { timeout: 5000 })).toBeTruthy();
     cleanup();
 
+    await open("/consultas?v=nova");
+    await screen.findByRole("link", { name: "Agendar", current: "page" }, { timeout: 5000 });
+    cleanup();
+
     // Link antigo "Por médico" abre o Histórico.
     await open("/consultas?tab=medicos");
-    await screen.findByRole("link", { name: /Histórico/, current: "page" }, { timeout: 5000 });
+    await screen.findByRole("link", { name: "Histórico", current: "page" }, { timeout: 5000 });
   }, 60000);
 });

@@ -6,11 +6,20 @@ import {
   Users,
   Footprints,
   Siren,
+  Sunrise,
   type LucideIcon,
 } from "lucide-react";
 
 export type ModKey =
-  "remedios" | "como" | "consultas" | "exames" | "familia" | "atividades" | "sos" | "neutro";
+  | "remedios"
+  | "como"
+  | "consultas"
+  | "exames"
+  | "familia"
+  | "atividades"
+  | "rotina"
+  | "sos"
+  | "neutro";
 
 export type Mod = {
   key: Exclude<ModKey, "neutro">;
@@ -54,8 +63,8 @@ export const MODS: Mod[] = [
   },
   {
     key: "familia",
-    title: "Minha família",
-    hint: "Quem recebe o seu SOS",
+    title: "Rede de Apoio",
+    hint: "Família, médicos e emergência",
     icon: Users,
     to: "/familia",
   },
@@ -65,6 +74,12 @@ export const MODS: Mod[] = [
     hint: "Caminhada, ginástica e encontros",
     icon: Footprints,
     to: "/atividades",
+  },
+  {
+    key: "rotina",
+    title: "Minha rotina",
+    hint: "Água, sono e lembretes",
+    icon: Sunrise,
   },
 ];
 

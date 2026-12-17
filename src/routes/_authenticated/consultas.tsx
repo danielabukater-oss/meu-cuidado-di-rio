@@ -23,7 +23,6 @@ import {
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
-import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
@@ -145,39 +144,13 @@ function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
   const now = new Date();
   const all = q.data ?? [];
   const next = upcoming(all, now);
-  const past = history(all, now);
   const g = gaps(all);
-  const tabs = [
-    {
-      k: "proximas" as const,
-      t: q.data ? `Próximas (${next.length})` : "Próximas",
-      i: CalendarClock,
-    },
-    { k: "registrar" as const, t: "Registrar consulta", i: NotebookPen },
-    { k: "historico" as const, t: q.data ? `Histórico (${past.length})` : "Histórico", i: History },
-  ];
-  const bar = (
-    <ModuleTabs label="Partes de Minhas consultas">
-      {tabs.map((t) => (
-        <Link
-          key={t.k}
-          to="/consultas"
-          search={{ tab: t.k }}
-          aria-current={tab === t.k ? "page" : undefined}
-          className={tabCls(tab === t.k)}
-        >
-          <t.i aria-hidden /> {t.t}
-        </Link>
-      ))}
-    </ModuleTabs>
-  );
   return (
     <Screen
       title="Minhas consultas"
       back
       mod="consultas"
       icon={CalendarDays}
-      tabs={bar}
       voice={tab !== "registrar"}
     >
       <DataState q={q}>
@@ -204,7 +177,15 @@ function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
         ) : null}
 
         {tab === "registrar" ? <RegistrarTab all={all} voz={voz} now={now} /> : null}
-        {tab === "historico" ? <HistoricoTab all={all} now={now} /> : null}
+        {tab === "historico" ? (
+          <div className="space-y-5">
+            {/* "Registrar consulta" (o que aconteceu numa consulta) agora abre daqui. */}
+            <Link to="/consultas" search={{ v: "registrar" }} className={bigBtn("outline")}>
+              <NotebookPen aria-hidden /> Registrar consulta que já aconteceu
+            </Link>
+            <HistoricoTab all={all} now={now} />
+          </div>
+        ) : null}
       </DataState>
     </Screen>
   );

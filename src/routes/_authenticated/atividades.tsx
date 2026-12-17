@@ -23,7 +23,6 @@ import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/component
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
 import { PeriodBar } from "@/components/health-history-ui";
-import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
@@ -80,30 +79,6 @@ const fmtWhen = (iso: string) =>
     minute: "2-digit",
   });
 
-function AtividadesTabs({ v }: { v: ActTab }) {
-  return (
-    <ModuleTabs label="Partes de Exercício e amigos">
-      {(
-        [
-          ["proximos", "Próximos", CalendarClock],
-          ["marcar", "Marcar", Footprints],
-          ["historico", "Histórico", History],
-        ] as const
-      ).map(([k, t, I]) => (
-        <Link
-          key={k}
-          to="/atividades"
-          search={{ v: k }}
-          aria-current={v === k ? "page" : undefined}
-          className={tabCls(v === k)}
-        >
-          <I aria-hidden /> {t}
-        </Link>
-      ))}
-    </ModuleTabs>
-  );
-}
-
 function Atividades() {
   const { voz, v, id } = Route.useSearch();
   // O relatório fica na área Relatórios (barra de baixo); links antigos vão para lá.
@@ -111,14 +86,7 @@ function Atividades() {
   if (v === "registrar" && id) return <ComoFoiScreen id={id} />;
   const tab: ActTab = voz === 1 ? "marcar" : v === "marcar" || v === "historico" ? v : "proximos";
   return (
-    <Screen
-      title={TITLE}
-      back
-      mod="atividades"
-      icon={Footprints}
-      voice={tab !== "marcar"}
-      tabs={<AtividadesTabs v={tab} />}
-    >
+    <Screen title={TITLE} back mod="atividades" icon={Footprints} voice={tab !== "marcar"}>
       {tab === "historico" ? (
         <Historico />
       ) : tab === "marcar" ? (
@@ -683,14 +651,7 @@ function ComoFoiScreen({ id }: { id: string }) {
   const q = useList<Activity>("activities", { order: "starts_at", all: true });
   const a = q.data?.find((x) => x.id === id);
   return (
-    <Screen
-      title={TITLE}
-      back
-      mod="atividades"
-      icon={Footprints}
-      voice={false}
-      tabs={<AtividadesTabs v="marcar" />}
-    >
+    <Screen title={TITLE} back mod="atividades" icon={Footprints} voice={false}>
       <DataState q={q}>
         {a ? <ComoFoiForm a={a} /> : <p className="text-xl">Atividade não encontrada.</p>}
       </DataState>

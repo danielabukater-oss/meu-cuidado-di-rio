@@ -15,8 +15,6 @@ import {
   CalendarRange,
   HandHelping,
   Clock,
-  CalendarCheck,
-  History,
   Bell,
   BellOff,
   BellRing,
@@ -27,7 +25,6 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { Loading, BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
@@ -110,31 +107,6 @@ function Remedios() {
   // O relatório agora fica na área Relatórios (barra de baixo); links antigos vão para lá.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "remedios" }} replace />;
   return <Agenda group={s.g} voz={s.voz === 1} />;
-}
-
-type TabKey = "agenda" | "lista" | "historico";
-
-function Tabs({ v }: { v: TabKey }) {
-  const items = [
-    { v: "agenda", t: "Agenda", i: CalendarCheck },
-    { v: "lista", t: "Remédios", i: Pill },
-    { v: "historico", t: "Histórico", i: History },
-  ] as const;
-  return (
-    <ModuleTabs label="Partes de Meus remédios">
-      {items.map((x) => (
-        <Link
-          key={x.v}
-          to="/remedios"
-          search={{ v: x.v }}
-          aria-current={v === x.v ? "page" : undefined}
-          className={tabCls(v === x.v)}
-        >
-          <x.i aria-hidden /> {x.t}
-        </Link>
-      ))}
-    </ModuleTabs>
-  );
 }
 
 const lista = (xs: string[]) =>
@@ -370,14 +342,7 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
       .at(-1);
 
   return (
-    <Screen
-      title="Meus remédios"
-      back
-      mod="remedios"
-      icon={Pill}
-      voice={!wizard}
-      tabs={<Tabs v="agenda" />}
-    >
+    <Screen title="Meus remédios" back mod="remedios" icon={Pill} voice={!wizard}>
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
@@ -890,7 +855,7 @@ function MedList() {
   };
 
   return (
-    <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="lista" />}>
+    <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
       <DataState q={meds}>
         <Link to="/remedios" search={{ v: "novo" }} className={`${bigBtn("primary")} mb-4`}>
           <Plus aria-hidden /> Cadastrar remédio
@@ -1651,7 +1616,7 @@ function Historico() {
   const isOpen = (k: string, i: number) => openDays[k] ?? i === 0;
 
   return (
-    <Screen title="Meus remédios" back mod="remedios" icon={Pill} tabs={<Tabs v="historico" />}>
+    <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >

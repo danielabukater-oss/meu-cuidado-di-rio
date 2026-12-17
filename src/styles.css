@@ -192,6 +192,8 @@ html[data-font="A++"] { font-size: 24px; }
 .mod-atividades { --mod: var(--m-atividades); --mod-soft: var(--m-atividades-soft); }
 .mod-sos { --mod: var(--m-sos); --mod-soft: var(--m-sos-soft); }
 .mod-neutro { --mod: var(--m-neutro); --mod-soft: var(--m-neutro-soft); }
+/* Rotina usa a mesma paleta neutra (sem cor nova). */
+.mod-rotina { --mod: var(--m-neutro); --mod-soft: var(--m-neutro-soft); }
 
 /* Peças que usam a cor da parte do app (--mod) */
 .mod-solid {

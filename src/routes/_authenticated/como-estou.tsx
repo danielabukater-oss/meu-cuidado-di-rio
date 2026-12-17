@@ -11,8 +11,6 @@ import {
   MapPin,
   Clock,
   Siren,
-  Smile,
-  Activity,
   History,
   ChevronDown,
   ChevronUp,
@@ -20,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
 import { isMissing, useList, useSave } from "@/lib/db";
@@ -103,34 +100,7 @@ function ComoEstou() {
   // O relatório agora fica na área Relatórios (barra de baixo); links antigos vão para lá.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "como" }} replace />;
   return (
-    <Screen
-      title="Como estou"
-      back
-      mod="como"
-      icon={HeartPulse}
-      voice={!wizardOpen}
-      tabs={
-        <ModuleTabs label="Partes de Como estou">
-          {(
-            [
-              ["sentir", "Se sentindo", Smile],
-              ["medir", "Medições", Activity],
-              ["historico", "Histórico", History],
-            ] as const
-          ).map(([k, t, I]) => (
-            <Link
-              key={k}
-              to="/como-estou"
-              search={{ v: k }}
-              aria-current={v === k ? "page" : undefined}
-              className={tabCls(v === k)}
-            >
-              <I aria-hidden /> {t}
-            </Link>
-          ))}
-        </ModuleTabs>
-      }
-    >
+    <Screen title="Como estou" back mod="como" icon={HeartPulse} voice={!wizardOpen}>
       {v === "sentir" ? (
         <Sentir voz={s.voz === 1} onWizard={setWizardOpen} />
       ) : v === "medir" ? (

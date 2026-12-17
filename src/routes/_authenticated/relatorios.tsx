@@ -1,72 +1,51 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { BarChart3, CalendarDays, Footprints, HeartPulse, Pill } from "lucide-react";
+import { BarChart3 } from "lucide-react";
 import { Screen } from "@/components/big-ui";
-import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { AreaReport } from "@/components/area-report";
 import { MedReportView } from "@/components/med-report-view";
 import { SymptomReportView } from "@/components/symptom-report-view";
-import { reportModsFor } from "@/lib/visible-mods";
+import { MyRecords } from "@/components/my-records";
+import { l2For, navItem, resolveNav } from "@/lib/nav";
 import { useVisibleMods } from "@/lib/visible-mods-data";
 
-// Área Relatórios (botão do meio da barra de baixo). Junta os relatórios que antes ficavam
-// dentro de cada parte do app, cada um com os mesmos filtros, gráficos e botões de antes.
+// Relatórios: Semanal | Adesão | Exportar (Nível 2 da navegação, ver src/lib/nav.ts).
 export const Route = createFileRoute("/_authenticated/relatorios")({
   validateSearch: z.object({
+    v: z.enum(["semanal", "adesao", "exportar"]).optional(),
+    /** Antigo: relatório de uma parte. Mantido para links antigos (e a voz) continuarem abrindo. */
     p: z.enum(["remedios", "como", "consultas", "atividades", "familia"]).optional(),
-    /** Antigo: período escolhido. Mantido para links antigos continuarem abrindo. */
+    /** Antigo: período escolhido. */
     d: z.number().optional(),
   }),
   head: () => ({ meta: [{ title: "Relatórios — Cuidar+" }] }),
   component: Relatorios,
 });
 
-const SECTIONS = [
-  { key: "remedios", title: "Remédios", icon: Pill },
-  { key: "como", title: "Como estou", icon: HeartPulse },
-  { key: "consultas", title: "Consultas", icon: CalendarDays },
-  { key: "atividades", title: "Exercício", icon: Footprints },
-] as const;
-type Section = (typeof SECTIONS)[number]["key"];
-
 function Relatorios() {
   const s = Route.useSearch();
-  // Só os relatórios das partes que esta pessoa vê (Perfil → App e conta).
-  const allowed = reportModsFor(useVisibleMods());
-  const sections = SECTIONS.filter((x) => allowed.includes(x.key));
-  // O relatório da Família saiu; links antigos (ou parte escondida) abrem o primeiro que aparece.
-  const asked = !s.p || s.p === "familia" ? "remedios" : s.p;
-  const area: Section = allowed.includes(asked) ? asked : (allowed[0] ?? "remedios");
+  const visible = useVisibleMods();
+  const allowed = l2For(navItem("relatorios"), visible).map((x) => x.key);
+  const asked = resolveNav("/relatorios", s)?.l2 ?? "semanal";
+  // Subitem escondido para esta pessoa: abre o primeiro que aparece.
+  const v = allowed.includes(asked) ? asked : (allowed[0] ?? "exportar");
+  // Links antigos de Consultas e Exercício continuam mostrando o relatório deles.
+  const legacy = v === "semanal" && (s.p === "consultas" || s.p === "atividades") ? s.p : null;
   return (
     <Screen
       title="Relatórios"
       back
-      mod={area}
+      mod={v === "adesao" ? "remedios" : v === "semanal" ? (legacy ?? "como") : "neutro"}
       icon={BarChart3}
-      tabs={
-        <ModuleTabs label="Escolha o relatório">
-          {sections.map((x) => (
-            <Link
-              key={x.key}
-              to="/relatorios"
-              search={{ p: x.key }}
-              aria-current={x.key === area ? "page" : undefined}
-              className={`mod-${x.key} ${tabCls(x.key === area)}`}
-            >
-              <x.icon aria-hidden /> {x.title}
-            </Link>
-          ))}
-        </ModuleTabs>
-      }
     >
-      {area === "remedios" ? (
-        <MedReportView />
-      ) : area === "como" ? (
+      {legacy ? (
+        <AreaReport area={legacy} />
+      ) : v === "semanal" ? (
         <SymptomReportView />
-      ) : area === "consultas" ? (
-        <AreaReport area="consultas" />
+      ) : v === "adesao" ? (
+        <MedReportView />
       ) : (
-        <AreaReport area="atividades" />
+        <MyRecords />
       )}
     </Screen>
   );

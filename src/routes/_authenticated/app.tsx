@@ -17,7 +17,7 @@ import { buildIcs, downloadIcs } from "@/lib/phone-links";
 import { parseVoice, type VoiceIntent } from "@/lib/voice-parser";
 import { ReportProblem } from "@/components/report-problem";
 import { profileQuery, greeting, dateLong } from "@/lib/profile";
-import { reportModsFor } from "@/lib/visible-mods";
+import { NAV, l1For, l1Target, type NavTarget } from "@/lib/nav";
 import { useVisibleMods } from "@/lib/visible-mods-data";
 
 export const Route = createFileRoute("/_authenticated/app")({
@@ -34,7 +34,14 @@ function Home() {
   // Só as partes escolhidas para esta pessoa (Perfil → App e conta).
   const visible = useVisibleMods();
   const mods = MODS.filter((m) => visible.includes(m.key));
-  const firstReport = reportModsFor(visible)[0];
+  // Cada cartão abre o 1º subitem da sua parte (mesma navegação do topo das telas).
+  const navOf = (k: string): NavTarget | undefined => {
+    const n = NAV.find((x) => x.part === k);
+    return n ? l1Target(n, visible) : undefined;
+  };
+  const reports = l1For(visible).find((n) => n.key === "relatorios");
+  const go = (t: NavTarget) =>
+    ({ to: t.to, ...(t.search ? { search: t.search } : {}) }) as unknown as { to: "/app" };
   const onVoice = (i: VoiceIntent) => {
     if (i.kind === "alarm" || i.kind === "activity") {
       const start = new Date();
@@ -131,27 +138,22 @@ function Home() {
                 </span>
               </>
             );
+            const t =
+              navOf(m.key) ?? (m.to ? { to: m.to } : { to: "/em-breve", search: { t: m.title } });
             return (
               <li key={m.key}>
-                {m.to ? (
-                  <Link to={m.to} className={cls}>
-                    {inner}
-                  </Link>
-                ) : (
-                  <Link to="/em-breve" search={{ t: m.title }} className={cls}>
-                    {inner}
-                  </Link>
-                )}
+                <Link {...go(t)} className={cls}>
+                  {inner}
+                </Link>
               </li>
             );
           })}
         </ul>
       </nav>
 
-      {firstReport ? (
+      {reports ? (
         <Link
-          to="/relatorios"
-          search={{ p: firstReport, d: 30 }}
+          {...go(l1Target(reports, visible))}
           className="press mod-neutro mod-tile mt-3 flex min-h-20 items-center gap-4 rounded-3xl border-2 bg-card p-3"
         >
           <span

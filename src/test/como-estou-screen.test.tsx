@@ -136,7 +136,7 @@ describe("Como estou — Se sentindo", () => {
   it("vários sintomas e lugares, Outro, intensidade por par e um registro só", async () => {
     await open("/como-estou");
     expect(
-      await screen.findByRole("link", { name: /Se sentindo/ }, { timeout: 5000 }),
+      await screen.findByRole("link", { name: "Sintomas", current: "page" }, { timeout: 5000 }),
     ).toBeTruthy();
     await click(screen.getByRole("button", { name: /Dor de cabeça/ }));
     await click(screen.getByRole("button", { name: /Tontura/ }));
@@ -220,9 +220,10 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
       { name: "Registros do mais novo ao mais antigo" },
       { timeout: 5000 },
     );
-    // Sem calendário e sem o botão "Se sentindo" no fim (só a aba lá em cima).
+    // Sem calendário e sem o botão de registrar no fim (só a aba "Sintomas" lá em cima).
     expect(screen.queryByRole("grid")).toBeNull();
-    expect(screen.getAllByRole("link", { name: /Se sentindo/ })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Sintomas" })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Evolução", current: "page" })).toBeTruthy();
     // Período no topo: 7, 15, 30, 60 e 90 dias.
     expect(
       within(screen.getByRole("group", { name: "Período" }))
