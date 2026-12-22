@@ -49,9 +49,9 @@ export function useHealthProfile() {
         rows: [{ ...v, updated_at: new Date().toISOString() }],
       }),
     saving: upsert.isPending,
-    /** Altura em cm: do banco, se a coluna existir, senão a guardada no celular. */
+    /** Altura em cm: do banco ou, se faltar lá, a guardada no celular. */
     height: person ? Number(person.height_cm) || null : heightOf(q.data?.[0]),
-    /** Guarda a altura no celular e tenta no banco (não falha se a coluna ainda não existe). */
+    /** Guarda a altura no banco e no celular. */
     saveHeight: async (cm: number | null) => {
       if (person) {
         await people.save.mutateAsync({ id: person.id, height_cm: cm });
@@ -59,17 +59,11 @@ export function useHealthProfile() {
       }
       saveHeight(cm);
       bump((n) => n + 1);
-      // Só grava no banco se a coluna já existe (a linha lida traz height_cm).
-      const row = q.data?.[0];
-      if (!row || !("height_cm" in row)) return;
-      try {
-        await upsert.mutateAsync({
-          onConflict: "owner_id",
-          rows: [{ height_cm: cm, updated_at: new Date().toISOString() }],
-        });
-      } catch {
-        /* coluna height_cm ainda não criada: fica só no celular */
-      }
+      // Cria a ficha se ela ainda não existe; se falhar, a tela avisa.
+      await upsert.mutateAsync({
+        onConflict: "owner_id",
+        rows: [{ height_cm: cm, updated_at: new Date().toISOString() }],
+      });
     },
   };
 }
