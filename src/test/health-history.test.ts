@@ -8,6 +8,7 @@ import {
   historyLines,
   historySummary,
   inPeriod,
+  normalizePressure,
   parseHeight,
   periodStart,
   symptomKeys,
@@ -136,5 +137,18 @@ describe("histórico de Como estou", () => {
     expect(s).toContain("Peso: 1 medição, média 78; última 78 kg (IMC 28,7, acima do peso).");
     expect(historySummary([], [], 30)).toEqual([]);
     expect(vitalSeries(vit, "pressao").map((p) => p.label)).toEqual(["03/12", "05/12"]);
+  });
+});
+
+describe("pressão digitada", () => {
+  it("entende o jeito brasileiro (15 por 9) e o do aparelho", () => {
+    expect(normalizePressure(15, 9)).toEqual([150, 90]);
+    expect(normalizePressure(12.5, 8.5)).toEqual([125, 85]);
+    expect(normalizePressure(120, 80)).toEqual([120, 80]);
+  });
+  it("recusa números trocados ou impossíveis", () => {
+    expect(normalizePressure(8, 12)).toBeNull();
+    expect(normalizePressure(120, 8)).toBeNull();
+    expect(normalizePressure(1200, 80)).toBeNull();
   });
 });

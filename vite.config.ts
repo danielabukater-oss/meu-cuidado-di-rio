@@ -78,6 +78,8 @@ export default defineConfig({
       outDir: OUT,
       workbox: {
         navigateFallback: null,
+        importScripts: ["aviso-sw.js"],
+        globIgnores: ["aviso-sw.js"],
         globPatterns: ["**/*.{js,css,png,svg,webmanifest}"],
         runtimeCaching: [
           { urlPattern: ({ request }) => request.mode === "navigate", handler: "NetworkFirst" },

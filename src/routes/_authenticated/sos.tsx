@@ -34,6 +34,7 @@ function Sos() {
   const [count, setCount] = useState<number | null>(null);
   const [fired, setFired] = useState<{ level: Level; said?: string } | null>(null);
   const [where, setWhere] = useState<string | null>(null);
+  const [noWhere, setNoWhere] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Contagem de 5 s com CANCELAR, para evitar toque sem querer.
@@ -68,13 +69,14 @@ function Sos() {
     wl?.request("screen")
       .then((l) => (lock = l))
       .catch(() => undefined);
+    setNoWhere(false);
     if ("geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => setWhere(mapsLink(pos.coords.latitude, pos.coords.longitude)),
-        () => setWhere(null),
+        () => setNoWhere(true),
         { enableHighAccuracy: true, timeout: 10000 },
       );
-    }
+    } else setNoWhere(true);
     return () => {
       void lock?.release();
     };
@@ -157,7 +159,11 @@ function Sos() {
             <Flame aria-hidden /> Ligar 193 (Bombeiros)
           </a>
           <p className="text-lg">
-            {where ? "Sua localização vai junto na mensagem." : "Buscando sua localização…"}
+            {where
+              ? "Sua localização vai junto na mensagem."
+              : noWhere
+                ? "Não consegui sua localização. Diga onde você está ao ligar ou escreva na mensagem."
+                : "Buscando sua localização…"}
           </p>
           <section
             aria-label="Ficha de emergência"

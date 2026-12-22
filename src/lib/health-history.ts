@@ -87,6 +87,17 @@ const fmt = (n: number, dec = 1) => String(Math.round(n * 10 ** dec) / 10 ** dec
 export const bmi = (kg: number, heightCm: number) => kg / (heightCm / 100) ** 2;
 
 /**
+ * Pressão em mmHg. No Brasil é comum dizer "15 por 9": vira 150/90.
+ * Devolve null se os números não podem ser uma pressão (trocados ou fora da faixa).
+ */
+export function normalizePressure(max: number, min: number): [number, number] | null {
+  const [a, b] = max <= 30 && min <= 20 ? [max * 10, min * 10] : [max, min];
+  const hi = Math.round(a);
+  const lo = Math.round(b);
+  return hi >= 50 && hi <= 300 && lo >= 20 && lo <= 200 && hi > lo ? [hi, lo] : null;
+}
+
+/**
  * Valor e avaliação de uma medição. Referências para pessoas idosas:
  * pressão (Diretriz Brasileira de Hipertensão 2020), IMC do idoso (22 a 27 = adequado),
  * saturação, temperatura, batimentos e glicemia (faixas usuais). Só referência.

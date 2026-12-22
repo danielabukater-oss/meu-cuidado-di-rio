@@ -56,6 +56,7 @@ import {
   vitalSeries,
   VITAL_NAMES,
   type HistFilter,
+  normalizePressure,
 } from "@/lib/health-history";
 import { HeightAsk, HistFilterBar, PeriodBar, VitalLine } from "@/components/health-history-ui";
 import { ALERT, FACTORS, REGIONS, SYMPTOMS, SYM_NAMES } from "@/lib/symptom-options";
@@ -1096,10 +1097,19 @@ function Medir() {
 
   const salvar = async () => {
     if (!kind) return;
-    const valor = Number(val.replace(",", "."));
-    const valor2 = kind.k === "pressao" ? Number(val2.replace(",", ".")) : undefined;
+    let valor = Number(val.replace(",", "."));
+    let valor2 = kind.k === "pressao" ? Number(val2.replace(",", ".")) : undefined;
     if (!valor || (kind.k === "pressao" && !valor2))
       return setMsg({ ok: false, t: "Digite o valor que apareceu no aparelho." });
+    if (kind.k === "pressao") {
+      const p = normalizePressure(valor, valor2 ?? 0);
+      if (!p)
+        return setMsg({
+          ok: false,
+          t: "Confira os números. A máxima vem primeiro. Ex.: 12 por 8.",
+        });
+      [valor, valor2] = p;
+    }
     const r: VitalReading = {
       tipo: kind.k,
       valor,
@@ -1112,7 +1122,10 @@ function Medir() {
       await save.mutateAsync(r);
       if (isNativeApp()) await writeToPhone(r).catch(() => undefined);
       void logEvent("info", "Ação: medição registrada");
-      setMsg({ ok: true, t: "Medição anotada!" });
+      setMsg({
+        ok: true,
+        t: valor2 ? `Pressão ${valor}/${valor2} anotada!` : "Medição anotada!",
+      });
       setKind(null);
       setVal("");
       setVal2("");

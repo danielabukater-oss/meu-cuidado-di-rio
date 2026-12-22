@@ -102,7 +102,6 @@ export const Route = createFileRoute("/_authenticated/remedios")({
 function Remedios() {
   const s = Route.useSearch();
   const v = s.v ?? "agenda";
-  useInAppAlarms();
   if (v === "novo") return <MedForm editId={s.id} voz={s.voz === 1} />;
   if (v === "lista") return <MedList />;
   if (v === "historico") return <Historico />;
@@ -726,49 +725,6 @@ async function askNotify(): Promise<"granted" | "denied" | "unsupported"> {
   } catch {
     return "denied";
   }
-}
-
-/**
- * Enquanto o app está aberto, avisa na hora de cada remédio com alarme ligado
- * (notificação do celular). Com o app fechado, quem toca é o alarme do calendário.
- */
-function useInAppAlarms() {
-  const { medications, logs } = useMeds(1);
-  const now = useNow();
-  const day = dayKey(now);
-  const sig = JSON.stringify([
-    day,
-    medications.map((m) => [m.id, m.times, m.frequency]),
-    logs.map((l) => [l.medicationId, l.scheduledFor, l.status]),
-  ]);
-  useEffect(() => {
-    if (typeof window === "undefined" || !("Notification" in window)) return;
-    if (Notification.permission !== "granted") return;
-    const withBell = medications.filter((m) => alarmOn(m.frequency));
-    const t0 = Date.now();
-    const timers = groupsForDay(withBell, new Date(), logs).flatMap((g) => {
-      const [h, mi] = g.time.split(":").map(Number);
-      const at = new Date();
-      at.setHours(h ?? 0, mi ?? 0, 0, 0);
-      const wait = at.getTime() - t0;
-      const pend = g.items.filter((i) => i.status === "pending" || i.status === "snoozed");
-      if (wait <= 0 || !pend.length) return [];
-      return [
-        setTimeout(() => {
-          try {
-            new Notification(`Cuidar+: ${g.label} – ${brTime(g.time)}`, {
-              body: pend.map((i) => `${i.med.name} ${i.med.dosage}`).join(", "),
-              tag: `cuidar-${g.scheduledFor}`,
-            });
-          } catch {
-            /* alguns celulares só notificam pelo service worker */
-          }
-        }, wait),
-      ];
-    });
-    return () => timers.forEach(clearTimeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig]);
 }
 
 /** Alarme do remédio para o celular: horários, dias e fim iguais aos do cadastro. */
