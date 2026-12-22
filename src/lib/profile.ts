@@ -84,12 +84,3 @@ export function greeting(d = new Date()): string {
   if (h >= 12 && h < 18) return "Boa tarde";
   return "Boa noite";
 }
-
-export function dateLong(d = new Date()): string {
-  return d.toLocaleDateString("pt-BR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}

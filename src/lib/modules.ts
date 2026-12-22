@@ -15,6 +15,8 @@ export type ModKey =
 export type Mod = {
   key: Exclude<ModKey, "neutro">;
   title: string;
+  /** Nome curto do botão na tela Início. */
+  short: string;
   /** Frase curta que diz o que a pessoa encontra lá. */
   hint: string;
   icon: LucideIcon;
@@ -27,6 +29,7 @@ export const MODS: Mod[] = [
   {
     key: "remedios",
     title: "Meus remédios",
+    short: "Remédios",
     hint: "O que tomar e a que horas",
     icon: Pill,
     to: "/remedios",
@@ -34,6 +37,7 @@ export const MODS: Mod[] = [
   {
     key: "como",
     title: "Como estou",
+    short: "Como estou",
     hint: "Anotar dor, sono e pressão",
     icon: HeartPulse,
     to: "/como-estou",
@@ -41,6 +45,7 @@ export const MODS: Mod[] = [
   {
     key: "consultas",
     title: "Minhas consultas",
+    short: "Consultas",
     hint: "Datas, médicos e perguntas",
     icon: CalendarDays,
     to: "/consultas",
@@ -48,6 +53,7 @@ export const MODS: Mod[] = [
   {
     key: "exames",
     title: "Entender meus exames",
+    short: "Exames",
     hint: "Foto ou PDF, explicado simples",
     icon: FileSearch,
     to: "/exames",
@@ -55,6 +61,7 @@ export const MODS: Mod[] = [
   {
     key: "familia",
     title: "Rede de Apoio",
+    short: "Rede de Apoio",
     hint: "Família e emergência",
     icon: Users,
     to: "/familia",
@@ -62,6 +69,7 @@ export const MODS: Mod[] = [
   {
     key: "atividades",
     title: "Exercício e amigos",
+    short: "Exercício",
     hint: "Caminhada, ginástica e encontros",
     icon: Footprints,
     to: "/atividades",
@@ -71,6 +79,7 @@ export const MODS: Mod[] = [
 export const SOS_MOD: Mod = {
   key: "sos",
   title: "SOS",
+  short: "SOS",
   hint: "Pedir ajuda agora",
   icon: Siren,
   to: "/sos",

@@ -53,7 +53,7 @@ export function BottomBar() {
               <Link
                 {...linkProps(l1Target(n, visible))}
                 aria-current={on ? "page" : undefined}
-                className={`mod-${n.mod} flex min-h-[76px] flex-col items-center justify-center gap-1 px-0.5 text-center text-[0.8rem] font-bold leading-tight ${on ? "mod-text" : "text-foreground"}`}
+                className={`mod-${n.mod} flex min-h-[76px] flex-col items-center justify-center gap-1 px-0.5 text-center text-[min(0.8rem,3.6vw)] font-bold leading-tight ${on ? "mod-text" : "text-foreground"}`}
               >
                 <span
                   aria-hidden
