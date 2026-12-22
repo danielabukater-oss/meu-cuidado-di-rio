@@ -2,8 +2,8 @@
 // GET ?d=...  -> alarme do remédio em .ics (iPhone). Não lê o banco nem pede login.
 // POST        -> gerência e "apagar minha conta". Confere o login aqui dentro; por isso
 //                "Verify JWT" fica desligado no painel do Supabase.
-// Publicar: npx esbuild supabase/functions/cuidar/index.ts --bundle --format=esm --external:npm:*
-//           e colar o resultado em Supabase > Edge Functions > cuidar.
+// Publicar: gerar o arquivo único e colar em Supabase > Edge Functions > cuidar:
+// npx esbuild supabase/functions/cuidar/index.ts --bundle --format=esm --charset=utf8 '--external:npm:*' --outfile=supabase/functions/cuidar/para-colar.js
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { alarmIcs, decodeAlarm } from "../../../src/lib/phone-alarm.ts";
 
