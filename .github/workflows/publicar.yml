@@ -1,0 +1,49 @@
+# Publica o Cuidar+ sem Lovable: GitHub compila e envia ao Cloudflare (plano gratuito).
+# Por enquanto só roda à mão (Actions > "Publicar sem Lovable" > Run workflow).
+# Na virada, trocar o gatilho para push na main. Passo a passo: docs/sair-do-lovable.md
+name: Publicar sem Lovable
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Conferir se tudo foi preenchido
+        run: |
+          falta=0
+          for v in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SUPABASE_SERVICE_ROLE_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::Falta preencher ${v#VITE_} (Settings > Secrets and variables > Actions)"; falta=1; fi
+          done
+          case "$VITE_SUPABASE_URL" in
+            *lovable*) echo "::error::SUPABASE_URL ainda é o banco do Lovable"; falta=1 ;;
+          esac
+          exit $falta
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - run: npx vite build --config vite.config.github.ts
+      - name: Publicar
+        run: |
+          npx --yes wrangler@4 deploy --name cuidarmais \
+            --var "SUPABASE_URL:$VITE_SUPABASE_URL" \
+            --var "SUPABASE_PUBLISHABLE_KEY:$VITE_SUPABASE_PUBLISHABLE_KEY"
+          printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | npx --yes wrangler@4 secret put SUPABASE_SERVICE_ROLE_KEY --name cuidarmais
