@@ -8,7 +8,6 @@ import { PersonSwitcher } from "@/components/people";
 import { useMeds } from "@/lib/meds-data";
 import { groupDone, minutesLate, nextGroup } from "@/lib/med-schedule";
 import { Pill } from "lucide-react";
-import { useServerFn } from "@tanstack/react-start";
 import { ShieldCheck } from "lucide-react";
 import { ensureOwnerAdmin } from "@/lib/admin.functions";
 import { Loading, Success } from "@/components/big-ui";
@@ -199,7 +198,7 @@ function Home() {
 
 /** Atalho da gerência: só aparece para o administrador. Sem contador (pedido do dono). */
 function AdminShortcut() {
-  const ensure = useServerFn(ensureOwnerAdmin);
+  const ensure = ensureOwnerAdmin;
   const admin = useQuery({
     queryKey: ["is-admin"],
     queryFn: async () => (await ensure()).admin,

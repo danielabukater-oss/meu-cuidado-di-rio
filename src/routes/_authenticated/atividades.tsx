@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -188,7 +189,7 @@ function InviteFriend({ a }: { a: Activity }) {
   const [friend, setFriend] = useState({ name: a.friend_name ?? "", phone: a.friend_phone ?? "" });
   const k = actOf(a.kind);
   const meuNome = p?.full_name?.split(" ")[0] ?? "Eu";
-  const site = typeof window !== "undefined" ? window.location.origin : "";
+  const site = siteUrl();
   const quando = fmtWhen(a.starts_at);
   const convite = `Oi${friend.name ? ` ${friend.name.split(" ")[0]}` : ""}! É ${meuNome}. Vamos fazer ${k.t.toLowerCase()} juntos ${quando}? Responda SIM ou NÃO. 😊 Se quiser, instale o Cuidar+: ${site}`;
   const hasContacts = typeof navigator !== "undefined" && "contacts" in navigator;

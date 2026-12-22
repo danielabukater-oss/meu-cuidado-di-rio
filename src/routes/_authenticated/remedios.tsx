@@ -845,7 +845,7 @@ function MedList() {
     if (!a) return;
     void logEvent("info", "Ação: alarme do remédio enviado ao celular", { extra: { plat } });
     if (plat === "ios") {
-      window.location.href = alarmIcsUrl(window.location.origin, a);
+      window.location.href = alarmIcsUrl(import.meta.env["VITE_SUPABASE_URL"] as string, a);
       setMsg({
         ok: true,
         t: "No Calendário do iPhone, toque em “Adicionar todos”. O alarme vai tocar em cada horário.",

@@ -2,33 +2,34 @@
   "name": "Cuidar+",
   "short_name": "Cuidar+",
   "description": "Seu cuidado com a saúde, simples e no seu celular.",
-  "start_url": "/app",
-  "scope": "/",
+  "id": "app",
+  "start_url": "app",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f4f8fb",
   "theme_color": "#1b62d6",
   "lang": "pt-BR",
   "icons": [
     {
-      "src": "/icon-192-v2.png",
+      "src": "icon-192-v2.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512-v2.png",
+      "src": "icon-512-v2.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-192-v2.png",
+      "src": "icon-192-v2.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icon-512-v2.png",
+      "src": "icon-512-v2.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

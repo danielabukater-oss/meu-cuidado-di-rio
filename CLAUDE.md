@@ -1,46 +1,41 @@
 # Cuidar+ — regras para o Claude
 
-Leia também o `AGENTS.md` (regras do Lovable). Este arquivo diz como Claude, GitHub e
-Lovable trabalham juntos.
+O Cuidar+ não usa mais o Lovable (saiu em 22/12/2026).
 
-## O caminho obrigatório (sempre este, nesta ordem)
-**Pessoa escreve no Claude → Claude coloca na `main` do GitHub → Lovable sincroniza → a pessoa publica.**
+| Parte               | Onde fica                                                              |
+| ------------------- | ---------------------------------------------------------------------- |
+| Código              | este repositório, branch `main`                                        |
+| Site e app          | GitHub Pages: https://danielabukater-oss.github.io/meu-cuidado-di-rio/ |
+| Banco e login       | Supabase, projeto `cuidar-mais` (`anynxwhodfdmvhiwsdgy`, São Paulo)    |
+| Funções de servidor | Supabase Edge Function `cuidar` (`supabase/functions/cuidar`)          |
 
-1. **Claude** faz a mudança neste repositório, confere (ver abaixo) e dá push na `main`.
-   Não pedir ao Lovable para escrever código.
-2. **GitHub Actions** (`.github/workflows/ci.yml`) roda tipos, testes e build no push.
-   Espere o check "verificar" do commit ficar `success`:
-   `gh api repos/danielabukater-oss/meu-cuidado-di-rio/commits/<sha>/check-runs`.
-   Se falhar, corrija e envie outro commit antes de seguir.
-3. **Lovable sincroniza sozinho** a branch `main` (configurado em Project settings → Git →
-   GitHub; confirmado em 10/12/2026). Confira com a ferramenta `get_project` do Lovable
-   (project_id `e4033fa5-eeb6-4bac-8d40-e6f4c3efe4ae`): `latest_commit_sha` tem de ser
-   igual ao commit enviado. Tente por alguns minutos.
-4. **Publicar é com a pessoa.** O Claude **não** chama `deploy_project`. Com o commit
-   sincronizado e o CI verde, avise que está pronto para ela tocar em **Publish → Update**
-   no Lovable.
-5. Conte à pessoa: o que mudou, o commit, se o CI passou e se o Lovable já sincronizou.
-   - Se o Lovable **não sincronizar**, avise a pessoa para abrir o projeto no editor do
-     Lovable (ele puxa a `main` ao abrir).
+## Caminho obrigatório
 
-## Antes de cada push na main
-- `git pull --ff-only origin main` (o Lovable também escreve na main).
-- `bun install`, `npx tsc --noEmit`, `npx vitest run` e `npx vite build`, todos sem erro.
-- Push normal. **Nunca** force push, rebase ou amend de commit já enviado
-  (apaga o histórico do Lovable).
-- Commits pequenos, mensagem em português dizendo o que muda para o usuário.
+**Pessoa escreve no Claude → Claude coloca na `main` → GitHub confere e publica sozinho.**
 
-## O que NÃO fazer aqui
-- Não mexer no banco (`drizzle/`, `supabase/migrations/`) nem em arquivo gerado
-  (`src/integrations/supabase/types.ts`). Mudança de banco: deixe o SQL em `docs/` e
-  peça ao Lovable (gasta crédito; só com autorização da pessoa). O pendente está em
-  `docs/lovable-pendente.md`.
-- Não usar créditos do Lovable (`send_message`) sem a pessoa pedir.
-- Não publicar (`deploy_project`): quem publica é a pessoa.
-- Não colocar segredos no repositório.
+- Só a branch `main`: sem outras branches nem pull requests.
+- Antes do push: `git pull --ff-only origin main`, `bun install`, `npx tsc --noEmit`,
+  `npx vitest run` e `npx vite build`, todos sem erro.
+- Depois do push, esperar "Verificar e publicar" ficar verde. **Push na `main` vai direto para quem usa o app.**
+- Commits pequenos, mensagem em português dizendo o que muda para o usuário. Nunca force push.
+
+## Cuidados
+
+- O repositório é público: nunca colocar aqui senha, chave secreta, exportação do banco ou dado de usuário.
+  O `.env` só tem valores públicos.
+- O app mora em `/meu-cuidado-di-rio/`. Endereço completo ou arquivo público: usar `siteUrl()` e `asset()`
+  de `src/lib/site.ts`, nunca `window.location.origin` nem `"/arquivo.png"`.
+- Não há servidor no site (`createServerFn` e rotas `/api` não funcionam): usar a função `cuidar`.
+- Tela nova: acrescentar o nome em `TELAS`, no `vite.config.ts`.
+- Banco: cada mudança é um arquivo novo em `supabase/migrations/`, aplicado no SQL Editor do Supabase.
+  Tabela nova precisa de RLS e de `grant` explícito. Depois, atualizar `src/integrations/supabase/types.ts`.
+- Função `cuidar`: gerar com o comando no topo do arquivo e colar no painel do Supabase. "Verify JWT" desligado.
+- Confirmação de e-mail está desligada, então ter um e-mail não prova quem é a pessoa: o papel de
+  administrador só é dado por SQL em `user_roles`, nunca automaticamente pelo e-mail.
 
 ## Estilo do app
-- Público: pessoas idosas. Botões grandes, texto simples em português do Brasil.
+
+- Botões grandes, texto simples em português do Brasil. Não usar a palavra "idoso" no app.
 - Voz primeiro: telas novas usam `Screen` (já mostra "Pedir por voz") e, em formulários,
   o `VoiceWizard` (ver `src/components/voice-wizard.tsx` e o `MedForm` em remédios).
 - Lógica nova em `src/lib/` como funções puras, com teste em `src/test/`.

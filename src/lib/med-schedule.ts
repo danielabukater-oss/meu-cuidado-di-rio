@@ -43,7 +43,7 @@ export type Medication = {
 
 /**
  * Situação gravada de uma dose. "missed" (Não respondido) é gravado pelo banco quando o dia
- * acaba sem resposta (ver docs/remedios-nao-respondido.sql); enquanto isso não existe no
+ * acaba sem resposta (ver supabase/migrations); enquanto isso não existe no
  * banco, o app calcula a mesma situação em src/lib/med-doses.ts.
  */
 export type DoseStatus = "pending" | "taken" | "skipped" | "snoozed" | "missed";

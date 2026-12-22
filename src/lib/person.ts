@@ -1,7 +1,7 @@
 // Várias pessoas na mesma conta (ex.: a mãe e 3 filhos): até 4 no total, contando a titular.
 // A pessoa escolhida fica guardada no celular; cada registro novo vai com o person_id dela.
 // "Titular" (a dona da conta) = person_id vazio — assim os registros antigos continuam dela.
-// Só liga quando o banco já tem a tabela people (docs/pessoas.sql); antes disso nada muda.
+// Só liga quando o banco já tem a tabela people (supabase/migrations); antes disso nada muda.
 
 import { useSyncExternalStore } from "react";
 

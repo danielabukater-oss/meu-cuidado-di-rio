@@ -3,9 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { reportBackendError } from "@/lib/logger";
 import { personScope, usePersonKey } from "@/lib/person";
 
-// Acesso às tabelas das etapas 2–7 (docs/schema-etapas-2-a-7.sql).
-// Elas ainda não estão nos tipos gerados do Supabase; quando o Lovable aplicar a
-// migration, os tipos são regenerados e este arquivo continua funcionando.
+// Acesso às tabelas das etapas 2–7 (supabase/migrations).
+// Nem todas estão nos tipos gerados do Supabase; por isso o acesso aqui é sem tipos.
 
 type Row = Record<string, unknown> & { id: string };
 type Filter = { col: string; op: "eq" | "gte" | "lte"; val: unknown };

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       site_url:
-        description: "Endereço publicado do Cuidar+ (ex.: https://cuidarmais.lovable.app)"
+        description: "Endereço publicado do Cuidar+ (ex.: https://danielabukater-oss.github.io/meu-cuidado-di-rio)"
         required: true
-        default: "https://cuidarmais.lovable.app"
+        default: "https://danielabukater-oss.github.io/meu-cuidado-di-rio"
 
 jobs:
   apk:

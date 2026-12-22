@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { siteUrl } from "@/lib/site";
 import { useState, type ReactNode } from "react";
 import { z } from "zod";
 import {
@@ -71,7 +71,7 @@ const fmt = (d: string | null) =>
 function Admin() {
   const s = Route.useSearch();
   const navigate = Route.useNavigate();
-  const ensure = useServerFn(ensureOwnerAdmin);
+  const ensure = ensureOwnerAdmin;
   const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => (await ensure()).admin });
   const tab: Tab = s.tab ?? "resumo";
 
@@ -121,7 +121,7 @@ function Admin() {
 }
 
 function Resumo() {
-  const fn = useServerFn(adminOverview);
+  const fn = adminOverview;
   const q = useQuery({ queryKey: ["admin-overview"], queryFn: () => fn(), refetchInterval: 60000 });
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <ErrorBox>Não consegui carregar o resumo.</ErrorBox>;
@@ -201,7 +201,7 @@ function Fold({
 }
 
 function UserHistory({ userId }: { userId: string }) {
-  const fn = useServerFn(userHistory);
+  const fn = userHistory;
   const q = useQuery({
     queryKey: ["admin-user-history", userId],
     queryFn: () => fn({ data: { userId } }),
@@ -223,9 +223,9 @@ function UserHistory({ userId }: { userId: string }) {
 }
 
 function Usuarios() {
-  const list = useServerFn(listUsers);
-  const block = useServerFn(setUserBlocked);
-  const reset = useServerFn(resetUserPassword);
+  const list = listUsers;
+  const block = setUserBlocked;
+  const reset = resetUserPassword;
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["admin-users"], queryFn: () => list() });
   const [filter, setFilter] = useState("");
@@ -279,13 +279,13 @@ function Usuarios() {
     }
   };
   const newPassword = async (u: AdminUser) => {
-    if (!confirm(`Enviar link de nova senha para ${u.email}?`)) return;
+    if (!confirm(`Criar link de nova senha para ${u.email}?`)) return;
     setBusy(u.id);
     try {
       const r = await reset({
-        data: { userId: u.id, redirectTo: `${window.location.origin}/reset-password` },
+        data: { userId: u.id, redirectTo: siteUrl("/reset-password") },
       });
-      setMsg({ ok: true, text: `E-mail de nova senha enviado para ${r.email}.` });
+      setMsg({ ok: true, text: `Link de nova senha pronto para ${r.email}. Mande pelo WhatsApp.` });
       if (r.link) setLink({ user: u, url: r.link });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : "Não deu certo." });
@@ -537,7 +537,7 @@ const TABLE_LABEL: Record<string, string> = {
 };
 
 function Uso() {
-  const fn = useServerFn(adminUsage);
+  const fn = adminUsage;
   const q = useQuery({ queryKey: ["admin-usage"], queryFn: () => fn(), refetchInterval: 300000 });
   const [open, setOpen] = useState<Record<string, boolean>>({ hist: true });
   if (q.isLoading) return <Loading />;
@@ -576,9 +576,8 @@ function Uso() {
           (Supabase Free): 500 MB e 50.000 usuários ativos por mês.
         </p>
         <p className="mt-1 text-muted-foreground">
-          No Lovable Free, o app usa uma cota mensal de 20 créditos de Cloud. O consumo exato só
-          aparece no editor do Lovable, em Cloud → Usage. Se a cota acabar, o backend pode pausar
-          até o dia 1º. O tamanho do banco aqui é uma estimativa pelo número de registros.
+          O banco pausa sozinho se ficar cerca de uma semana quase sem uso; para voltar, abra o
+          projeto no painel do Supabase. O tamanho aqui é uma estimativa pelo número de registros.
         </p>
       </div>
 

@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { BigButton, ErrorBox, Field, Success } from "@/components/big-ui";
 import { logEvent, reportBackendError } from "@/lib/logger";
 import { canEnterApp } from "@/lib/auth-session";
+import { siteUrl } from "@/lib/site";
 
 export const Route = createFileRoute("/entrar")({
   head: () => ({
@@ -32,6 +33,8 @@ function friendly(msg: string): string {
   if (/already registered|already exists/i.test(msg))
     return "Este e-mail já tem conta. Toque em “Já tenho conta” para entrar.";
   if (/weak|pwned|leaked/i.test(msg)) return "Essa senha é fácil de adivinhar. Escolha outra.";
+  if (/not authorized|sending recovery/i.test(msg))
+    return "Não consegui mandar o e-mail. Peça ao responsável pelo Cuidar+ um link de nova senha pelo WhatsApp.";
   if (/rate|too many/i.test(msg))
     return "Muitas tentativas. Espere alguns minutos e tente de novo.";
   return "Não foi possível agora. Verifique a internet e tente de novo.";
@@ -86,14 +89,19 @@ function AuthPage() {
         void logEvent("info", "Ação: entrou no app");
         await navigate({ to: "/app" });
       } else if (mode === "signup") {
-        const { error: err } = await supabase.auth.signUp({
+        const { data, error: err } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: `${window.location.origin}/app` },
+          options: { emailRedirectTo: siteUrl("/app") },
         });
         if (err) {
           reportBackendError("cadastro", err);
           setError(friendly(err.message));
+          return;
+        }
+        if (data.session) {
+          void logEvent("info", "Ação: criou a conta");
+          await navigate({ to: "/app" });
           return;
         }
         setDone(
@@ -101,7 +109,7 @@ function AuthPage() {
         );
       } else {
         const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/reset-password`,
+          redirectTo: siteUrl("/reset-password"),
         });
         if (err) {
           reportBackendError("recuperar senha", err);

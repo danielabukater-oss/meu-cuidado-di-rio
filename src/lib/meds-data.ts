@@ -34,7 +34,7 @@ export type DoseRow = {
   recorded_at?: string | null;
 };
 
-/** Mudança de resposta (tabela dose_log_changes, criada por docs/remedios-nao-respondido.sql). */
+/** Mudança de resposta (tabela dose_log_changes, criada por supabase/migrations). */
 export type DoseChangeRow = {
   id: string;
   medication_id: string;

@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site";
 import { useState } from "react";
 import {
   Download,
@@ -40,7 +41,7 @@ export function InstallButton({ big = false }: { big?: boolean }) {
   };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.origin);
+      await navigator.clipboard.writeText(siteUrl());
       setCopied(true);
     } catch {
       /* sem permissão */
@@ -69,8 +70,8 @@ export function InstallButton({ big = false }: { big?: boolean }) {
       ) : null}
       {show && isPreview() ? (
         <p className={box}>
-          Esta é a pré-visualização do Lovable. Para instalar, abra o endereço publicado do Cuidar+
-          no celular.
+          Esta é uma pré-visualização. Para instalar, abra o endereço publicado do Cuidar+ no
+          celular.
         </p>
       ) : show && platform === "inapp" ? (
         <div className={box}>

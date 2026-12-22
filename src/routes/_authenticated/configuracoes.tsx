@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent, type ReactNode } from "react";
 import {
   LogOut,
@@ -143,7 +142,7 @@ function Perfil() {
   const health = useHealthProfile();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const del = useServerFn(deleteMyAccount);
+  const del = deleteMyAccount;
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [editing, setEditing] = useState<null | "dados" | "saude" | "sos">(null);
   const [confirm, setConfirm] = useState(false);

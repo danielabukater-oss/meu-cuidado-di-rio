@@ -26,7 +26,7 @@ describe("alarme no celular", () => {
     expect(platformOf("Mozilla/5.0 (Windows NT 10.0)")).toBe("other");
   });
   it("o link leva o alarme e volta igual (com acentos)", () => {
-    const url = alarmIcsUrl("https://app.exemplo", spec);
+    const url = alarmIcsUrl("https://banco.exemplo", spec);
     const d = new URL(url).searchParams.get("d");
     expect(decodeAlarm(d)).toEqual(spec);
   });

@@ -15,7 +15,7 @@ export type HealthProfile = {
   health_plan: string | null;
   health_plan_number: string | null;
   emergency_notes: string | null;
-  /** Altura em cm. Coluna nova (docs/perfil-altura.sql); sem ela, fica guardada no celular. */
+  /** Altura em cm. Sem a coluna no banco, fica guardada no celular. */
   height_cm?: number | null;
 };
 

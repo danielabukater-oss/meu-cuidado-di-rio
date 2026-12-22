@@ -1,11 +1,11 @@
 // Alarme do remédio no próprio celular, sem custo:
-// - iPhone: abre um link .ics servido pelo app (/api/alarme). O iPhone mostra
+// - iPhone: abre um link .ics servido pela função "cuidar" do Supabase. O iPhone mostra
 //   "Adicionar ao Calendário" e o alarme toca na hora, todo dia (ou nos dias marcados).
 // - Android: abre o Google Agenda já com o evento repetindo, um botão por horário.
 // - Computador: baixa o arquivo .ics.
 // Funções puras (testáveis); quem abre os links é a tela.
 
-import { buildIcs, type IcsEvent } from "@/lib/phone-links";
+import { buildIcs, type IcsEvent } from "./phone-links.ts";
 
 export type AlarmSpec = {
   /** "Cuidar+: Losartana 50 mg" */
@@ -86,9 +86,9 @@ export function alarmIcsEvents(a: AlarmSpec): IcsEvent[] {
 
 export const alarmIcs = (a: AlarmSpec, now = new Date()) => buildIcs(alarmIcsEvents(a), now);
 
-/** Link do app que devolve o .ics (iPhone). */
-export const alarmIcsUrl = (origin: string, a: AlarmSpec) =>
-  `${origin}/api/alarme?d=${encodeAlarm(a)}`;
+/** Link que devolve o .ics (iPhone). `base` é o endereço do Supabase. */
+export const alarmIcsUrl = (base: string, a: AlarmSpec) =>
+  `${base}/functions/v1/cuidar?d=${encodeAlarm(a)}`;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
