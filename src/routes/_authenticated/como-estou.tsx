@@ -20,7 +20,9 @@ import {
 import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
-import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
+import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
+import { fillSymptoms, fillVitals, parseStrength, VITAL_RANGE } from "@/lib/voice-fill";
+import { parseMeasure, parsePressure } from "@/lib/voice-tools";
 import { isMissing, useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { useHealthProfile } from "@/lib/health-profile";
@@ -98,15 +100,15 @@ const toggleIn = (xs: string[], x: string) =>
 function ComoEstou() {
   const s = Route.useSearch();
   const v = s.v ?? "sentir";
-  const [wizardOpen, setWizardOpen] = useState(v === "sentir" && s.voz === 1);
+  const [wizardOpen, setWizardOpen] = useState((v === "sentir" || v === "medir") && !!s.voz);
   // O relatório agora fica na área Relatórios (barra de baixo); links antigos vão para lá.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "como" }} replace />;
   return (
     <Screen title="Como estou" back mod="como" icon={HeartPulse} voice={!wizardOpen}>
       {v === "sentir" ? (
-        <Sentir voz={s.voz === 1} onWizard={setWizardOpen} />
+        <Sentir key={s.voz} voz={!!s.voz} onWizard={setWizardOpen} />
       ) : v === "medir" ? (
-        <Medir />
+        <Medir key={s.voz} voz={!!s.voz} onWizard={setWizardOpen} />
       ) : (
         <Historico />
       )}
@@ -263,9 +265,9 @@ function SymptomForm({
     patch({ def: clampInt(n), ints: {} });
   };
 
-  const salvar = async () => {
+  const salvar = async (): Promise<string | undefined> => {
     const cur = dRef.current;
-    if (!cur.syms.length) return;
+    if (!cur.syms.length) return "Falta dizer o que você está sentindo.";
     setErr(false);
     setBusy(true);
     const old = initial?.items ?? [];
@@ -327,8 +329,10 @@ function SymptomForm({
             : `Anotado em ${whenText(at)}. Obrigado por contar.`,
       );
       if (!initial) patch(emptyDraft());
+      return undefined;
     } catch {
       setErr(true);
+      return "Não consegui salvar. Tente de novo.";
     } finally {
       setBusy(false);
     }
@@ -336,18 +340,32 @@ function SymptomForm({
 
   // Assistente por voz (só para anotar um registro novo).
   const options = SYMPTOMS.map((s) => ({ value: s.k, label: s.k, aliases: s.aliases ?? [] }));
+  const regionOptions = REGIONS.map((r) => ({ value: r, label: r }));
+  const whenOptions = [
+    ...AGO.map((w) => ({ value: `ago:${w.min}`, label: w.label, aliases: [...w.aliases] })),
+    { value: "ontem", label: "Ontem", aliases: ["ontem", "ontem a noite"] },
+  ];
+  const isWell = (v: Values) => {
+    const s = v["sintomas"];
+    return Array.isArray(s) && s.length === 1 && s[0] === WELL;
+  };
   const steps: WizardStep[] = [
     {
       id: "sintomas",
+      label: "O que sente",
+      words: ["sintoma", "sintomas"],
       kind: "multi",
-      ask: "O que você está sentindo? Pode falar mais de um. Por exemplo: dor nas costas e tontura.",
+      ask: "O que você está sentindo? Pode falar mais de um.",
       options,
     },
     {
       id: "forca",
+      label: "Força",
+      words: ["intensidade", "nota"],
       kind: "number",
       ask: "De zero a cinco, quanto está forte? Zero é nada, cinco é muito forte.",
-      when: () => !(dRef.current.syms.length === 1 && dRef.current.syms[0] === WELL),
+      when: (v) => !isWell(v),
+      parse: parseStrength,
       show: (v) => `${v} de 5`,
       check: (v) =>
         typeof v === "number" && v >= INT_MIN && v <= INT_MAX
@@ -356,20 +374,22 @@ function SymptomForm({
     },
     {
       id: "onde",
+      label: "Parte do corpo",
+      words: ["lugar", "corpo"],
       kind: "multi",
       optional: true,
-      ask: "Em que parte do corpo? Pode falar mais de uma. Se não precisar, diga pular.",
-      when: () => !dRef.current.syms.includes(WELL),
-      options: REGIONS.map((r) => ({ value: r, label: r })),
+      ask: "Em que parte do corpo? Pode falar mais de uma.",
+      when: (v) => !isWell(v),
+      options: regionOptions,
     },
     {
       id: "quando",
+      label: "Quando",
+      words: ["comecou"],
       kind: "choice",
-      ask: "Começou agora, há quinze minutos, meia hora, uma, duas ou três horas, ou ontem?",
-      options: [
-        ...AGO.map((w) => ({ value: `ago:${w.min}`, label: w.label, aliases: [...w.aliases] })),
-        { value: "ontem", label: "Ontem", aliases: ["ontem", "ontem a noite"] },
-      ],
+      initial: "ago:0",
+      ask: "Quando começou? Agora, há meia hora, há uma hora, ou ontem?",
+      options: whenOptions,
     },
   ];
   const onValue = (id: string, v: unknown) => {
@@ -404,12 +424,14 @@ function SymptomForm({
       ) : wizard && setWizard ? (
         <VoiceWizard
           title="Como estou"
+          example="dor nas costas forte desde ontem, e um pouco de tontura."
           steps={steps}
-          finishAsk="Posso anotar?"
+          extract={(t) => fillSymptoms(t, options, regionOptions, whenOptions)}
           onValue={onValue}
           onFinish={async () => {
-            await salvar();
-            setWizard(false);
+            const problem = await salvar();
+            if (!problem) setWizard(false);
+            return problem;
           }}
           onClose={() => setWizard(false)}
         />
@@ -1076,7 +1098,16 @@ function EntryCard({
   );
 }
 
-// ---------- Medições (sem mudanças) ----------
+// ---------- Medições ----------
+
+const VITAL_WORDS: Partial<Record<VitalKind, string[]>> = {
+  pressao: ["pressao"],
+  glicemia: ["glicose", "acucar", "diabete"],
+  batimentos: ["batimento", "coracao", "pulso"],
+  saturacao: ["oxigenio", "oxigenacao"],
+  temperatura: ["febre"],
+  peso: ["pesar", "balanca"],
+};
 
 const VITAL_FORM: { k: VitalKind; unit: string; step: number; start: number; start2?: number }[] = [
   { k: "pressao", unit: "mmHg", step: 1, start: 120, start2: 80 },
@@ -1087,7 +1118,19 @@ const VITAL_FORM: { k: VitalKind; unit: string; step: number; start: number; sta
   { k: "peso", unit: "kg", step: 0.1, start: 70 },
 ];
 
-function Medir() {
+/** Medição falada: "15 por 9" vira 150/90 (como o aparelho mostra). */
+function readPressure(v: string): [number, number] | undefined {
+  const p = parsePressure(v);
+  return (p && normalizePressure(p[0], p[1])) ?? undefined;
+}
+
+function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => void }) {
+  const [wizard, setWizardState] = useState(voz);
+  const setWizard = (open: boolean) => {
+    setWizardState(open);
+    onWizard(open);
+  };
+  const spoken = useRef<Values>({});
   const { save, upsert } = useSave("vital_signs");
   const list = useList<VitalRow>("vital_signs", { order: "medido_em", limit: 500 });
   const [kind, setKind] = useState<(typeof VITAL_FORM)[number] | null>(null);
@@ -1133,6 +1176,69 @@ function Medir() {
       setMsg({ ok: false, t: "Não consegui salvar. Tente de novo." });
     }
   };
+  // Voz: uma ou várias medições na mesma frase.
+  const steps: WizardStep[] = VITAL_FORM.map((f) => ({
+    id: f.k,
+    label: VITAL_LABEL[f.k],
+    words: VITAL_WORDS[f.k] ?? [],
+    kind: f.k === "pressao" ? "text" : "number",
+    optional: (v) => Object.values(v).some((x) => x !== ""),
+    ask:
+      f.k === "pressao"
+        ? "Quanto deu a pressão? Por exemplo: doze por oito."
+        : `Quanto deu? ${VITAL_LABEL[f.k]}.`,
+    parse: (t) => {
+      if (f.k !== "pressao") return parseMeasure(t);
+      const p = parsePressure(t);
+      return p ? `${p[0]} por ${p[1]}` : undefined;
+    },
+    check: (v) => {
+      if (f.k === "pressao")
+        return readPressure(String(v)) ? undefined : "Confira: a máxima vem primeiro.";
+      const [lo, hi] = VITAL_RANGE[f.k] ?? [0, 1000];
+      return Number(v) >= lo && Number(v) <= hi ? undefined : "Esse número está estranho.";
+    },
+    show: (v) =>
+      f.k === "pressao"
+        ? (readPressure(String(v))?.join(" por ") ?? String(v))
+        : `${String(v).replace(".", ",")} ${f.unit}`,
+  }));
+  const saveSpoken = async (): Promise<string | undefined> => {
+    const at = new Date().toISOString();
+    const rows: VitalReading[] = VITAL_FORM.flatMap((f) => {
+      const v = spoken.current[f.k];
+      if (v === undefined || v === "") return [];
+      const p = f.k === "pressao" ? readPressure(String(v)) : undefined;
+      if (f.k === "pressao" && !p) return [];
+      return [
+        {
+          tipo: f.k,
+          valor: p ? p[0] : Number(v),
+          ...(p ? { valor2: p[1] } : {}),
+          unidade: f.unit,
+          medido_em: at,
+          origem: "manual" as const,
+        },
+      ];
+    });
+    if (!rows.length) return "Falta dizer a medição.";
+    try {
+      for (const r of rows) {
+        await save.mutateAsync(r);
+        delete spoken.current[r.tipo]; // se falhar no meio, não repete o que já salvou
+        if (isNativeApp()) await writeToPhone(r).catch(() => undefined);
+      }
+    } catch {
+      return "Não consegui salvar. Tente de novo.";
+    }
+    void logEvent("info", "Ação: medição registrada");
+    setMsg({
+      ok: true,
+      t: rows.length > 1 ? `${rows.length} medições anotadas!` : "Medição anotada!",
+    });
+    setWizard(false);
+    return undefined;
+  };
   const sync = async () => {
     try {
       const incoming = await readFromPhone(30);
@@ -1149,7 +1255,29 @@ function Medir() {
   return (
     <div className="space-y-5">
       {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
-      {!kind ? (
+      {wizard ? (
+        <VoiceWizard
+          title="Minhas medições"
+          example="pressão doze por oito e glicose cento e dez."
+          steps={steps}
+          extract={fillVitals}
+          onValue={(id, v) => (spoken.current[id] = v)}
+          onFinish={saveSpoken}
+          onClose={() => setWizard(false)}
+        />
+      ) : !kind ? (
+        <BigButton
+          className="min-h-16 text-xl"
+          onClick={() => {
+            spoken.current = {};
+            setMsg(null);
+            setWizard(true);
+          }}
+        >
+          <Mic aria-hidden /> Anotar falando
+        </BigButton>
+      ) : null}
+      {wizard ? null : !kind ? (
         <>
           <h2 className="text-2xl font-bold">O que você mediu?</h2>
           <div className="grid grid-cols-2 gap-2">

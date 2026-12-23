@@ -14,7 +14,11 @@ export const SYMPTOMS: { k: string; e: string; aliases?: string[] }[] = [
   { k: "Tontura", e: "😵", aliases: ["tonto", "tonta", "zonzo", "zonza", "vertigem"] },
   { k: "Enjoo", e: "🤮", aliases: ["enjoado", "enjoada", "nausea", "vomito", "vomitei"] },
   { k: "Cansaço", e: "😴", aliases: ["cansado", "cansada", "fraqueza", "fraco", "fraca"] },
-  { k: "Falta de ar", e: "😮‍💨", aliases: ["sem ar", "respirar mal", "falta ar"] },
+  {
+    k: "Falta de ar",
+    e: "😮‍💨",
+    aliases: ["sem ar", "respirar mal", "falta ar", "nao consigo respirar", "sem folego"],
+  },
   { k: "Febre", e: "🤒", aliases: ["febril", "quente"] },
   { k: "Tosse", e: "😷", aliases: ["tossindo"] },
   { k: "Tristeza", e: "😢", aliases: ["triste", "desanimado", "desanimada"] },

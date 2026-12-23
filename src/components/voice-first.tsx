@@ -1,14 +1,17 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Mic, MicOff } from "lucide-react";
-import { BigButton, ErrorBox } from "@/components/big-ui";
+import { ErrorBox } from "@/components/big-ui";
+import { ListenButton } from "@/components/listen-button";
 import { speak, useSpeech } from "@/lib/use-speech";
-import { routeVoice } from "@/lib/voice-tools";
+import { classifyEmergency, normalize } from "@/lib/voice-parser";
+import { setPendingSpeech } from "@/lib/voice-pending";
+import { parseCommand, routeVoice } from "@/lib/voice-tools";
 
 /**
  * "Pedir por voz": SEMPRE o primeiro item de cada tela (Premissa nº 2).
  * A pessoa fala o que quer ("estou com dor nas costas", "tomei o remédio",
- * "cadastrar remédio") e o app abre a função certa, já com o assistente guiado.
+ * "cadastrar losartana 50 às oito da manhã") e o app abre a função certa já preenchida.
+ * Não entendeu? Guarda o que ouviu, volta a ouvir e junta com a próxima fala.
  * `onText` deixa a tela tratar primeiro (devolve true quando já resolveu).
  */
 export function VoiceFirst({
@@ -20,36 +23,71 @@ export function VoiceFirst({
 }) {
   const navigate = useNavigate();
   const [msg, setMsg] = useState<string | null>(null);
-  const { supported, state, error, start, stop } = useSpeech((text) => {
-    setMsg(null);
-    if (onText?.(text)) return;
+  const before = useRef("");
+  const tries = useRef(0);
+
+  const open = (text: string) => {
+    if (onText?.(text)) return true;
     const r = routeVoice(text);
-    if (!r) {
-      const t = `Não entendi “${text}”. Fale, por exemplo: tomei o remédio, estou com dor, ou marcar consulta.`;
-      setMsg(t);
-      speak(t);
+    if (!r) return false;
+    if (r.search?.["voz"] || (r.to === "/sos" && isUrgent(text))) setPendingSpeech(text);
+    speak(r.say);
+    // `voz` muda a cada pedido: abre o assistente de novo mesmo se a tela já estava aberta.
+    const search = r.search && { ...r.search, ...(r.search["voz"] ? { voz: Date.now() } : {}) };
+    // Rotas e parâmetros vêm de routeVoice (testado); o cast evita amarrar o tipo de cada rota.
+    void navigate({ to: r.to, ...(search ? { search } : {}) } as never);
+    return true;
+  };
+
+  const { supported, state, error, partial, start, stop } = useSpeech((text, alts) => {
+    setMsg(null);
+    if (parseCommand(text) === "cancelar") {
+      before.current = "";
       return;
     }
-    speak(r.say);
-    // Rotas e parâmetros vêm de routeVoice (testado); o cast evita amarrar o tipo de cada rota.
-    void navigate({ to: r.to, ...(r.search ? { search: r.search } : {}) } as never);
+    const joined = before.current ? [`${before.current} ${text}`] : [];
+    for (const t of [...joined, text, ...alts])
+      if (open(t)) {
+        before.current = "";
+        tries.current = 0;
+        return;
+      }
+    before.current = `${before.current} ${text}`.trim().split(" ").slice(-25).join(" ");
+    tries.current++;
+    const again = tries.current < 3;
+    const t = again
+      ? `Ouvi “${text}”. O que você quer fazer? Por exemplo: tomei o remédio, estou com dor, ou marcar consulta.`
+      : "Ainda não entendi. Toque numa das partes da tela, ou tente falar de novo.";
+    setMsg(t);
+    if (!again) {
+      before.current = "";
+      tries.current = 0;
+    }
+    speak(t, again ? () => startRef.current() : undefined);
   });
+  const startRef = useRef(start);
+  startRef.current = start;
 
   if (!supported) return null;
-  const listening = state === "listening";
   return (
     <div className="mb-5 space-y-2">
-      <BigButton
-        variant={listening ? "danger" : "primary"}
-        onClick={listening ? stop : start}
-        aria-pressed={listening}
+      <ListenButton
+        listening={state === "listening"}
+        partial={partial}
+        label={label}
+        onStart={() => {
+          setMsg(null);
+          start();
+        }}
+        onStop={stop}
         className="min-h-20 text-2xl"
-      >
-        {listening ? <MicOff aria-hidden /> : <Mic aria-hidden />}
-        {listening ? "Estou ouvindo… fale agora" : label}
-      </BigButton>
+      />
       {msg ? <ErrorBox>{msg}</ErrorBox> : null}
       {error ? <ErrorBox>{error}</ErrorBox> : null}
     </div>
   );
 }
+
+const isUrgent = (text: string) =>
+  classifyEmergency(normalize(text)) === "maxima" ||
+  /\b(socorro|cai|caiu|passando mal|desmai\w*|me machuquei)\b/.test(normalize(text));

@@ -322,7 +322,7 @@ function Perfil() {
             </Fold>
           </>
         ) : null}
-        {aba === "familia" ? <FamilyContacts voz={search.voz === 1} /> : null}
+        {aba === "familia" ? <FamilyContacts key={search.voz} voz={!!search.voz} /> : null}
         {aba === "registros" ? <MyRecords /> : null}
         {aba === "pessoas" ? <PeopleManager /> : null}
         {aba === "saude" ? (

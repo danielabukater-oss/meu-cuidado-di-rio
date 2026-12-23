@@ -33,9 +33,9 @@ function RedeDeApoio() {
       back
       mod="familia"
       icon={Users}
-      voice={!(tab === "familia" && voz === 1)}
+      voice={!(tab === "familia" && !!voz)}
     >
-      {tab === "familia" ? <FamilyContacts voz={voz === 1} /> : null}
+      {tab === "familia" ? <FamilyContacts key={voz} voz={!!voz} /> : null}
       {tab === "emergencia" ? <Emergencia /> : null}
     </Screen>
   );

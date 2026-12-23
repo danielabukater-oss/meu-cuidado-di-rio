@@ -107,12 +107,13 @@ function Home() {
       <section aria-label="Falar com o Cuidar+" className="mt-4 space-y-3 [&>div]:mb-0">
         {done ? <Success>{done}</Success> : null}
         {/* Premissa nº 2: entende o pedido e abre a função certa já com o assistente guiado.
-            Alarme e atividade com horário continuam virando lembrete no calendário. */}
+            Alarme com horário continua virando lembrete no calendário. */}
         <VoiceFirst
           label="Falar com o Cuidar+"
           onText={(text) => {
             const i = parseVoice(text);
-            if (i.kind !== "alarm" && i.kind !== "activity") return false;
+            // Só "alarme" e "lembrete" viram calendário; o resto abre a parte certa já preenchida.
+            if (i.kind !== "alarm" || !/alarm|lembr|despert|acord/i.test(text)) return false;
             onVoice(i);
             return true;
           }}

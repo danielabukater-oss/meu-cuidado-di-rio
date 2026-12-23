@@ -1,232 +1,389 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Mic, MicOff, RotateCcw, SkipForward, Undo2, X } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Check, Pencil, Plus, RotateCcw, SkipForward, Undo2, X } from "lucide-react";
 import { BigButton, ErrorBox } from "@/components/big-ui";
-import { speak, stopSpeaking, useSpeech } from "@/lib/use-speech";
+import { ListenButton } from "@/components/listen-button";
+import { isSpeechSupported, speak, stopSpeaking, useSpeech } from "@/lib/use-speech";
+import { setPendingSpeech, takePendingSpeech } from "@/lib/voice-pending";
+import { normalize } from "@/lib/voice-parser";
+import { parseCommand } from "@/lib/voice-tools";
 import {
-  parseChoice,
-  parseCommand,
-  parseMulti,
-  parseNumber,
-  parseTimes,
-  parseYesNo,
-  type Option,
-} from "@/lib/voice-tools";
+  isOptional,
+  mentioned,
+  parseFor,
+  reviewSpeech,
+  showValue,
+  type Values,
+  type WizardStep,
+  type WizardValue,
+} from "@/lib/voice-review";
+
+export type { WizardStep, WizardValue, Values } from "@/lib/voice-review";
 
 /**
- * ASSISTENTE GUIADO POR VOZ (Premissa nº 2 do Cuidar+).
- * Pergunta em voz alta → ouve → preenche o campo na tela → confirma ("Está certo?") →
- * passa para o próximo, até salvar. Tudo também funciona tocando nos botões.
- * Comandos que valem sempre: "voltar", "repetir", "pular", "cancelar", "pronto".
- * Custo zero: só a voz do próprio celular (Web Speech API).
+ * ASSISTENTE POR VOZ (Premissa nº 2 do Cuidar+).
+ * A pessoa fala tudo de uma vez → o app preenche → pergunta SÓ o obrigatório que faltou →
+ * mostra e fala UM resumo → a pessoa diz "sim" (salva), corrige falando, ou cancela.
+ * Tudo também funciona tocando. Custo zero: só a voz do próprio celular.
  */
 
-export type WizardValue = string | number | string[] | boolean;
-
-export type WizardStep = {
-  id: string;
-  /** Pergunta falada e mostrada na tela. */
-  ask: string;
-  kind: "text" | "number" | "choice" | "multi" | "times" | "yesno";
-  options?: Option[];
-  optional?: boolean;
-  /** Valor em palavras, para confirmar ("Entendi: ..."). */
-  show?: (v: WizardValue) => string;
-  /** Quando devolve false, a pergunta é pulada (ex.: depende de outra resposta). */
-  when?: () => boolean;
-  /** Validação extra do valor entendido; devolve a frase de erro. */
-  check?: (v: WizardValue) => string | undefined;
-};
-
-type Phase = "ask" | "confirm" | "final";
-
-function defaultShow(step: WizardStep, v: WizardValue): string {
-  const label = (x: string) => step.options?.find((o) => o.value === x)?.label ?? x;
-  if (Array.isArray(v)) {
-    const items = v.map((x) => (step.kind === "times" ? x.replace(":", "h") : label(x)));
-    return items.length > 1
-      ? `${items.slice(0, -1).join(", ")} e ${items.at(-1)}`
-      : (items[0] ?? "");
-  }
-  if (typeof v === "boolean") return v ? "sim" : "não";
-  if (typeof v === "number") return String(v).replace(".", ",");
-  return label(v);
-}
-
-function parseFor(step: WizardStep, text: string): WizardValue | undefined {
-  switch (step.kind) {
-    case "number":
-      return parseNumber(text);
-    case "choice":
-      return parseChoice(text, step.options ?? []);
-    case "multi": {
-      const v = parseMulti(text, step.options ?? []);
-      return v.length ? v : undefined;
-    }
-    case "times": {
-      const v = parseTimes(text);
-      return v.length ? v : undefined;
-    }
-    case "yesno":
-      return parseYesNo(text);
-    default: {
-      const t = text.trim();
-      return t ? t.charAt(0).toUpperCase() + t.slice(1) : undefined;
-    }
-  }
-}
+type Phase = "open" | "ask" | "review";
 
 export function VoiceWizard({
   title,
+  example,
   steps,
+  extract,
+  onHear,
   onValue,
   onFinish,
   onClose,
-  finishAsk = "Pronto. Posso salvar?",
 }: {
   title: string;
+  /** Frase de exemplo, falada quando a pessoa ainda não disse nada. */
+  example?: string;
   steps: WizardStep[];
+  /** Tira de uma frase todos os campos que ela trouxer. */
+  extract?: (text: string) => Values;
+  /** Frase que muda o rumo: `end` fala e fecha; `warn` avisa e continua. */
+  onHear?: (text: string) => { end?: string; warn?: string } | undefined;
   onValue: (id: string, v: WizardValue) => void;
-  onFinish: () => void | Promise<void>;
+  /** Salva. Devolve a frase de erro quando não deu certo. */
+  onFinish: () => string | void | Promise<string | void>;
   onClose: () => void;
-  finishAsk?: string;
 }) {
-  const [idx, setIdx] = useState(0);
-  const [phase, setPhase] = useState<Phase>("ask");
+  const navigate = useNavigate();
+  const [values, setValues] = useState<Values>(() =>
+    Object.fromEntries(
+      steps.flatMap((s) =>
+        s.initial === undefined || s.initial === "" ? [] : [[s.id, s.initial]],
+      ),
+    ),
+  );
+  const [phase, setPhase] = useState<Phase>("open");
+  const [askId, setAskId] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
-  const [value, setValue] = useState<WizardValue | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
-  const st = useRef({ idx, phase, value });
-  st.current = { idx, phase, value };
-  const stepsRef = useRef(steps);
-  stepsRef.current = steps;
+  const [saving, setSaving] = useState(false);
+  const [typed, setTyped] = useState("");
 
-  const visible = (i: number) => {
-    const s = stepsRef.current[i];
-    return !!s && (s.when ? s.when() : true);
+  // Tudo o que as respostas de voz precisam ler fica aqui, sempre atualizado.
+  const now = useRef({ values, phase, askId });
+  const props = useRef({ steps, extract, onHear, onValue, onFinish, onClose });
+  props.current = { steps, extract, onHear, onValue, onFinish, onClose };
+  const half = useRef(""); // resposta que veio pela metade
+  const history = useRef<string[]>([]);
+  const quiet = useRef(0);
+  const busy = useRef(false);
+  const warned = useRef("");
+
+  const go = (p: Phase, id: string | null = null) => {
+    now.current = { ...now.current, phase: p, askId: id };
+    setPhase(p);
+    setAskId(id);
+    setPicked([]);
+    setTyped("");
+    half.current = "";
   };
-  const step = steps[idx];
-  const total = steps.filter((_, i) => visible(i)).length;
-  const number = steps.slice(0, idx + 1).filter((_, i) => visible(i)).length;
+  const applies = (s: WizardStep) => (s.when ? s.when(now.current.values) : true);
+  const has = (s: WizardStep) => {
+    const v = now.current.values[s.id];
+    return v !== undefined && v !== "" && !(Array.isArray(v) && !v.length);
+  };
+  const stepOf = (id: string | null) => props.current.steps.find((s) => s.id === id);
 
-  // `listen` é definido depois; a ref evita dependência circular.
   const listenRef = useRef<() => void>(() => undefined);
-  const say = useCallback((text: string, thenListen = true) => {
-    speak(text, thenListen ? () => listenRef.current() : undefined);
-  }, []);
+  const say = (text: string, listen = true) =>
+    speak(text, listen ? () => listenRef.current() : undefined);
 
-  const goTo = useCallback(
-    (i: number) => {
-      setHeard(null);
-      setValue(null);
-      setHint(null);
-      setPicked([]);
-      if (i >= stepsRef.current.length) {
-        setPhase("final");
-        say(finishAsk);
-        return;
+  /** Guarda os valores válidos. Devolve o primeiro problema. */
+  const put = (vals: Values): string | undefined => {
+    let problem: string | undefined;
+    const next = { ...now.current.values };
+    for (const [id, v] of Object.entries(vals)) {
+      const s = stepOf(id);
+      const bad = v === "" ? undefined : s?.check?.(v);
+      if (bad) {
+        problem ??= bad;
+        continue;
       }
-      setIdx(i);
-      setPhase("ask");
-      say(stepsRef.current[i]?.ask ?? "");
-    },
-    [finishAsk, say],
-  );
-  const nextFrom = useCallback(
-    (i: number) => {
-      let n = i + 1;
-      while (n < stepsRef.current.length && !visible(n)) n++;
-      goTo(n);
-    },
-    [goTo],
-  );
-  const prevFrom = (i: number) => {
-    let p = i - 1;
-    while (p > 0 && !visible(p)) p--;
-    goTo(Math.max(0, p));
+      next[id] = v;
+      props.current.onValue(id, v);
+    }
+    now.current = { ...now.current, values: next };
+    setValues(next);
+    return problem;
   };
 
-  const accept = (s: WizardStep, v: WizardValue) => {
-    const problem = s.check?.(v);
-    if (problem) {
-      setHint(problem);
-      say(`${problem} ${s.ask}`);
-      return;
-    }
-    onValue(s.id, v);
-    setValue(v);
-    setPhase("confirm");
-    say(`Entendi: ${(s.show ?? ((x) => defaultShow(s, x)))(v)}. Está certo?`);
+  const summary = () =>
+    props.current.steps
+      .filter((s) => applies(s) && has(s))
+      .map((s) => `${s.label}: ${showValue(s, now.current.values[s.id] ?? "")}`)
+      .join(". ");
+
+  const ask = (s: WizardStep, before = "") => {
+    go("ask", s.id);
+    history.current.push(s.id);
+    say(`${before} ${s.ask}`.trim());
+  };
+  const review = (before = "") => {
+    go("review");
+    const w = warned.current;
+    warned.current = "";
+    say(
+      `${before} ${w} Confira. ${summary()}. Posso salvar? Diga sim, ou fale o que quer mudar.`.trim(),
+    );
+  };
+  /** Falta algo obrigatório? Pergunta. Senão, mostra o resumo. */
+  const next = (before = "") => {
+    const s = props.current.steps.find(
+      (x) => !isOptional(x, now.current.values) && applies(x) && !has(x),
+    );
+    if (s) ask(s, before);
+    else review(before);
+  };
+
+  const cancel = (sayIt = true) => {
+    close();
+    if (sayIt) say("Tudo bem, não salvei.", false);
+    props.current.onClose();
   };
 
   const finish = async () => {
-    stopSpeaking();
-    await onFinish();
+    if (busy.current) return;
+    const missing = props.current.steps.find(
+      (x) => !isOptional(x, now.current.values) && applies(x) && !has(x),
+    );
+    if (missing) return ask(missing, "Falta uma informação.");
+    busy.current = true;
+    setSaving(true);
+    close();
+    const problem = await Promise.resolve(props.current.onFinish()).catch(
+      () => "Não consegui salvar. Tente de novo.",
+    );
+    busy.current = false;
+    setSaving(false);
+    if (problem) {
+      setHint(problem);
+      go("review");
+      say(`${problem} O que você quer mudar?`);
+    } else say("Pronto, salvei.", false);
   };
 
-  const handleText = (text: string) => {
+  /** Resposta a uma pergunta (falada, digitada ou tocada). */
+  const answer = (s: WizardStep, v: WizardValue, others: Values = {}) => {
+    const extra = Object.fromEntries(
+      Object.entries(others).filter(([id]) => {
+        const o = stepOf(id);
+        return id !== s.id && !(o ? has(o) : id in now.current.values);
+      }),
+    );
+    const problem = put({ [s.id]: v });
+    if (problem) {
+      setHint(problem);
+      return ask(s, problem);
+    }
+    put(extra);
+    setHint(null);
+    next();
+  };
+
+  /** Pedido de socorro e avisos da tela valem em qualquer pergunta. Devolve true se encerrou. */
+  const special = (text: string) => {
+    if (/\b(socorro|passando mal|emergencia)\b/.test(normalize(text))) {
+      close();
+      setPendingSpeech(text);
+      props.current.onClose();
+      void navigate({ to: "/sos" });
+      return true;
+    }
+    const h = props.current.onHear?.(text);
+    if (h?.warn) setHint((warned.current = h.warn));
+    if (!h?.end) return false;
+    close();
+    say(h.end, false);
+    props.current.onClose();
+    return true;
+  };
+
+  const handleText = (text: string, alts: string[] = []) => {
+    if (busy.current) return;
+    quiet.current = 0;
     setHeard(text);
-    const { idx: i, phase: ph } = st.current;
-    const s = stepsRef.current[i];
+    setHint(null);
+    if (special(text)) return;
+    const { phase: ph, askId: id } = now.current;
+    const { extract: ex, steps: all } = props.current;
+    const tries = [text, ...alts];
     const cmd = parseCommand(text);
-    if (cmd === "cancelar") return close();
-    if (ph === "final") {
-      const yes = parseYesNo(text) ?? (cmd === "pronto" ? true : undefined);
-      if (yes === true) return void finish();
-      if (yes === false) {
-        say("Tudo bem. Você pode corrigir tocando na tela.", false);
-        return onClose();
+
+    if (ph === "review") {
+      let r = reviewSpeech(text, all.filter(applies), now.current.values, ex);
+      if (r.do === "unknown")
+        for (const a of alts) {
+          r = reviewSpeech(a, all.filter(applies), now.current.values, ex);
+          if (r.do === "set") break;
+          r = { do: "unknown" };
+        }
+      if (r.do === "save") return void finish();
+      if (r.do === "cancel") return cancel();
+      if (r.do === "read") return review();
+      if (r.do === "edit")
+        return say("O que você quer mudar? Fale o nome do campo e o valor certo.");
+      if (r.do === "ask") {
+        const s = stepOf(r.id);
+        return s ? ask(s) : undefined;
       }
-      if (cmd === "voltar") return prevFrom(stepsRef.current.length);
-      return say(finishAsk);
-    }
-    if (!s) return;
-    if (cmd === "voltar") return prevFrom(i);
-    if (cmd === "repetir") return say(s.ask);
-    if (cmd === "pular" || (cmd === "pronto" && ph === "ask")) {
-      if (s.optional) return nextFrom(i);
-      return say(`Essa resposta é importante. ${s.ask}`);
-    }
-    if (ph === "confirm") {
-      const yes = parseYesNo(text);
-      if (yes === true || cmd === "pronto") return nextFrom(i);
-      if (yes === false) {
-        setPhase("ask");
-        return say(`Vamos de novo. ${s.ask}`);
+      if (r.do === "set") {
+        const problem = put(r.values);
+        if (problem) setHint(problem);
+        return next(problem ?? "Mudei.");
       }
-      // A pessoa já respondeu de novo sem dizer "não": tenta entender como nova resposta.
+      setHint("Não entendi. Diga sim para salvar, ou fale o que quer mudar.");
+      return say(
+        "Não entendi. Diga sim para salvar, cancelar para sair, ou fale o que quer mudar.",
+      );
     }
-    const v = parseFor(s, text);
-    if (v === undefined) {
-      setPhase("ask");
-      setHint("Não entendi. Fale de novo ou toque numa opção.");
-      return say(`Não entendi. ${s.ask}`);
+
+    if (cmd === "cancelar") return cancel();
+
+    if (ph === "open") {
+      if (cmd === "repetir") return open();
+      if (cmd === "pular" || cmd === "pronto") return next();
+      for (const t of tries) {
+        const got = ex?.(t) ?? {};
+        if (Object.keys(got).length) {
+          put(got);
+          return next();
+        }
+      }
+      // Sem campo reconhecido: vale como resposta da primeira pergunta quando for escolha.
+      const first = all.find((x) => !isOptional(x, now.current.values) && applies(x) && !has(x));
+      if (first && first.kind !== "text") {
+        const v = parseFor(first, text);
+        if (v !== undefined) return answer(first, v);
+      }
+      const m = mentioned(text, all.filter(applies));
+      return m && !has(m) ? ask(m) : next("Vamos por partes.");
     }
-    accept(s, v);
+
+    const s = stepOf(id);
+    if (!s) return next();
+    if (cmd === "voltar") {
+      history.current.pop();
+      const p = stepOf(history.current.pop() ?? null);
+      return p ? ask(p) : ask(s);
+    }
+    if (cmd === "repetir") return ask(s);
+    if (cmd === "pular" || cmd === "pronto") {
+      // "Nenhum" pode ser uma resposta de verdade (ex.: sim ou não).
+      if (s.kind !== "yesno" && isOptional(s, now.current.values)) return next();
+      if (s.kind !== "yesno") return ask(s, "Essa resposta é importante.");
+    }
+    // Primeiro a fala nova; depois junta com a metade anterior; depois as alternativas do celular.
+    const joined = half.current ? [`${half.current} ${text}`] : [];
+    let problem: string | undefined;
+    // "Sim" não é nome nem dose: foi resposta a outra coisa.
+    if (
+      s.kind === "text" &&
+      /^(sim|nao|isso|certo|esta certo|ta certo|ok|aham)$/.test(normalize(text))
+    )
+      return ask(s, "Não entendi.");
+    for (const t of [...(s.kind === "text" ? joined : []), text, ...joined, ...alts]) {
+      const others = ex?.(t) ?? {};
+      const v = s.id in others ? others[s.id] : parseFor(s, t);
+      if (v === undefined) continue;
+      const bad = s.check?.(v);
+      if (bad) {
+        problem ??= bad;
+        continue;
+      }
+      return answer(s, v, others);
+    }
+    // Falou de outro campo ("glicose 110" quando a pergunta era a pressão).
+    const elsewhere = ex?.(text) ?? {};
+    if (!problem && Object.keys(elsewhere).some((k) => k !== s.id)) {
+      put(elsewhere);
+      return next();
+    }
+    const keep = `${half.current} ${text}`.trim();
+    const msg = problem ?? "Não entendi.";
+    ask(s, msg);
+    history.current.pop();
+    half.current = keep.split(" ").length < 25 ? keep : "";
+    setHint(`${msg} Fale de novo${s.options ? " ou toque numa opção" : " ou digite"}.`);
   };
 
-  const { supported, state, error, start, stop } = useSpeech(handleText);
+  const {
+    supported,
+    state,
+    error,
+    partial,
+    start,
+    stop,
+    cancel: closeMic,
+  } = useSpeech(handleText, () => {
+    // Silêncio: repete uma vez e depois espera o toque, sem ficar falando sozinho.
+    if (++quiet.current > 1) {
+      setHint("Não ouvi nada. Toque em RESPONDER FALANDO quando quiser.");
+      return;
+    }
+    const { phase: ph, askId: id } = now.current;
+    if (ph === "review") say("Posso salvar? Diga sim, ou fale o que quer mudar.");
+    else if (ph === "ask") say(stepOf(id)?.ask ?? "");
+    else open();
+  });
   listenRef.current = () => {
-    if (supported) start();
+    if (isSpeechSupported()) start();
   };
-
   const close = () => {
-    stop();
+    closeMic();
     stopSpeaking();
-    onClose();
+  };
+  const openText = `Pode falar tudo de uma vez.${example ? ` Por exemplo: ${example}` : ""}`;
+  const open = () => {
+    go("open");
+    say(openText);
   };
 
-  // Começa pela primeira pergunta.
+  // Começa pela frase que a pessoa já disse; sem ela, convida a falar.
+  const begun = useRef(false);
   useEffect(() => {
-    const first = stepsRef.current.findIndex((_, i) => visible(i));
-    goTo(first < 0 ? stepsRef.current.length : first);
-    return () => stopSpeaking();
+    if (begun.current) return;
+    begun.current = true;
+    const said = takePendingSpeech();
+    const got = said ? (props.current.extract?.(said) ?? {}) : {};
+    if (said && special(said)) return;
+    const m = said ? mentioned(said, props.current.steps.filter(applies)) : undefined;
+    if (said && Object.keys(got).length) {
+      setHeard(said);
+      put(got);
+      next();
+    } else if (m && !has(m)) ask(m);
+    else if (props.current.extract) open();
+    else next();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => () => stopSpeaking(), []);
 
   const listening = state === "listening";
+  const step = stepOf(askId);
+  const shown = steps.filter((s) => (s.when ? s.when(values) : true));
+  const filled = shown.filter((s) => {
+    const v = values[s.id];
+    return v !== undefined && v !== "" && !(Array.isArray(v) && !v.length);
+  });
   const chip = (on: boolean) =>
     `press min-h-14 rounded-2xl border-2 px-3 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  const touch = (s: WizardStep) => {
+    close();
+    setHint(null);
+    if (s.kind === "multi" && Array.isArray(values[s.id])) {
+      ask(s);
+      setPicked(values[s.id] as string[]);
+    } else ask(s);
+  };
 
   return (
     <section
@@ -235,62 +392,78 @@ export function VoiceWizard({
       className="mb-6 space-y-4 rounded-3xl border-4 mod-edge bg-card p-4 shadow-lg"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-base font-bold text-muted-foreground">
-          {phase === "final" ? "Último passo" : `Pergunta ${number} de ${total}`}
+        <p className="text-lg font-bold text-muted-foreground">
+          {phase === "review" ? "Confira antes de salvar" : title}
         </p>
         <button
-          onClick={close}
+          type="button"
+          onClick={() => cancel(false)}
           className="press flex min-h-12 items-center gap-1 rounded-xl border-2 px-3 text-base font-bold"
         >
           <X className="size-5" aria-hidden /> Sair
         </button>
       </div>
 
-      <p className="text-2xl font-bold leading-snug">
-        {phase === "final" ? finishAsk : (step?.ask ?? "")}
-      </p>
+      {phase !== "review" ? (
+        <p className="text-2xl font-bold leading-snug">
+          {phase === "open" ? openText : (step?.ask ?? "")}
+        </p>
+      ) : null}
 
       {heard ? <p className="text-lg">Ouvi: “{heard}”</p> : null}
       {hint ? <ErrorBox>{hint}</ErrorBox> : null}
       {!supported ? (
         <p className="rounded-xl border-2 p-3 text-lg">
-          Este celular não ouve a voz aqui. Responda tocando nas opções.
+          Este celular não ouve a voz aqui. Toque nas opções ou use o microfone do teclado.
         </p>
       ) : null}
       {error ? <ErrorBox>{error}</ErrorBox> : null}
 
-      {phase === "confirm" && step && value !== null ? (
-        <div className="space-y-3">
-          <p className="mod-tint rounded-2xl p-3 text-2xl font-bold">
-            {(step.show ?? ((x) => defaultShow(step, x)))(value)}
-          </p>
-          <p className="text-xl">Está certo?</p>
-          <div className="grid grid-cols-2 gap-3">
-            <BigButton variant="secondary" onClick={() => nextFrom(idx)}>
-              <Check aria-hidden /> SIM
-            </BigButton>
-            <BigButton
-              variant="outline"
-              onClick={() => {
-                setPhase("ask");
-                say(`Vamos de novo. ${step.ask}`);
-              }}
-            >
-              <X aria-hidden /> NÃO
-            </BigButton>
-          </div>
-        </div>
-      ) : null}
-
-      {phase === "final" ? (
-        <div className="grid grid-cols-2 gap-3">
-          <BigButton variant="secondary" onClick={() => void finish()}>
-            <Check aria-hidden /> SALVAR
+      {phase === "review" ? (
+        <>
+          <ul className="space-y-2" aria-label="Resumo">
+            {filled.map((s) => (
+              <li
+                key={s.id}
+                className="mod-tint flex items-center justify-between gap-2 rounded-2xl p-3"
+              >
+                <span className="min-w-0">
+                  <span className="block text-base font-bold text-muted-foreground">{s.label}</span>
+                  <span className="block break-words text-xl font-bold">
+                    {showValue(s, values[s.id] ?? "")}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Editar ${s.label}`}
+                  onClick={() => touch(s)}
+                  className="press flex min-h-14 shrink-0 items-center gap-1 rounded-xl border-2 bg-card px-3 text-base font-bold"
+                >
+                  <Pencil className="size-5" aria-hidden /> Editar
+                </button>
+              </li>
+            ))}
+          </ul>
+          {shown.length > filled.length ? (
+            <div className="flex flex-wrap gap-2">
+              {shown
+                .filter((s) => !filled.includes(s))
+                .map((s) => (
+                  <button
+                    type="button"
+                    key={s.id}
+                    onClick={() => touch(s)}
+                    className="press flex min-h-12 items-center gap-1 rounded-full border-2 border-dashed px-4 text-base font-bold"
+                  >
+                    <Plus className="size-5" aria-hidden /> {s.label}
+                  </button>
+                ))}
+            </div>
+          ) : null}
+          <BigButton variant="secondary" disabled={saving} onClick={() => void finish()}>
+            <Check aria-hidden /> {saving ? "SALVANDO…" : "SIM, SALVAR"}
           </BigButton>
-          <BigButton variant="outline" onClick={close}>
-            Corrigir na tela
-          </BigButton>
-        </div>
+        </>
       ) : null}
 
       {phase === "ask" && step && (step.kind === "choice" || step.kind === "yesno") ? (
@@ -303,9 +476,13 @@ export function VoiceWizard({
             : (step.options ?? [])
           ).map((o) => (
             <button
+              type="button"
               key={o.value}
               className={chip(false)}
-              onClick={() => accept(step, step.kind === "yesno" ? o.value === "sim" : o.value)}
+              onClick={() => {
+                close();
+                answer(step, step.kind === "yesno" ? o.value === "sim" : o.value);
+              }}
             >
               {o.label}
             </button>
@@ -318,6 +495,7 @@ export function VoiceWizard({
           <div className="grid grid-cols-2 gap-2">
             {(step.options ?? []).map((o) => (
               <button
+                type="button"
                 key={o.value}
                 aria-pressed={picked.includes(o.value)}
                 className={chip(picked.includes(o.value))}
@@ -334,42 +512,81 @@ export function VoiceWizard({
             ))}
           </div>
           {picked.length ? (
-            <BigButton variant="secondary" onClick={() => accept(step, picked)}>
+            <BigButton
+              variant="secondary"
+              onClick={() => {
+                close();
+                answer(step, picked);
+              }}
+            >
               <Check aria-hidden /> Pronto ({picked.length})
             </BigButton>
           ) : null}
         </div>
       ) : null}
 
-      {phase !== "confirm" && supported ? (
-        <BigButton
-          variant={listening ? "danger" : "primary"}
-          className="min-h-16 text-xl"
-          aria-pressed={listening}
-          onClick={() => (listening ? stop() : start())}
-        >
-          {listening ? <MicOff aria-hidden /> : <Mic aria-hidden />}
-          {listening ? "Estou ouvindo… fale agora" : "Responder falando"}
-        </BigButton>
+      {supported ? (
+        <ListenButton
+          listening={listening}
+          partial={partial}
+          label={
+            phase === "review" ? "Mudar falando" : phase === "open" ? "Falar" : "Responder falando"
+          }
+          onStart={start}
+          onStop={stop}
+        />
       ) : null}
 
-      {phase === "ask" ? (
+      {phase !== "review" &&
+      (phase === "open" || (step?.kind !== "choice" && step?.kind !== "yesno")) ? (
+        <form
+          className="grid grid-cols-[1fr_auto] gap-2"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            const t = typed.trim();
+            if (!t) return;
+            close();
+            setTyped("");
+            handleText(t);
+          }}
+        >
+          <input
+            aria-label="Escrever a resposta"
+            placeholder="Ou escreva aqui"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            onFocus={close}
+            className="min-h-14 w-full min-w-0 rounded-xl border-2 border-input bg-card px-4 text-lg"
+          />
+          <button type="submit" className={chip(false)}>
+            OK
+          </button>
+        </form>
+      ) : null}
+
+      {phase === "ask" && step ? (
         <div className="grid grid-cols-3 gap-2">
-          <button className={chip(false)} onClick={() => say(step?.ask ?? "")}>
+          <button type="button" className={chip(false)} onClick={() => handleText("repetir")}>
             <RotateCcw className="mx-auto size-6" aria-hidden /> Repetir
           </button>
-          <button className={chip(false)} onClick={() => prevFrom(idx)} disabled={number <= 1}>
+          <button type="button" className={chip(false)} onClick={() => handleText("voltar")}>
             <Undo2 className="mx-auto size-6" aria-hidden /> Voltar
           </button>
           <button
+            type="button"
             className={chip(false)}
-            onClick={() =>
-              step?.optional ? nextFrom(idx) : say(`Essa resposta é importante. ${step?.ask ?? ""}`)
-            }
+            onClick={() => next()}
+            disabled={!isOptional(step, values) && !has(step)}
           >
             <SkipForward className="mx-auto size-6" aria-hidden /> Pular
           </button>
         </div>
+      ) : null}
+
+      {phase === "review" ? (
+        <BigButton variant="outline" onClick={() => cancel()}>
+          <X aria-hidden /> NÃO SALVAR
+        </BigButton>
       ) : null}
     </section>
   );

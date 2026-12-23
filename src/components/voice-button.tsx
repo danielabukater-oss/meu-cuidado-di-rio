@@ -1,11 +1,15 @@
 import { useState } from "react";
-import { Mic, MicOff, Check, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { BigButton, ErrorBox } from "@/components/big-ui";
+import { ListenButton } from "@/components/listen-button";
 import { useSpeech, speak } from "@/lib/use-speech";
-import { describeIntent, parseVoice, type VoiceIntent } from "@/lib/voice-parser";
+import { describeIntent, normalize, parseVoice, type VoiceIntent } from "@/lib/voice-parser";
+
+const NOT_EMERGENCY =
+  /\b(sem querer|engano|enganei|nao foi nada|nao e nada|cancela|cancelar|era teste|so testando|estou bem|to bem|nao preciso)\b/;
 
 /**
- * Botão grande "Falar". Ouve o idoso, mostra o que entendeu e pede SIM / NÃO.
+ * Botão grande "Falar". Ouve a pessoa, mostra o que entendeu e pede SIM / NÃO.
  * Só chama onConfirm depois do SIM. Se o navegador não tem voz, não aparece.
  */
 export function VoiceButton({
@@ -21,8 +25,21 @@ export function VoiceButton({
   accept?: VoiceIntent["kind"][];
 }) {
   const [pending, setPending] = useState<VoiceIntent | null>(null);
-  const { supported, state, error, start, stop } = useSpeech((text) => {
-    const intent = parseVoice(text, { emergencyMode });
+  const [note, setNote] = useState<string | null>(null);
+  const { supported, state, error, partial, start, stop } = useSpeech((text, alts) => {
+    setNote(null);
+    // Tocou sem querer: não dispara o pedido de ajuda.
+    if (emergencyMode && NOT_EMERGENCY.test(normalize(text))) {
+      setNote("Tudo bem, não pedi ajuda.");
+      speak("Tudo bem, não pedi ajuda. Se precisar, toque no botão vermelho.");
+      return;
+    }
+    let intent = parseVoice(text, { emergencyMode });
+    // O celular pode ter ouvido errado: vale a forma mais grave entre as que ele entendeu.
+    for (const a of alts) {
+      const i = parseVoice(a, { emergencyMode });
+      if (i.kind === "emergency" && i.level === "maxima") intent = i;
+    }
     const ok = intent.kind !== "unknown" && (!accept || accept.includes(intent.kind));
     const shown: VoiceIntent = ok ? intent : { kind: "unknown", text };
     // Emergência não espera confirmação.
@@ -70,18 +87,17 @@ export function VoiceButton({
     );
   }
 
-  const listening = state === "listening";
   return (
     <div className="space-y-2">
-      <BigButton
-        variant={listening ? "danger" : "outline"}
-        onClick={listening ? stop : start}
-        aria-pressed={listening}
-        className="min-h-16 text-xl"
-      >
-        {listening ? <MicOff aria-hidden /> : <Mic aria-hidden />}
-        {listening ? "Estou ouvindo… toque para parar" : label}
-      </BigButton>
+      <ListenButton
+        listening={state === "listening"}
+        partial={partial}
+        label={label}
+        variant="outline"
+        onStart={start}
+        onStop={stop}
+      />
+      {note ? <p className="rounded-2xl border-2 p-3 text-lg font-bold">{note}</p> : null}
       {error ? <ErrorBox>{error}</ErrorBox> : null}
     </div>
   );

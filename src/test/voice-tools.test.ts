@@ -77,7 +77,7 @@ describe("pedido por voz em qualquer tela", () => {
     expect(routeVoice("quero cadastrar um remédio novo")?.search).toEqual({ v: "novo", voz: 1 });
     expect(routeVoice("já tomei o remédio")?.to).toBe("/remedios");
     expect(routeVoice("estou com dor nas costas")?.search).toEqual({ v: "sentir", voz: 1 });
-    expect(routeVoice("medir a pressão")?.search).toEqual({ v: "medir" });
+    expect(routeVoice("medir a pressão")?.search).toEqual({ v: "medir", voz: 1 });
     expect(routeVoice("marcar consulta com o médico")?.to).toBe("/consultas");
     expect(routeVoice("socorro")?.to).toBe("/sos");
     expect(routeVoice("caminhada amanhã")?.to).toBe("/atividades");

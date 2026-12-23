@@ -29,7 +29,9 @@ import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
 import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/components/med-ui";
-import { VoiceWizard, type WizardStep } from "@/components/voice-wizard";
+import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
+import { cleanText, fillDoses, fillMed, normalizeDose } from "@/lib/voice-fill";
+import { digitize, normalize } from "@/lib/voice-parser";
 import { useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { downloadIcs } from "@/lib/phone-links";
@@ -102,12 +104,12 @@ export const Route = createFileRoute("/_authenticated/remedios")({
 function Remedios() {
   const s = Route.useSearch();
   const v = s.v ?? "agenda";
-  if (v === "novo") return <MedForm editId={s.id} voz={s.voz === 1} />;
+  if (v === "novo") return <MedForm editId={s.id} voz={!!s.voz} key={s.voz} />;
   if (v === "lista") return <MedList />;
   if (v === "historico") return <Historico />;
   // O relatório agora fica na área Relatórios (barra de baixo); links antigos vão para lá.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "remedios" }} replace />;
-  return <Agenda group={s.g} voz={s.voz === 1} />;
+  return <Agenda key={s.voz} group={s.g} voz={!!s.voz} />;
 }
 
 const lista = (xs: string[]) =>
@@ -652,20 +654,37 @@ function DoseWizard({
   const [list] = useState(due);
   const ans = useRef<Record<string, boolean>>({});
   const extra = useRef<string | undefined>(undefined);
+  const NOT_YET = /\b(ainda nao|mais tarde|vou tomar|daqui a pouco|depois eu tomo|depois tomo)\b/;
   const steps: WizardStep[] = list.map((d) => ({
     id: `took:${d.key}`,
+    label: d.name,
     kind: "yesno",
+    // Respondeu pelo menos um? Os outros continuam pendentes, sem insistir.
+    optional: (v) => Object.keys(v).length > 0,
     ask: `${d.label}, ${brTime(d.time)}: você tomou ${d.name} ${d.dosage}?`,
-    show: (v) => (v ? `tomei ${d.name}` : `não tomei ${d.name}`),
+    show: (v) => (v ? `tomei (${brTime(d.time)})` : `não tomei (${brTime(d.time)})`),
   }));
   if (asNeeded.length)
     steps.push({
       id: "extra",
+      label: "Quando precisar",
       kind: "choice",
-      optional: true,
-      ask: "Tomou algum remédio de quando precisar? Fale o nome ou diga pular.",
+      optional: list.length > 0,
+      ask: "Tomou algum remédio de quando precisar? Fale o nome.",
       options: asNeeded.map((r) => ({ value: r.id, label: r.name })),
     });
+  const extract = (text: string): Values => {
+    const got = fillDoses(text, [
+      ...list.map((d) => ({ id: `took:${d.key}`, name: d.name })),
+      ...asNeeded.map((r) => ({ id: `extra:${r.id}`, name: r.name, extra: true })),
+    ]);
+    const out: Values = {};
+    for (const [id, v] of Object.entries(got)) {
+      if (!id.startsWith("extra:")) out[id] = v;
+      else if (v) out["extra"] = id.slice(6);
+    }
+    return out;
+  };
   if (!steps.length)
     return (
       <div className="mb-4 space-y-2">
@@ -678,14 +697,18 @@ function DoseWizard({
   return (
     <VoiceWizard
       title="Remédios de agora"
+      example={
+        list.length > 1
+          ? `tomei todos. Ou: tomei ${list[0]?.name}, mas não tomei ${list[1]?.name}.`
+          : "tomei o remédio."
+      }
       steps={steps}
-      finishAsk={
-        list.length
-          ? `Vou anotar: ${lista(list.filter((d) => ans.current[d.key] !== undefined).map((d) => `${d.name} ${ans.current[d.key] ? "tomado" : "não tomado"}`))}. Posso anotar?`
-          : "Posso anotar?"
+      extract={extract}
+      onHear={(t) =>
+        NOT_YET.test(normalize(t)) ? { end: "Tudo bem. Quando tomar, é só me contar." } : undefined
       }
       onValue={(id, v) => {
-        if (id === "extra") extra.current = String(v);
+        if (id === "extra") extra.current = v ? String(v) : undefined;
         else ans.current[id.slice(5)] = v === true;
       }}
       onFinish={async () => {
@@ -1033,16 +1056,21 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
     if (voz) setWizard(true);
   }, [voz]);
 
-  const salvar = async () => {
+  /** Mostra o erro na tela e devolve para o assistente de voz falar. */
+  const fail = (t: string) => {
+    setErr(t);
+    return t;
+  };
+  const salvar = async (): Promise<string | undefined> => {
     const n = name.trim();
     const d = dosage.trim();
-    if (!n || !d) return setErr("Preencha o nome e a dose.");
+    if (!n || !d) return fail("Preencha o nome e a dose.");
     if (uso !== "as_needed" && freq.type !== "interval" && times.length === 0)
-      return setErr("Escolha pelo menos um horário.");
+      return fail("Escolha pelo menos um horário.");
     if (uso !== "as_needed" && freq.type === "weekdays" && freq.days.length === 0)
-      return setErr("Escolha os dias da semana.");
-    if (uso === "period" && !end) return setErr("Escolha até quando vai tomar.");
-    if (uso === "period" && end < start) return setErr("A data de fim é antes do começo.");
+      return fail("Escolha os dias da semana.");
+    if (uso === "period" && !end) return fail("Escolha até quando vai tomar.");
+    if (uso === "period" && end < start) return fail("A data de fim é antes do começo.");
     setErr(null);
     try {
       await save.mutateAsync({
@@ -1062,8 +1090,9 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
       });
       void logEvent("info", r ? "Ação: remédio editado" : "Ação: remédio cadastrado");
       void nav({ search: { v: "lista" } });
+      return undefined;
     } catch {
-      setErr("Não consegui salvar. Tente de novo.");
+      return fail("Não consegui salvar. Tente de novo.");
     }
   };
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -1071,23 +1100,55 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
     void salvar();
   };
 
-  // Passos do assistente guiado. `when` usa o valor atual de `uso` (atualizado na hora).
-  const usoRef = useRef(uso);
-  usoRef.current = uso;
+  // Campos que o assistente de voz preenche e confere.
+  const semana = useRef<number[]>(initialFreq.type === "weekdays" ? initialFreq.days : []);
   const steps: WizardStep[] = [
-    { id: "name", kind: "text", ask: "Qual é o nome do remédio?" },
-    { id: "dosage", kind: "text", ask: "Qual é a dose? Por exemplo: cinquenta miligramas." },
+    {
+      id: "name",
+      label: "Remédio",
+      words: ["nome", "nome do remédio"],
+      kind: "text",
+      initial: r?.name,
+      loose: true,
+      ask: "Qual é o nome do remédio?",
+      parse: (t) => fillMed(t)["name"] ?? (cleanText(t) || undefined),
+    },
+    {
+      id: "dosage",
+      label: "Dose",
+      words: ["dosagem"],
+      kind: "text",
+      initial: r?.dosage,
+      ask: "Qual é a dose? Por exemplo: cinquenta miligramas.",
+      parse: (t) => normalizeDose(t) || undefined,
+      check: (v) =>
+        /\d|\bmei[oa]\b/.test(digitize(String(v))) ? undefined : "Não entendi a dose.",
+    },
     {
       id: "pills",
+      label: "Por vez",
+      words: ["quantidade", "comprimidos por vez", "de cada vez"],
       kind: "number",
+      initial: pills,
       ask: "Quantos comprimidos de cada vez?",
-      show: (v) => `${String(v).replace(".", ",")} por vez`,
+      show: (v) => pillsText(Number(v)),
       check: (v) =>
         typeof v === "number" && v > 0 && v <= 20 ? undefined : "Quantidade estranha.",
     },
     {
+      id: "times",
+      label: "Horários",
+      words: ["horário", "hora", "horas"],
+      kind: "times",
+      ...(r?.times?.length ? { initial: r.times } : {}),
+      ask: "Em quais horários? Por exemplo: oito da manhã e oito da noite.",
+      when: (v) => v["uso"] !== "as_needed",
+    },
+    {
       id: "uso",
+      label: "Uso",
       kind: "choice",
+      initial: uso,
       ask: "É de uso contínuo, por um período, ou só quando precisar?",
       options: [
         {
@@ -1109,48 +1170,66 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
     },
     {
       id: "dias",
+      label: "Quantos dias",
+      words: ["dias", "duração"],
       kind: "number",
       ask: "Por quantos dias vai tomar?",
-      when: () => usoRef.current === "period",
+      optional: !!r?.end_date,
+      when: (v) => v["uso"] === "period",
       show: (v) => `${v} dias`,
       check: (v) =>
         typeof v === "number" && v >= 1 && v <= 365 ? undefined : "Número de dias estranho.",
     },
     {
-      id: "times",
-      kind: "times",
-      ask: "Em quais horários? Por exemplo: oito da manhã e oito da noite.",
-      when: () => usoRef.current !== "as_needed",
+      id: "semana",
+      label: "Dias da semana",
+      kind: "multi",
+      optional: true,
+      ...(semana.current.length ? { initial: semana.current.map(String) } : {}),
+      ask: "Em quais dias da semana?",
+      when: (v) => v["uso"] !== "as_needed",
+      options: WEEK.map((w, i) => ({
+        value: String(i),
+        label: w,
+        aliases: [["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"][i] ?? w],
+      })),
     },
     {
       id: "purpose",
+      label: "Para que serve",
+      words: ["para que e", "motivo", "serve"],
       kind: "text",
       optional: true,
-      ask: "Para que serve? Se não souber, diga pular.",
+      initial: r?.purpose ?? undefined,
+      ask: "Para que serve?",
+      parse: (t) => fillMed(`para ${t}`)["purpose"] ?? (cleanText(t) || undefined),
     },
     {
       id: "stock",
+      label: "Tem em casa",
+      words: ["estoque", "caixa", "em casa"],
       kind: "number",
       optional: true,
-      ask: "Quantos comprimidos tem em casa? Se não souber, diga pular.",
+      initial: r?.stock ?? undefined,
+      ask: "Quantos comprimidos tem em casa?",
     },
   ];
   const onValue = (id: string, v: unknown) => {
     if (id === "name") setName(String(v));
     if (id === "dosage") setDosage(String(v));
     if (id === "pills" && typeof v === "number") setPills(v);
-    if (id === "uso") {
-      const u = v as UsageKind;
-      usoRef.current = u;
-      setUso(u);
-    }
+    if (id === "uso") setUso(v as UsageKind);
     if (id === "dias" && typeof v === "number") setEnd(addDays(start, Math.round(v) - 1));
-    if (id === "times" && Array.isArray(v)) {
-      setFreq({ type: "daily" });
-      setTimes(v.map(String));
-    }
+    if (id === "times" && Array.isArray(v)) setTimes(v.map(String));
+    if (id === "semana") semana.current = Array.isArray(v) ? v.map(Number) : [];
+    if (id === "times" || id === "semana")
+      setFreq(
+        semana.current.length && semana.current.length < 7
+          ? { type: "weekdays", days: [...semana.current].sort() }
+          : { type: "daily" },
+      );
     if (id === "purpose") setPurpose(String(v));
-    if (id === "stock" && typeof v === "number") setStock(String(v));
+    if (id === "stock") setStock(typeof v === "number" ? String(v) : "");
   };
 
   const chip = (on: boolean) =>
@@ -1168,8 +1247,16 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
       {wizard ? (
         <VoiceWizard
           title="Cadastrar remédio"
+          example="losartana, cinquenta miligramas, um comprimido, às oito da manhã e às oito da noite, para pressão."
           steps={steps}
-          finishAsk={`Vou salvar ${name || "o remédio"}. Posso salvar?`}
+          extract={fillMed}
+          onHear={(t) =>
+            /\bdia sim\b.*\bdia nao\b/.test(normalize(t))
+              ? {
+                  warn: "Dia sim, dia não, o app ainda não marca. Escolha os dias da semana.",
+                }
+              : undefined
+          }
           onValue={onValue}
           onFinish={salvar}
           onClose={() => setWizard(false)}

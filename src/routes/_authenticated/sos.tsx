@@ -11,7 +11,8 @@ import { logEvent } from "@/lib/logger";
 import { useList } from "@/lib/db";
 import { useHealthProfile, bloodLabel } from "@/lib/health-profile";
 import type { Contact } from "@/components/family-contacts";
-import type { VoiceIntent } from "@/lib/voice-parser";
+import { parseVoice, type VoiceIntent } from "@/lib/voice-parser";
+import { takePendingSpeech } from "@/lib/voice-pending";
 
 export const Route = createFileRoute("/_authenticated/sos")({
   head: () => ({ meta: [{ title: "SOS — Cuidar+" }] }),
@@ -50,6 +51,13 @@ function Sos() {
       if (timer.current) clearTimeout(timer.current);
     };
   }, [count]);
+
+  // "Socorro, caí" dito em outra tela: já abre com os telefones, sem repetir.
+  useEffect(() => {
+    const said = takePendingSpeech();
+    const i = said ? parseVoice(said, { emergencyMode: true }) : null;
+    if (i?.kind === "emergency") setFired({ level: i.level, said: i.text });
+  }, []);
 
   // Ao disparar: pega a localização (se permitida) e avisa em voz alta.
   useEffect(() => {

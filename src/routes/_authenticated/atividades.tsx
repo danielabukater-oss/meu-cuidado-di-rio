@@ -24,7 +24,15 @@ import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/component
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
 import { PeriodBar } from "@/components/health-history-ui";
-import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
+import {
+  VoiceWizard,
+  type Values,
+  type WizardStep,
+  type WizardValue,
+} from "@/components/voice-wizard";
+import { fillActivity, fillDone, parseMinutes } from "@/lib/voice-fill";
+import { normalize } from "@/lib/voice-parser";
+import { parseDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { dayKey } from "@/lib/med-schedule";
@@ -56,7 +64,7 @@ import {
 
 export const Route = createFileRoute("/_authenticated/atividades")({
   validateSearch: z.object({
-    v: z.enum(["proximos", "marcar", "historico", "registrar", "relatorio"]).optional(),
+    v: z.enum(["proximos", "marcar", "fiz", "historico", "registrar", "relatorio"]).optional(),
     /** Atividade a registrar "como foi". */
     id: z.string().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
@@ -67,6 +75,23 @@ export const Route = createFileRoute("/_authenticated/atividades")({
 });
 
 const TITLE = "Exercício e amigos";
+// Opções para a voz.
+const ACT_OPTIONS = ACTS.map((x) => ({ value: x.k, label: x.t, aliases: x.a }));
+const INTENSITY_OPTIONS = [
+  { value: "leve", label: "Leve", aliases: ["devagar", "tranquilo", "fraco"] },
+  { value: "moderada", label: "Moderada", aliases: ["moderado", "medio", "media"] },
+  { value: "forte", label: "Forte", aliases: ["pesado", "puxado", "intenso"] },
+];
+const FEEL_ALIASES: Record<string, string[]> = {
+  "Bem / disposto": ["bem", "disposto", "disposta", "otimo", "otima"],
+  Cansado: ["cansada", "exausto", "exausta"],
+  "Dor nas pernas ou joelhos": ["dor nas pernas", "dor na perna", "dor no joelho", "joelho"],
+  "Falta de ar": ["sem ar"],
+  Tontura: ["tonto", "tonta"],
+  "Dor no peito": ["peito"],
+  "Pressão subiu": ["pressao subiu", "pressao alta"],
+};
+const FEEL_OPTIONS = FEELINGS.map((f) => ({ value: f, label: f, aliases: FEEL_ALIASES[f] ?? [] }));
 type ActTab = "proximos" | "marcar" | "historico";
 
 const chip = (on: boolean) =>
@@ -85,13 +110,14 @@ function Atividades() {
   // O relatório fica na área Relatórios (barra de baixo); links antigos vão para lá.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "atividades" }} replace />;
   if (v === "registrar" && id) return <ComoFoiScreen id={id} />;
-  const tab: ActTab = voz === 1 ? "marcar" : v === "marcar" || v === "historico" ? v : "proximos";
+  const tab: ActTab =
+    voz || v === "fiz" ? "marcar" : v === "marcar" || v === "historico" ? v : "proximos";
   return (
     <Screen title={TITLE} back mod="atividades" icon={Footprints} voice={tab !== "marcar"}>
       {tab === "historico" ? (
         <Historico />
       ) : tab === "marcar" ? (
-        <MarcarTab voz={voz === 1} />
+        <MarcarTab key={voz} voz={!!voz} fiz={v === "fiz"} />
       ) : (
         <Proximos />
       )}
@@ -350,9 +376,9 @@ function Proximos() {
 
 // ---------- Marcar (como "Registrar consulta"): marcar, falar, já fiz e escolher da lista ----------
 
-function MarcarTab({ voz }: { voz: boolean }) {
+function MarcarTab({ voz, fiz }: { voz: boolean; fiz: boolean }) {
   const q = useList<Activity>("activities", { order: "starts_at", ascending: true, all: true });
-  const [mode, setMode] = useState<null | "form" | "voz" | "fiz">(voz ? "voz" : null);
+  const [mode, setMode] = useState<null | "form" | "voz" | "fiz">(fiz ? "fiz" : voz ? "voz" : null);
   const [openPend, setOpenPend] = useState(true);
   const [openNext, setOpenNext] = useState(false);
   const now = new Date();
@@ -393,7 +419,7 @@ function MarcarTab({ voz }: { voz: boolean }) {
       </button>
       {mode === "fiz" ? (
         <div className="rounded-2xl border-2 mod-edge p-3">
-          <ComoFoiForm onCancel={() => setMode(null)} />
+          <ComoFoiForm voz={voz && fiz} onCancel={() => setMode(null)} />
         </div>
       ) : null}
 
@@ -475,18 +501,21 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState<Activity | null>(null);
   const [wizard, setWizard] = useState(voz);
-  const actRef = useRef(act);
-  actRef.current = act;
   useEffect(() => {
     if (voz) setWizard(true);
   }, [voz]);
 
-  const salvar = async () => {
-    if (!act) return setErr("Escolha o que vai fazer.");
-    if (!time) return setErr("Escolha o horário.");
+  /** Mostra o erro na tela e devolve para o assistente de voz falar. */
+  const fail = (t: string) => {
+    setErr(t);
+    return t;
+  };
+  const salvar = async (): Promise<string | undefined> => {
+    if (!act) return fail("Escolha o que vai fazer.");
+    if (!time) return fail("Escolha o horário.");
     const starts = new Date(`${day}T${time}`);
     if (starts.getTime() < Date.now() - 3600000)
-      return setErr("Esse horário já passou. Para algo que já fez, use “Já fiz: registrar agora”.");
+      return fail("Esse horário já passou. Para algo que já fez, use “Já fiz: registrar agora”.");
     const a: Activity = {
       id: crypto.randomUUID(),
       kind: act,
@@ -499,41 +528,59 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
       void logEvent("info", "Ação: atividade marcada", { extra: { atividade: act } });
       setSaved(a);
     } catch {
-      setErr("Não consegui salvar. Confira a internet e tente de novo.");
+      return fail("Não consegui salvar. Confira a internet e tente de novo.");
     }
+    return undefined;
   };
 
   const steps: WizardStep[] = [
     {
       id: "act",
+      label: "O que",
+      words: ["atividade"],
       kind: "choice",
       ask: "O que vamos fazer? Por exemplo: caminhada, academia ou café.",
-      options: ACTS.map((x) => ({ value: x.k, label: x.t, aliases: x.a })),
+      options: ACT_OPTIONS,
     },
     {
       id: "day",
-      kind: "choice",
-      ask: "Quando? Hoje, amanhã ou depois de amanhã?",
-      options: [
-        { value: "2", label: "Depois de amanhã" },
-        { value: "1", label: "Amanhã", aliases: ["amanha"] },
-        { value: "0", label: "Hoje" },
-      ],
+      label: "Dia",
+      words: ["data"],
+      kind: "text",
+      ask: "Que dia? Hoje, amanhã, ou outro dia?",
+      parse: (t) => parseDate(t),
+      show: (v) =>
+        new Date(`${String(v)}T12:00`).toLocaleDateString("pt-BR", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+        }),
     },
     {
       id: "time",
+      label: "Horário",
+      words: ["hora", "horas"],
       kind: "times",
+      single: true,
       ask: "Que horas? Por exemplo: sete da manhã.",
-      show: (v) => (Array.isArray(v) ? (v[0] ?? "").replace(":", "h") : String(v)),
+    },
+    {
+      id: "place",
+      label: "Onde",
+      words: ["lugar", "local", "endereco"],
+      kind: "text",
+      optional: true,
+      ask: "Onde vai ser?",
     },
   ];
   const onValue = (id: string, v: WizardValue) => {
-    if (id === "act") {
-      setAct(String(v));
-      actRef.current = String(v);
+    if (id === "act") setAct(String(v));
+    if (id === "day" && v) {
+      setDay(String(v));
+      setOther(!days.some((d) => d.key === v));
     }
-    if (id === "day") setDay(days[Number(v)]?.key ?? days[0]!.key);
     if (id === "time" && Array.isArray(v) && v[0]) setTime(v[0]);
+    if (id === "place") setPlace(String(v));
   };
 
   if (saved) {
@@ -560,13 +607,11 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
       {wizard ? (
         <VoiceWizard
           title="Marcar atividade"
+          example="caminhada amanhã às sete da manhã no parque."
           steps={steps}
-          finishAsk="Pronto. Posso salvar?"
+          extract={(t) => fillActivity(t, ACT_OPTIONS, new Date())}
           onValue={onValue}
-          onFinish={() => {
-            setWizard(false);
-            void salvar();
-          }}
+          onFinish={salvar}
           onClose={() => setWizard(false)}
         />
       ) : null}
@@ -660,7 +705,16 @@ function ComoFoiScreen({ id }: { id: string }) {
   );
 }
 
-function ComoFoiForm({ a, onCancel }: { a?: Activity; onCancel?: () => void }) {
+function ComoFoiForm({
+  a,
+  voz = false,
+  onCancel,
+}: {
+  a?: Activity;
+  voz?: boolean;
+  onCancel?: () => void;
+}) {
+  const [wizard, setWizard] = useState(voz);
   const nav = Route.useNavigate();
   const { save, upsert } = useSave("activities");
   const prev = parseActPlace(a?.place);
@@ -677,9 +731,14 @@ function ComoFoiForm({ a, onCancel }: { a?: Activity; onCancel?: () => void }) {
   const flags = feel.filter((f) => RED_FLAGS.includes(f));
   const k = kind ? actOf(kind) : null;
 
-  const salvar = async () => {
-    if (!kind) return setErr("Escolha o que foi feito.");
-    if (done === undefined) return setErr("Responda se foi feito: Sim ou Não.");
+  /** Mostra o erro na tela e devolve para o assistente de voz falar. */
+  const fail = (t: string) => {
+    setErr(t);
+    return t;
+  };
+  const salvar = async (): Promise<string | undefined> => {
+    if (!kind) return fail("Escolha o que foi feito.");
+    if (done === undefined) return fail("Responda se foi feito: Sim ou Não.");
     const mins = minutes ?? (other ? Number(other.replace(/\D/g, "")) || 0 : 0);
     const after: ActAfter = {
       done,
@@ -710,8 +769,73 @@ function ComoFoiForm({ a, onCancel }: { a?: Activity; onCancel?: () => void }) {
       });
       setOk(true);
     } catch {
-      setErr("Não consegui salvar. Confira a internet e tente de novo.");
+      return fail("Não consegui salvar. Confira a internet e tente de novo.");
     }
+    return undefined;
+  };
+
+  const did = (v: Values) => v["done"] !== false;
+  const steps: WizardStep[] = [
+    ...(a
+      ? []
+      : ([
+          {
+            id: "act",
+            label: "O que fez",
+            words: ["atividade", "exercicio"],
+            kind: "choice",
+            ask: "O que você fez? Por exemplo: caminhada ou ginástica.",
+            options: ACT_OPTIONS,
+          },
+        ] satisfies WizardStep[])),
+    {
+      id: "done",
+      label: "Foi feito",
+      kind: "yesno",
+      initial: done,
+      ask: "Você fez? Diga sim ou não.",
+    },
+    {
+      id: "minutes",
+      label: "Tempo",
+      words: ["minutos", "duracao"],
+      kind: "number",
+      optional: true,
+      initial: minutes,
+      when: did,
+      ask: "Por quanto tempo? Por exemplo: meia hora.",
+      parse: parseMinutes,
+      show: (v) => `${v} minutos`,
+      check: (v) => (Number(v) > 0 && Number(v) <= 600 ? undefined : "Tempo estranho."),
+    },
+    {
+      id: "intensity",
+      label: "Intensidade",
+      kind: "choice",
+      optional: true,
+      initial: intensity,
+      when: did,
+      ask: "Foi leve, moderado ou forte?",
+      options: INTENSITY_OPTIONS,
+    },
+    {
+      id: "feel",
+      label: "Como se sentiu",
+      words: ["senti", "sensacao"],
+      kind: "multi",
+      optional: true,
+      ...(feel.length ? { initial: feel } : {}),
+      when: did,
+      ask: "Como você se sentiu?",
+      options: FEEL_OPTIONS,
+    },
+  ];
+  const onValue = (id: string, v: WizardValue) => {
+    if (id === "act") setKind(String(v));
+    if (id === "done" && typeof v === "boolean") setDone(v);
+    if (id === "minutes") setMinutes(typeof v === "number" ? v : undefined);
+    if (id === "intensity") setIntensity(v ? (v as Intensity) : undefined);
+    if (id === "feel") setFeel(Array.isArray(v) ? v.map(String) : []);
   };
 
   if (ok)
@@ -748,6 +872,34 @@ function ComoFoiForm({ a, onCancel }: { a?: Activity; onCancel?: () => void }) {
 
   return (
     <div className="space-y-5">
+      {wizard ? (
+        <VoiceWizard
+          title="Como foi"
+          example={
+            a
+              ? "fiz sim, meia hora, leve, me senti bem."
+              : "caminhada de meia hora, leve, me senti bem."
+          }
+          steps={steps}
+          extract={(t) => {
+            const { act, ...rest } = fillDone(t, ACT_OPTIONS, INTENSITY_OPTIONS, FEEL_OPTIONS);
+            const no = /\bnao (fiz|fui|deu|consegui|foi)\b/.test(normalize(t));
+            const yes = /\b(fiz|fui|consegui)\b/.test(normalize(t));
+            return {
+              ...(no || yes ? { done: !no } : {}),
+              ...(no ? {} : rest),
+              ...(act && !a ? { act } : {}),
+            };
+          }}
+          onValue={onValue}
+          onFinish={salvar}
+          onClose={() => setWizard(false)}
+        />
+      ) : (
+        <BigButton className="min-h-16 text-xl" onClick={() => setWizard(true)}>
+          <Mic aria-hidden /> Contar falando
+        </BigButton>
+      )}
       {a ? (
         <p className="text-xl">
           <b>

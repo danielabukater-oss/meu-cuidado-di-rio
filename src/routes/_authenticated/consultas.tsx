@@ -24,7 +24,20 @@ import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
-import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
+import {
+  VoiceWizard,
+  type Values,
+  type WizardStep,
+  type WizardValue,
+} from "@/components/voice-wizard";
+import {
+  cleanText,
+  doctorText,
+  fillAppointment,
+  fillVisit,
+  parseSpecialty,
+  parseSpokenMoney,
+} from "@/lib/voice-fill";
 import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
@@ -119,7 +132,8 @@ function Consultas() {
   if (s.v === "nova")
     return (
       <Nova
-        voz={s.voz === 1}
+        key={s.voz}
+        voz={!!s.voz}
         editId={s.id}
         prefill={{ doctor: s.doctor, specialty: s.specialty, place: s.place, date: s.date }}
       />
@@ -127,9 +141,10 @@ function Consultas() {
   if (s.v === "resumo" && s.id) return <Resumo id={s.id} />;
   // "anotar" é o nome antigo de "registrar" (links antigos continuam funcionando).
   if ((s.v === "registrar" || s.v === "anotar") && s.id)
-    return <Registrar id={s.id} voz={s.voz === 1} />;
+    return <Registrar key={s.voz} id={s.id} voz={!!s.voz} />;
   // Registrar sem consulta escolhida = aba "Registrar consulta".
-  if (s.v === "registrar" || s.v === "anotar") return <Lista tab="registrar" voz={s.voz === 1} />;
+  if (s.v === "registrar" || s.v === "anotar")
+    return <Lista key={s.voz} tab="registrar" voz={!!s.voz} />;
   if (s.tab === "relatorio")
     return <Navigate to="/relatorios" search={{ p: "consultas" }} replace />;
   return <Lista tab={s.tab === "medicos" ? "historico" : (s.tab ?? "proximas")} voz={false} />;
@@ -789,9 +804,6 @@ function RegistrarForm({
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ date?: string; appt: Appt } | null>(null);
   const [wizard, setWizard] = useState(voz);
-  // O assistente de voz pula orientações e retorno quando a consulta não foi realizada.
-  const doneRef = useRef(done);
-  doneRef.current = done;
 
   /** Dia e hora: mantém a hora da consulta marcada; consulta nova = agora (hoje) ou 9h. */
   const startsAt = () => {
@@ -812,17 +824,22 @@ function RegistrarForm({
     setReturnDate(returnDateFrom(startsAt(), label) ?? "");
   };
 
-  const salvar = async () => {
+  /** Mostra o erro na tela e devolve para o assistente de voz falar. */
+  const fail = (t: string) => {
+    setErr(t);
+    return t;
+  };
+  const salvar = async (): Promise<string | undefined> => {
     const d = doctor.trim();
-    if (!d || !date) return setErr("Preencha o médico e a data.");
-    if (done === undefined) return setErr("Responda se a consulta foi realizada: Sim ou Não.");
+    if (!d || !date) return fail("Preencha o médico e a data.");
+    if (done === undefined) return fail("Responda se a consulta foi realizada: Sim ou Não.");
     if (done && date > dayKeyOf(new Date()))
-      return setErr("Essa data ainda não chegou. Confira a data da consulta.");
+      return fail("Essa data ainda não chegou. Confira a data da consulta.");
     const value = price.trim() ? parseMoney(price) : undefined;
-    if (price.trim() && value === undefined) return setErr("Não entendi o valor. Ex.: 150,00");
+    if (price.trim() && value === undefined) return fail("Não entendi o valor. Ex.: 150,00");
     // Não duplicar: consulta nova no mesmo dia e com o mesmo médico vira o registro dela.
     const same = findSameVisit(all, d, date, a?.id);
-    if (a && same) return setErr("Já existe outra consulta com este médico neste dia.");
+    if (a && same) return fail("Já existe outra consulta com este médico neste dia.");
     const target = a ?? same;
     const base = parseNotes(target?.notes);
     const after: AfterVisit = {
@@ -870,8 +887,9 @@ function RegistrarForm({
       else if (!done) setSaved({ appt });
       else void nav({ search: { tab: "historico" } });
     } catch {
-      setErr("Não consegui salvar. Tente de novo.");
+      return fail("Não consegui salvar. Tente de novo.");
     }
+    return undefined;
   };
 
   const apagar = async () => {
@@ -884,33 +902,64 @@ function RegistrarForm({
     }
   };
 
+  const returns = RETURN_OPTIONS.map((r) => ({
+    value: r.label,
+    label: r.label,
+    aliases: [
+      r.label
+        .replace("15", "quinze")
+        .replace("30", "trinta")
+        .replace("2 ", "dois ")
+        .replace("3 ", "tres ")
+        .replace("6 ", "seis ")
+        .replace("1 ", "um "),
+    ],
+  }));
+  const went = (v: Values) => v["done"] !== false;
   const steps: WizardStep[] = [
     ...(a
       ? []
       : ([
-          { id: "doctor", kind: "text", ask: "Qual é o nome do médico ou da clínica?" },
+          {
+            id: "doctor",
+            label: "Médico",
+            words: ["medica", "doutor", "doutora", "nome", "clinica"],
+            kind: "text",
+            ask: "Qual é o nome do médico ou da clínica?",
+            parse: doctorText,
+          },
           {
             id: "specialty",
+            label: "Especialidade",
             kind: "text",
             optional: true,
-            ask: "Qual é a especialidade? Se não souber, diga pular.",
+            ask: "Qual é a especialidade?",
+            parse: (t) => parseSpecialty(t) ?? (cleanText(t) || undefined),
           },
           {
             id: "date",
+            label: "Dia",
+            words: ["data"],
             kind: "text",
             ask: "Que dia foi a consulta? Por exemplo: hoje, ontem ou dia quinze.",
-            check: (v) => (parsePastDate(String(v)) ? undefined : "Não entendi o dia."),
-            show: (v) => {
-              const day = parsePastDate(String(v));
-              return day ? fmtDay(day) : String(v);
-            },
+            parse: (t) => parsePastDate(t),
+            show: (v) => fmtDay(String(v)),
           },
         ] satisfies WizardStep[])),
-    { id: "done", kind: "yesno", ask: "A consulta foi realizada? Diga sim ou não." },
+    {
+      id: "done",
+      label: "Foi realizada",
+      words: ["realizada"],
+      kind: "yesno",
+      initial: af?.done,
+      ask: "A consulta foi realizada? Diga sim ou não.",
+    },
     {
       id: "kind",
+      label: "Tipo",
       kind: "choice",
       optional: true,
+      initial: kind,
       ask: "Foi a primeira consulta ou um retorno?",
       options: [
         { value: "primeira", label: "Primeira consulta", aliases: ["primeira", "primeira vez"] },
@@ -919,68 +968,67 @@ function RegistrarForm({
     },
     {
       id: "said",
+      label: "Orientações",
+      words: ["orientacao", "o que o medico disse"],
       kind: "text",
       optional: true,
-      ask: "Quais foram as orientações do médico? Se não quiser, diga pular.",
-      when: () => doneRef.current !== false,
+      initial: said,
+      ask: "O que o médico orientou?",
+      when: went,
     },
     {
       id: "next",
+      label: "Próximos passos",
+      words: ["recomendacoes", "recomendacao"],
       kind: "text",
       optional: true,
-      ask: "Quais são as recomendações e os próximos passos? Se não houver, diga pular.",
-      when: () => doneRef.current !== false,
+      initial: next,
+      ask: "Quais são os próximos passos?",
+      when: went,
     },
     {
       id: "ret",
+      label: "Voltar em",
+      words: ["voltar", "volta"],
       kind: "choice",
       optional: true,
+      initial: returnIn,
       ask: "Quando voltar? Quinze dias, trinta dias, dois, três ou seis meses, ou um ano?",
-      when: () => doneRef.current !== false,
-      options: RETURN_OPTIONS.map((r) => ({
-        value: r.label,
-        label: r.label,
-        aliases: [
-          r.label
-            .replace("15", "quinze")
-            .replace("30", "trinta")
-            .replace("2 ", "dois ")
-            .replace("3 ", "tres ")
-            .replace("6 ", "seis ")
-            .replace("1 ", "um "),
-        ],
-      })),
+      when: went,
+      options: returns,
     },
     {
       id: "price",
-      kind: "text",
+      label: "Valor",
+      words: ["preco"],
+      kind: "number",
       optional: true,
-      ask: "Quanto custou a consulta? Fale o valor, ou diga pular.",
-      check: (v) => (parseMoney(String(v)) !== undefined ? undefined : "Não entendi o valor."),
-      show: (v) => {
-        const m = parseMoney(String(v));
-        return m !== undefined ? fmtMoney(m) : String(v);
-      },
+      initial: af?.price,
+      ask: "Quanto custou a consulta?",
+      parse: parseSpokenMoney,
+      show: (v) => fmtMoney(Number(v)),
     },
-    { id: "paid", kind: "yesno", optional: true, ask: "A consulta já foi paga? Diga sim ou não." },
+    {
+      id: "paid",
+      label: "Já foi paga",
+      words: ["paga", "pago"],
+      kind: "yesno",
+      optional: true,
+      initial: paid,
+      ask: "A consulta já foi paga? Diga sim ou não.",
+    },
   ];
   const onValue = (id: string, v: WizardValue) => {
     if (id === "doctor") setDoctor(String(v));
     if (id === "specialty") setSpecialty(String(v));
-    if (id === "date") setDate(parsePastDate(String(v)) ?? date);
-    if (id === "done" && typeof v === "boolean") {
-      setDone(v);
-      doneRef.current = v;
-    }
-    if (id === "kind") setKind(String(v) === "retorno" ? "retorno" : "primeira");
+    if (id === "date" && v) setDate(String(v));
+    if (id === "done" && typeof v === "boolean") setDone(v);
+    if (id === "kind") setKind(v ? (String(v) === "retorno" ? "retorno" : "primeira") : undefined);
     if (id === "said") setSaid(String(v));
     if (id === "next") setNext(String(v));
     if (id === "ret") pickReturn(String(v));
-    if (id === "price") {
-      const m = parseMoney(String(v));
-      if (m !== undefined) setPrice(m.toFixed(2).replace(".", ","));
-    }
-    if (id === "paid" && typeof v === "boolean") setPaid(v);
+    if (id === "price") setPrice(typeof v === "number" ? v.toFixed(2).replace(".", ",") : "");
+    if (id === "paid") setPaid(typeof v === "boolean" ? v : undefined);
   };
 
   const area = "min-h-24 w-full rounded-xl border-2 border-input bg-card p-3 text-lg";
@@ -1052,8 +1100,9 @@ function RegistrarForm({
       {wizard ? (
         <VoiceWizard
           title="Registrar consulta"
+          example="fui ontem no cardiologista doutor Paulo, ele disse para diminuir o sal, voltar em três meses."
           steps={steps}
-          finishAsk="Pronto. Posso salvar o registro?"
+          extract={(t) => fillVisit(t, new Date(), returns)}
           onValue={onValue}
           onFinish={salvar}
           onClose={() => setWizard(false)}
@@ -1290,12 +1339,17 @@ function NovaForm({
     if (voz) setWizard(true);
   }, [voz]);
 
-  const salvar = async () => {
+  /** Mostra o erro na tela e devolve para o assistente de voz falar. */
+  const fail = (t: string) => {
+    setErr(t);
+    return t;
+  };
+  const salvar = async (): Promise<string | undefined> => {
     const d = doctor.trim();
-    if (!d || !date || !time) return setErr("Preencha médico, dia e horário.");
+    if (!d || !date || !time) return fail("Preencha médico, dia e horário.");
     // Não duplicar: mesmo médico no mesmo dia já está cadastrado.
     if (findSameVisit(all, d, date, r?.id))
-      return setErr("Já existe uma consulta com este médico neste dia. Abra ela para editar.");
+      return fail("Já existe uma consulta com este médico neste dia. Abra ela para editar.");
     setErr(null);
     try {
       await save.mutateAsync({
@@ -1310,66 +1364,95 @@ function NovaForm({
       void logEvent("info", r ? "Ação: consulta editada" : "Ação: consulta marcada");
       void nav({ search: { tab: "proximas" } });
     } catch {
-      setErr("Não consegui salvar. Tente de novo.");
+      return fail("Não consegui salvar. Tente de novo.");
     }
+    return undefined;
   };
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     void salvar();
   };
 
+  const tagOptions = OBS_TAGS.map((t) => ({ value: t, label: t, aliases: TAG_ALIASES[t] ?? [] }));
+  const askOptions = QUESTIONS.map((q) => ({
+    value: q,
+    label: q,
+    aliases: QUESTION_ALIASES[q] ?? [],
+  }));
   const steps: WizardStep[] = [
-    { id: "doctor", kind: "text", ask: "Qual é o nome do médico ou da clínica?" },
+    {
+      id: "doctor",
+      label: "Médico",
+      words: ["medica", "doutor", "doutora", "nome", "clinica"],
+      kind: "text",
+      initial: doctor,
+      ask: "Com qual médico ou clínica?",
+      parse: doctorText,
+    },
     {
       id: "specialty",
+      label: "Especialidade",
       kind: "text",
       optional: true,
-      ask: "Qual é a especialidade? Por exemplo: cardiologista. Se não souber, diga pular.",
+      initial: specialty,
+      ask: "Qual é a especialidade?",
+      parse: (t) => parseSpecialty(t) ?? (cleanText(t) || undefined),
     },
     {
       id: "date",
+      label: "Dia",
+      words: ["data"],
       kind: "text",
+      initial: date,
       ask: "Que dia é a consulta? Por exemplo: amanhã, segunda-feira ou dia quinze.",
-      check: (v) => (parseDate(String(v)) ? undefined : "Não entendi o dia."),
-      show: (v) => {
-        const k = parseDate(String(v));
-        return k ? fmtDay(k) : String(v);
-      },
+      parse: (t) => parseDate(t),
+      show: (v) => fmtDay(String(v)),
     },
     {
       id: "time",
+      label: "Horário",
+      words: ["hora", "horas"],
       kind: "times",
+      single: true,
+      ...(time ? { initial: [time] } : {}),
       ask: "Que horas? Por exemplo: duas da tarde.",
-      show: (v) => (Array.isArray(v) ? (v[0] ?? "").replace(":", "h") : String(v)),
     },
     {
       id: "place",
+      label: "Onde",
+      words: ["endereco", "local", "lugar"],
       kind: "text",
       optional: true,
-      ask: "Qual é o endereço? Se não souber, diga pular.",
+      initial: place,
+      ask: "Qual é o endereço?",
     },
     {
       id: "tags",
+      label: "Lembrar de",
+      words: ["lembrete", "lembretes", "lembrar"],
       kind: "multi",
       optional: true,
-      ask: "Precisa lembrar de algo? Por exemplo: levar exames ou ir em jejum. Se não, diga pular.",
-      options: OBS_TAGS.map((t) => ({ value: t, label: t, aliases: TAG_ALIASES[t] ?? [] })),
+      ...(tags.length ? { initial: tags } : {}),
+      ask: "Precisa lembrar de algo? Por exemplo: levar exames ou ir em jejum.",
+      options: tagOptions,
     },
     {
       id: "questions",
+      label: "Perguntas",
+      words: ["pergunta"],
       kind: "multi",
       optional: true,
-      ask: "Quer levar alguma pergunta para o médico? Por exemplo: exames ou efeito colateral. Se não, diga pular.",
-      options: QUESTIONS.map((q) => ({ value: q, label: q, aliases: QUESTION_ALIASES[q] ?? [] })),
+      ask: "Quer levar alguma pergunta para o médico? Por exemplo: exames ou efeito colateral.",
+      options: askOptions,
     },
   ];
   const onValue = (id: string, v: WizardValue) => {
     if (id === "doctor") setDoctor(String(v));
     if (id === "specialty") setSpecialty(String(v));
-    if (id === "date") setDate(parseDate(String(v)) ?? "");
+    if (id === "date") setDate(String(v));
     if (id === "time" && Array.isArray(v) && v[0]) setTime(v[0]);
     if (id === "place") setPlace(String(v));
-    if (id === "tags" && Array.isArray(v)) setTags(v.map(String));
+    if (id === "tags") setTags(Array.isArray(v) ? v.map(String) : []);
     if (id === "questions" && Array.isArray(v)) setQs([...new Set([...qs, ...v.map(String)])]);
   };
   const chip = (on: boolean) =>
@@ -1387,8 +1470,9 @@ function NovaForm({
       {wizard ? (
         <VoiceWizard
           title="Marcar consulta"
+          example="cardiologista, doutor Carlos, dia quinze, às duas da tarde, na rua das Flores."
           steps={steps}
-          finishAsk={`Vou salvar a consulta${doctor ? ` com ${doctor}` : ""}. Posso salvar?`}
+          extract={(t) => fillAppointment(t, new Date(), tagOptions, askOptions)}
           onValue={onValue}
           onFinish={salvar}
           onClose={() => setWizard(false)}

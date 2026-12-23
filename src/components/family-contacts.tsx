@@ -12,7 +12,8 @@ import {
 import { BigButton, ErrorBox, Field, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
-import { parsePhone } from "@/lib/voice-tools";
+import { parsePhone, phoneDigits } from "@/lib/voice-tools";
+import { cleanText, fillContact } from "@/lib/voice-fill";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { telLink, whatsappLink } from "@/lib/phone-links";
@@ -71,11 +72,15 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
     }
   }, [voz]);
 
-  const salvar = async () => {
+  /** Mostra o erro na tela e devolve para o assistente de voz falar. */
+  const fail = (t: string) => {
+    setMsg({ ok: false, t });
+    return t;
+  };
+  const salvar = async (): Promise<string | undefined> => {
     const n = name.trim();
     const ph = phone.replace(/\D/g, "");
-    if (!n || ph.length < 10 || ph.length > 11)
-      return setMsg({ ok: false, t: "Preencha o nome e o celular com DDD." });
+    if (!n || ph.length < 10 || ph.length > 11) return fail("Preencha o nome e o celular com DDD.");
     try {
       await save.mutateAsync({
         name: n,
@@ -90,8 +95,9 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
       setRelation("");
       setPhone("");
       setMsg({ ok: true, t: "Contato salvo!" });
+      return undefined;
     } catch {
-      setMsg({ ok: false, t: "Não consegui salvar." });
+      return fail("Não consegui salvar. Tente de novo.");
     }
   };
   const add = (e: FormEvent<HTMLFormElement>) => {
@@ -100,26 +106,38 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
   };
 
   const steps: WizardStep[] = [
-    { id: "name", kind: "text", ask: "Qual é o nome da pessoa?" },
+    {
+      id: "name",
+      label: "Nome",
+      kind: "text",
+      ask: "Qual é o nome da pessoa?",
+      loose: true,
+      parse: (t) => fillContact(t, RELATIONS)["name"] ?? (cleanText(t) || undefined),
+    },
     {
       id: "relation",
-      kind: "text",
+      label: "Quem é",
+      words: ["parentesco"],
+      kind: "choice",
       optional: true,
-      ask: "Quem é essa pessoa para você? Por exemplo: filha, neto ou vizinha. Se não quiser, diga pular.",
-      show: (v) => {
-        const t = String(v).toLowerCase();
-        return (
-          RELATIONS.find((r) =>
-            [r.label, ...(r.aliases ?? [])].some((k) => t.includes(k.toLowerCase())),
-          )?.value ?? String(v)
-        );
-      },
+      ask: "Quem é essa pessoa para você? Por exemplo: filha, neto ou vizinha.",
+      options: RELATIONS,
     },
     {
       id: "phone",
+      label: "Celular",
+      words: ["telefone", "numero", "whatsapp"],
       kind: "text",
       ask: "Qual é o celular, com DDD? Fale os números devagar.",
-      check: (v) => (parsePhone(String(v)) ? undefined : "Não entendi o número."),
+      parse: (t) => phoneDigits(t) || undefined,
+      check: (v) => {
+        const d = String(v);
+        if (parsePhone(d)) return undefined;
+        const heard = d.split("").join(" ");
+        return d.length < 10
+          ? `Ouvi ${heard}. Faltam números. Continue, ou fale tudo com o DDD.`
+          : `Ouvi ${heard}. São números demais.`;
+      },
       show: (v) => {
         const d = parsePhone(String(v)) ?? "";
         return d ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : String(v);
@@ -128,13 +146,7 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
   ];
   const onValue = (id: string, v: WizardValue) => {
     if (id === "name") setName(String(v));
-    if (id === "relation") {
-      const t = String(v).toLowerCase();
-      const r = RELATIONS.find((x) =>
-        [x.label, ...(x.aliases ?? [])].some((k) => t.includes(k.toLowerCase())),
-      );
-      setRelation(r?.value ?? String(v));
-    }
+    if (id === "relation") setRelation(String(v));
     if (id === "phone") setPhone(parsePhone(String(v)) ?? "");
   };
   // Agenda de contatos do celular (Android/Chrome). O iPhone ainda não permite.
@@ -215,8 +227,9 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
             {wizard ? (
               <VoiceWizard
                 title="Cadastrar pessoa da família"
+                example="minha filha Maria, celular quinze, nove nove oito sete seis, cinco quatro três dois."
                 steps={steps}
-                finishAsk={`Vou salvar ${name || "a pessoa"}. Posso salvar?`}
+                extract={(t) => fillContact(t, RELATIONS)}
                 onValue={onValue}
                 onFinish={salvar}
                 onClose={() => setWizard(false)}
