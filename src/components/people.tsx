@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Pencil, Plus, Trash2, UserRound, Users, X } from "lucide-react";
 import { BigButton, ErrorBox, Field, Success } from "@/components/big-ui";
-import { isMissing, useSave } from "@/lib/db";
+import { useNow } from "@/components/med-ui";
+import { isMissing, useList, useSave } from "@/lib/db";
+import { toMedication, useMeds, type MedRow } from "@/lib/meds-data";
+import { personDay, shortNames } from "@/lib/person-day";
 import { usePeople } from "@/lib/person-data";
 import { logEvent } from "@/lib/logger";
 import { profileQuery } from "@/lib/profile";
@@ -36,44 +39,71 @@ export function PeopleProbe() {
   return null;
 }
 
-/** "Para quem?": troca a pessoa em todo o app (tela inicial). */
+/** "De quem?": todas as pessoas da conta lado a lado, com a situação de hoje; tocar troca. */
 export function PersonSwitcher() {
   usePersonKey();
   const { list } = usePeople();
-  const { data: me } = useQuery(profileQuery);
   if (!peopleOn() || !list.length) return null;
+  return <PersonCards list={list} />;
+}
+
+const DAY_ICON = { late: "⚠️", next: "⏰", done: "✅" } as const;
+
+function PersonCards({ list }: { list: Person[] }) {
+  const now = useNow();
+  const { data: me } = useQuery(profileQuery);
+  const meds = useList<MedRow & { person_id: string | null }>("medications", {
+    order: "name",
+    ascending: true,
+    everyone: true,
+  });
+  const { logs } = useMeds(1);
   const id = activePersonId();
-  const opts: { id: string | null; label: string }[] = [
-    { id: null, label: personLabel(null, me?.full_name) },
-    ...list.map((p) => ({ id: p.id, label: p.name })),
+  const all = [
+    { id: null as string | null, name: me?.full_name || "Eu", rel: "Eu" },
+    ...list.map((p) => ({ id: p.id as string | null, name: p.name, rel: p.relation ?? "" })),
   ];
+  const names = shortNames(all.map((p) => p.name));
   return (
-    <div className="space-y-1">
-      <p className="text-base font-bold text-muted-foreground">Para quem?</p>
-      <div role="group" aria-label="Para quem" className="flex flex-wrap gap-2">
-        {opts.map((o) => {
-          const on = (o.id ?? null) === (id ?? null);
-          return (
-            <button
-              key={o.id ?? "eu"}
-              type="button"
-              aria-pressed={on}
-              onClick={() => {
-                setActivePerson(o.id);
-                void logEvent("info", "Ação: trocou a pessoa");
-              }}
-              className={`press flex min-h-12 items-center gap-2 rounded-full border-2 px-4 text-lg font-bold ${on ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}
-            >
-              {on ? (
-                <Check className="size-5" aria-hidden />
-              ) : (
-                <UserRound className="size-5" aria-hidden />
-              )}
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
+    <div
+      role="group"
+      aria-label="De quem você quer ver"
+      className={`grid gap-2 letrao:grid-cols-2 ${all.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}
+    >
+      {all.map((p, i) => {
+        const on = p.id === (id ?? null);
+        const day = personDay(
+          (meds.data ?? [])
+            .filter((m) => m.active && (m.person_id ?? null) === p.id)
+            .map(toMedication),
+          logs,
+          now,
+        );
+        return (
+          <button
+            key={p.id ?? "eu"}
+            type="button"
+            aria-pressed={on}
+            onClick={() => {
+              setActivePerson(p.id);
+              void logEvent("info", "Ação: trocou a pessoa");
+            }}
+            className={`press flex min-h-20 min-w-0 flex-col items-center justify-center rounded-2xl border-2 px-1 py-2 text-center leading-tight ${on ? "border-primary bg-primary text-primary-foreground" : day?.kind === "late" ? "border-yellow-500 bg-yellow-50" : "bg-card"}`}
+          >
+            <span className="flex max-w-full items-center gap-1 text-lg font-bold">
+              {on ? <Check className="size-5 shrink-0" aria-hidden /> : null}
+              <span className="min-w-0 break-words">{names[i]}</span>
+            </span>
+            {day ? (
+              <span className="text-base">
+                <span aria-hidden>{DAY_ICON[day.kind]}</span> {day.text}
+              </span>
+            ) : p.rel ? (
+              <span className="text-base">{p.rel}</span>
+            ) : null}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -242,9 +272,7 @@ export function PeopleManager() {
       void logEvent("info", id ? "Ação: pessoa alterada" : "Ação: pessoa cadastrada");
       setMsg({
         ok: true,
-        t: id
-          ? "Salvo!"
-          : `${name} cadastrado(a)! Escolha "${name}" em "Para quem?" na tela inicial.`,
+        t: id ? "Salvo!" : `${name} cadastrado(a)! Toque em "${name}" na tela inicial.`,
       });
       setEditing(null);
     } catch {
@@ -281,7 +309,7 @@ export function PeopleManager() {
     <div className="space-y-4">
       <p className="text-lg">
         Até <b>4 pessoas</b> na mesma conta (você + 3). Cada uma tem os seus remédios, sintomas,
-        medições, consultas e exercícios. Troque a pessoa em <b>"Para quem?"</b>, na tela inicial.
+        medições, consultas e exercícios. Para trocar, toque no nome na tela inicial.
       </p>
       {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
       <ul className="space-y-3">

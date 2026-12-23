@@ -5,6 +5,7 @@ import { ShieldCheck, Siren, UserRound } from "lucide-react";
 import { MODS, type ModKey } from "@/lib/modules";
 import { Logo } from "@/components/logo";
 import { PersonSwitcher } from "@/components/people";
+import { useActivePerson } from "@/lib/person-data";
 import { TodayCard } from "@/components/today-card";
 import { ensureOwnerAdmin } from "@/lib/admin.functions";
 import { Loading, Success } from "@/components/big-ui";
@@ -29,6 +30,7 @@ function Home() {
   const [done, setDone] = useState<string | null>(null);
   // Só as partes escolhidas para esta pessoa (Perfil → App e conta).
   const visible = useVisibleMods();
+  const person = useActivePerson();
   const mods = MODS.filter((m) => visible.includes(m.key));
   // Cada cartão abre o 1º subitem da sua parte (mesma navegação do topo das telas).
   const navOf = (k: string): NavTarget | undefined => {
@@ -98,7 +100,7 @@ function Home() {
           {first ? `, ${first}` : ""}!
         </h1>
         <p className="text-base text-muted-foreground first-letter:uppercase">{today}</p>
-        {/* Várias pessoas na conta (ex.: a mãe e os filhos): escolhe de quem são os dados. */}
+        {/* Várias pessoas na conta (ex.: a mãe e os filhos): todas à vista, com a situação de hoje. */}
         <div className="mt-3 empty:hidden">
           <PersonSwitcher />
         </div>
@@ -120,6 +122,7 @@ function Home() {
         />
       </section>
 
+      {person ? <h2 className="-mb-2 mt-4 text-xl font-bold">Dia de {person.name}</h2> : null}
       <TodayCard visible={visible} />
 
       <nav aria-label="Partes do Cuidar+" className="mt-3">

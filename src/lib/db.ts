@@ -55,6 +55,8 @@ export type ListOpts = {
   filters?: Filter[];
   /** Busca tudo em páginas de 1000 (o servidor devolve no máximo 1000 por vez). */
   all?: boolean;
+  /** De todas as pessoas da conta, não só da escolhida. */
+  everyone?: boolean;
 };
 
 const PAGE = 1000;
@@ -69,7 +71,7 @@ export function useList<T extends Row>(table: string, opts: ListOpts = {}, enabl
     retry: (n, e) => !(e instanceof TableMissing) && n < 2,
     queryFn: async () => {
       const owner = await myId();
-      const scope = personScope(table);
+      const scope = opts.everyone ? null : personScope(table);
       const base = () => {
         let q = from(table).select("*").eq("owner_id", owner);
         if (scope) q = scope.id ? q.eq("person_id", scope.id) : q.is("person_id", null);
