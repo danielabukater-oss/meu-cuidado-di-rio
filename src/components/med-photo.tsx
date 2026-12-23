@@ -46,7 +46,7 @@ export function MedPhoto({ onRead }: { onRead: (i: BoxInfo) => void }) {
     ? [!got.name ? "o nome" : "", !got.dosage ? "a dose" : ""].filter(Boolean).join(" e ")
     : "";
   return (
-    <section aria-label="Foto da caixa" className="mb-5 space-y-3" aria-live="polite">
+    <section aria-label="Foto da caixa" className="mb-4 space-y-2" aria-live="polite">
       <input
         ref={cam}
         aria-label="Foto da caixa do remédio"
@@ -64,23 +64,26 @@ export function MedPhoto({ onRead }: { onRead: (i: BoxInfo) => void }) {
         className="hidden"
         onChange={(e) => void read(e.currentTarget)}
       />
-      <BigButton
-        type="button"
-        variant="secondary"
-        className="min-h-16 text-xl"
-        disabled={!!busy}
-        onClick={() => cam.current?.click()}
-      >
-        <Camera aria-hidden /> {got ? "Tirar outra foto" : "Tirar foto da caixinha"}
-      </BigButton>
-      <button
-        type="button"
-        disabled={!!busy}
-        onClick={() => gal.current?.click()}
-        className="press flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 bg-card text-lg font-bold"
-      >
-        <ImageIcon className="size-6" aria-hidden /> Escolher foto da galeria
-      </button>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <BigButton
+          type="button"
+          variant="secondary"
+          className="min-h-16 text-xl"
+          disabled={!!busy}
+          onClick={() => cam.current?.click()}
+        >
+          <Camera aria-hidden /> {got ? "Tirar outra foto" : "Foto da caixinha"}
+        </BigButton>
+        <button
+          type="button"
+          aria-label="Escolher foto da galeria"
+          disabled={!!busy}
+          onClick={() => gal.current?.click()}
+          className="press flex min-h-16 min-w-16 flex-col px-1 items-center justify-center rounded-2xl border-2 bg-card text-sm font-bold"
+        >
+          <ImageIcon className="size-7" aria-hidden /> Galeria
+        </button>
+      </div>
       {busy ? (
         <div className="space-y-2 rounded-2xl border-2 p-4">
           <p className="text-xl font-bold">{busy.msg}</p>
@@ -106,9 +109,7 @@ export function MedPhoto({ onRead }: { onRead: (i: BoxInfo) => void }) {
           {missing ? `Faltou ${missing}: preencha abaixo.` : "Agora diga quando tomar."}
         </Success>
       ) : (
-        <p className="text-base text-muted-foreground">
-          A foto só é lida aqui no celular. Ela não é guardada nem enviada.
-        </p>
+        <p className="text-base text-muted-foreground">Preenche sozinho, sem guardar a foto.</p>
       )}
     </section>
   );

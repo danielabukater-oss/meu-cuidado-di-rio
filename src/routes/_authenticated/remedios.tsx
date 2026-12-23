@@ -1180,6 +1180,11 @@ const COMMON_TIMES = [
 ];
 const WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const USAGE_ICON = { continuous: InfinityIcon, period: CalendarRange, as_needed: HandHelping };
+const USAGE_SHORT: Record<UsageKind, string> = {
+  continuous: "Contínuo",
+  period: "Por uns dias",
+  as_needed: "Se precisar",
+};
 const USAGE_HINT: Record<UsageKind, string> = {
   continuous: "Todo dia, sem data para acabar",
   period: "Por alguns dias, tem data para acabar",
@@ -1226,6 +1231,7 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
   const [wizard, setWizard] = useState(voz);
   useVoiceHere({ to: "/remedios", v: "novo", open: () => setWizard(true) });
   const [otherOpen, setOtherOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [other, setOther] = useState("");
   useEffect(() => {
     if (voz) setWizard(true);
@@ -1427,6 +1433,39 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
     `press min-h-14 rounded-xl border-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
   const input = "min-h-14 w-full rounded-xl border-2 border-input bg-card px-4 text-lg";
 
+  const small = (on: boolean) =>
+    `press min-h-12 rounded-xl border-2 px-1 text-base font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card"}`;
+  const card = "space-y-3 rounded-2xl border-2 bg-card p-3";
+  const startInput = (
+    <div className="space-y-1">
+      <label htmlFor="start" className="block text-lg font-bold">
+        Começa em
+      </label>
+      <input
+        id="start"
+        type="date"
+        className={`${input} px-2`}
+        value={start}
+        onChange={(e) => setStart(e.target.value)}
+      />
+    </div>
+  );
+  const endInput = (
+    <div className="space-y-1">
+      <label htmlFor="end" className="block text-lg font-bold">
+        Termina em
+      </label>
+      <input
+        id="end"
+        type="date"
+        className={`${input} px-2`}
+        value={end}
+        min={start}
+        onChange={(e) => setEnd(e.target.value)}
+      />
+    </div>
+  );
+
   return (
     <Screen
       title={r ? "Editar remédio" : "Cadastrar remédio"}
@@ -1464,297 +1503,317 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
           }}
         />
       )}
-      <p className="mb-4 text-lg">
-        Cadastre uma vez só. Depois é só tocar em TOMEI ou NÃO TOMEI na hora do remédio.
-      </p>
-      <form onSubmit={submit} className="space-y-6" noValidate>
-        <Field
-          id="name"
-          label="Nome do remédio"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <Field
-          id="ativo"
-          label="Princípio ativo (opcional)"
-          value={ativo}
-          onChange={(e) => setAtivo(e.target.value)}
-        />
-        <Field
-          id="dosage"
-          label="Dose (ex.: 50 mg)"
-          value={dosage}
-          onChange={(e) => setDosage(e.target.value)}
-        />
-        <div className="space-y-2">
-          <p className="text-lg font-bold">Quantos comprimidos por vez</p>
-          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
-            <BigButton
-              type="button"
-              variant="outline"
-              aria-label="Menos"
-              onClick={() => setPills(Math.max(0.5, pills - 0.5))}
-            >
-              <Minus aria-hidden />
-            </BigButton>
-            <p className="text-center text-4xl font-bold">{String(pills).replace(".", ",")}</p>
-            <BigButton
-              type="button"
-              variant="outline"
-              aria-label="Mais"
-              onClick={() => setPills(pills + 0.5)}
-            >
-              <Plus aria-hidden />
-            </BigButton>
+      {/* Com o assistente aberto, ele é a tela: o formulário volta quando ele fecha. */}
+      <form onSubmit={submit} className={wizard ? "hidden" : "space-y-4"} noValidate>
+        <section aria-label="O remédio" className={card}>
+          <h2 className="text-xl font-bold">1. O remédio</h2>
+          <Field
+            id="name"
+            label="Nome"
+            placeholder="Ex.: Losartana"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          {/* Lado a lado; com letra grande, um embaixo do outro. */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3">
+            <Field
+              id="dosage"
+              label="Dose"
+              placeholder="Ex.: 50 mg"
+              value={dosage}
+              onChange={(e) => setDosage(e.target.value)}
+            />
+            <div className="space-y-2" role="group" aria-label="Comprimidos por vez">
+              <p className="text-lg font-bold">Por vez</p>
+              <div className="flex min-h-14 items-center justify-between rounded-xl border-2 border-input bg-card">
+                <button
+                  type="button"
+                  aria-label="Menos"
+                  className="press flex size-12 items-center justify-center"
+                  onClick={() => setPills(Math.max(0.5, pills - 0.5))}
+                >
+                  <Minus className="size-7" aria-hidden />
+                </button>
+                <span className="text-2xl font-bold" aria-live="polite">
+                  {String(pills).replace(".", ",")}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Mais"
+                  className="press flex size-12 items-center justify-center"
+                  onClick={() => setPills(pills + 0.5)}
+                >
+                  <Plus className="size-7" aria-hidden />
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-        <Field
-          id="purpose"
-          label="Para que serve (opcional, ex.: pressão)"
-          value={purpose}
-          onChange={(e) => setPurpose(e.target.value)}
-        />
+        </section>
 
-        <fieldset className="space-y-2">
-          <legend className="text-lg font-bold">Tipo de uso</legend>
-          <div className="grid gap-2">
+        <section aria-label="Quando tomar" className={card}>
+          <h2 className="text-xl font-bold">2. Quando tomar</h2>
+          <div
+            role="group"
+            aria-label="Tipo de uso"
+            className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2"
+          >
             {(["continuous", "period", "as_needed"] as const).map((u) => {
               const Icon = USAGE_ICON[u];
               return (
                 <button
                   type="button"
                   key={u}
+                  aria-label={USAGE_LABEL[u]}
                   aria-pressed={uso === u}
-                  className={`${chip(uso === u)} flex items-center gap-3 px-4 py-2 text-left`}
+                  className={`${small(uso === u)} flex min-h-20 flex-col items-center justify-center gap-1`}
                   onClick={() => setUso(u)}
                 >
-                  <Icon className="size-8 shrink-0" aria-hidden />
-                  <span className="leading-tight">
-                    <span className="block text-xl">{USAGE_LABEL[u]}</span>
-                    <span className="block text-base font-semibold">{USAGE_HINT[u]}</span>
-                  </span>
+                  <Icon className="size-7 shrink-0" aria-hidden />
+                  {USAGE_SHORT[u]}
                 </button>
               );
             })}
           </div>
-        </fieldset>
+          {uso === "as_needed" ? (
+            <p className="text-lg">
+              Sem horário fixo. Na Agenda aparece o botão TOMEI AGORA, que anota a hora.
+            </p>
+          ) : null}
 
-        {uso !== "as_needed" ? (
-          <div className="space-y-2">
-            <p className="text-lg font-bold">Quando tomar</p>
-            <div className="grid grid-cols-3 gap-2">
-              {(["daily", "weekdays", "interval"] as const).map((t) => (
-                <button
-                  type="button"
-                  key={t}
-                  className={chip(freq.type === t)}
-                  onClick={() =>
-                    setFreq(
-                      t === "daily"
-                        ? { type: "daily" }
-                        : t === "weekdays"
-                          ? { type: "weekdays", days: [1, 2, 3, 4, 5] }
-                          : { type: "interval", everyHours: 8, firstTime: "06:00" },
-                    )
-                  }
-                >
-                  {t === "daily"
-                    ? "Todo dia"
-                    : t === "weekdays"
-                      ? "Alguns dias"
-                      : "De X em X horas"}
-                </button>
-              ))}
-            </div>
-            {freq.type === "weekdays" ? (
-              <div className="grid grid-cols-7 gap-1">
-                {WEEK.map((d, i) => (
+          {uso === "period" ? (
+            <div className="space-y-2">
+              <p className="text-lg font-bold">Por quantos dias?</p>
+              <div className="grid grid-cols-4 gap-2">
+                {[5, 7, 10, 14].map((d) => (
                   <button
                     type="button"
                     key={d}
-                    className={chip(freq.days.includes(i))}
-                    onClick={() =>
-                      setFreq({
-                        type: "weekdays",
-                        days: freq.days.includes(i)
-                          ? freq.days.filter((x) => x !== i)
-                          : [...freq.days, i],
-                      })
-                    }
+                    aria-label={`${d} dias`}
+                    aria-pressed={end === addDays(start, d - 1)}
+                    className={small(end === addDays(start, d - 1))}
+                    onClick={() => setEnd(addDays(start, d - 1))}
                   >
                     {d}
                   </button>
                 ))}
               </div>
-            ) : null}
-            {freq.type === "interval" ? (
-              <div className="grid grid-cols-2 gap-2">
-                {[4, 6, 8, 12].map((h) => (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3">
+                {startInput}
+                {endInput}
+              </div>
+            </div>
+          ) : null}
+
+          {uso !== "as_needed" ? (
+            <>
+              <div
+                role="group"
+                aria-label="Em quais dias"
+                className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2"
+              >
+                {(["daily", "weekdays", "interval"] as const).map((t) => (
                   <button
                     type="button"
-                    key={h}
-                    className={chip(freq.everyHours === h)}
-                    onClick={() => setFreq({ ...freq, everyHours: h })}
+                    key={t}
+                    aria-pressed={freq.type === t}
+                    className={small(freq.type === t)}
+                    onClick={() =>
+                      setFreq(
+                        t === "daily"
+                          ? { type: "daily" }
+                          : t === "weekdays"
+                            ? { type: "weekdays", days: [1, 2, 3, 4, 5] }
+                            : { type: "interval", everyHours: 8, firstTime: "06:00" },
+                      )
+                    }
                   >
-                    A cada {h}h
+                    {t === "daily" ? "Todo dia" : t === "weekdays" ? "Alguns dias" : "De X em X h"}
                   </button>
                 ))}
-                <label className="col-span-2 text-lg font-bold">
-                  Primeira dose do dia
-                  <select
-                    className="mt-1 min-h-14 w-full rounded-xl border-2 bg-card px-3 text-lg"
-                    value={freq.firstTime}
-                    onChange={(e) => setFreq({ ...freq, firstTime: e.target.value })}
-                  >
-                    {COMMON_TIMES.map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                </label>
               </div>
-            ) : freq.type !== "as_needed" ? (
-              <div className="space-y-2">
-                <p className="text-lg">Horários:</p>
-                <div className="grid grid-cols-5 gap-1">
-                  {COMMON_TIMES.map((t) => (
+              {freq.type === "weekdays" ? (
+                <div className="grid grid-cols-7 gap-1">
+                  {WEEK.map((d, i) => (
                     <button
                       type="button"
-                      key={t}
-                      className={chip(times.includes(t))}
+                      key={d}
+                      className={chip(freq.days.includes(i))}
                       onClick={() =>
-                        setTimes(times.includes(t) ? times.filter((x) => x !== t) : [...times, t])
+                        setFreq({
+                          type: "weekdays",
+                          days: freq.days.includes(i)
+                            ? freq.days.filter((x) => x !== i)
+                            : [...freq.days, i],
+                        })
                       }
                     >
-                      {t.replace(":00", "h")}
+                      {d}
                     </button>
                   ))}
                 </div>
-                {otherOpen ? (
-                  <div className="space-y-3 rounded-2xl border-2 p-3">
-                    <EasyTime label="Outro horário" value={other} onChange={setOther} />
-                    <div className="grid grid-cols-2 gap-2">
-                      <BigButton
-                        type="button"
-                        variant="secondary"
-                        disabled={!other}
-                        onClick={() => {
-                          if (other && !times.includes(other)) setTimes([...times, other]);
-                          setOther("");
-                          setOtherOpen(false);
-                        }}
-                      >
-                        Adicionar {other ? other.replace(":", "h").replace("h00", "h") : ""}
-                      </BigButton>
-                      <BigButton
-                        type="button"
-                        variant="outline"
-                        onClick={() => {
-                          setOther("");
-                          setOtherOpen(false);
-                        }}
-                      >
-                        Cancelar
-                      </BigButton>
-                    </div>
-                  </div>
-                ) : (
-                  <BigButton type="button" variant="outline" onClick={() => setOtherOpen(true)}>
-                    <Clock aria-hidden /> Outro horário
-                  </BigButton>
-                )}
-                {times
-                  .filter((t) => !COMMON_TIMES.includes(t))
-                  .map((t) => (
+              ) : null}
+              {freq.type === "interval" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {[4, 6, 8, 12].map((h) => (
                     <button
                       type="button"
-                      key={t}
-                      className={`${chip(true)} mr-2 px-3`}
-                      onClick={() => setTimes(times.filter((x) => x !== t))}
+                      key={h}
+                      className={chip(freq.everyHours === h)}
+                      onClick={() => setFreq({ ...freq, everyHours: h })}
                     >
-                      {t} ✕
+                      A cada {h}h
                     </button>
                   ))}
+                  <label className="col-span-2 text-lg font-bold">
+                    Primeira dose do dia
+                    <select
+                      className="mt-1 min-h-14 w-full rounded-xl border-2 bg-card px-3 text-lg"
+                      value={freq.firstTime}
+                      onChange={(e) => setFreq({ ...freq, firstTime: e.target.value })}
+                    >
+                      {COMMON_TIMES.map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : freq.type !== "as_needed" ? (
+                <div className="space-y-2">
+                  <p className="text-lg font-bold">Horários</p>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[
+                      ...COMMON_TIMES,
+                      ...times.filter((t) => !COMMON_TIMES.includes(t)).sort(),
+                    ].map((t) => (
+                      <button
+                        type="button"
+                        key={t}
+                        aria-pressed={times.includes(t)}
+                        className={small(times.includes(t))}
+                        onClick={() =>
+                          setTimes(times.includes(t) ? times.filter((x) => x !== t) : [...times, t])
+                        }
+                      >
+                        {t.replace(":00", "h").replace(":", "h")}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      aria-label="Outro horário"
+                      aria-expanded={otherOpen}
+                      className={`${small(false)} col-span-2 flex items-center justify-center gap-1 border-dashed`}
+                      onClick={() => setOtherOpen(!otherOpen)}
+                    >
+                      <Clock className="size-5" aria-hidden /> Outro
+                    </button>
+                  </div>
+                  {otherOpen ? (
+                    <div className="space-y-3 rounded-2xl border-2 p-3">
+                      <EasyTime label="Outro horário" value={other} onChange={setOther} />
+                      <div className="grid grid-cols-2 gap-2">
+                        <BigButton
+                          type="button"
+                          variant="secondary"
+                          disabled={!other}
+                          onClick={() => {
+                            if (other && !times.includes(other)) setTimes([...times, other]);
+                            setOther("");
+                            setOtherOpen(false);
+                          }}
+                        >
+                          Adicionar {other ? other.replace(":", "h").replace("h00", "h") : ""}
+                        </BigButton>
+                        <BigButton
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setOther("");
+                            setOtherOpen(false);
+                          }}
+                        >
+                          Cancelar
+                        </BigButton>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </section>
+
+        <section className="rounded-2xl border-2 bg-card">
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            aria-controls="med-more"
+            onClick={() => setMoreOpen(!moreOpen)}
+            className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-xl font-bold">Mais detalhes</span>
+              <span className="block truncate text-base text-muted-foreground">
+                {[ativo, purpose, stock && `${stock} em casa`, doctor, obs]
+                  .filter(Boolean)
+                  .join(" · ") || "Para que serve, estoque, médico, observação"}
+              </span>
+            </span>
+            {moreOpen ? (
+              <ChevronUp className="size-8 shrink-0" aria-hidden />
+            ) : (
+              <ChevronDown className="size-8 shrink-0" aria-hidden />
+            )}
+          </button>
+          <div id="med-more" className={moreOpen ? "space-y-3 border-t-2 p-3" : "hidden"}>
+            <Field
+              id="purpose"
+              label="Para que serve"
+              placeholder="Ex.: pressão"
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value)}
+            />
+            <Field
+              id="obs"
+              label="Observação"
+              placeholder="Ex.: depois de comer"
+              value={obs}
+              onChange={(e) => setObs(e.target.value)}
+            />
+            <Field
+              id="ativo"
+              label="Princípio ativo"
+              value={ativo}
+              onChange={(e) => setAtivo(e.target.value)}
+            />
+            <Field
+              id="doctor"
+              label="Médico que receitou"
+              value={doctor}
+              onChange={(e) => setDoctor(e.target.value)}
+            />
+            <Field
+              id="stock"
+              type="number"
+              inputMode="numeric"
+              label="Comprimidos em casa"
+              value={stock}
+              onChange={(e) => setStock(e.target.value)}
+            />
+            {uso !== "period" ? (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3">
+                {startInput}
+                {uso === "as_needed" ? endInput : null}
               </div>
             ) : null}
           </div>
-        ) : (
-          <p className="rounded-xl border-2 p-3 text-lg">
-            Sem horário fixo. Na Agenda vai aparecer o botão TOMEI AGORA, que anota a hora.
-          </p>
-        )}
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-2">
-            <label htmlFor="start" className="block text-lg font-bold">
-              Começa em
-            </label>
-            <input
-              id="start"
-              type="date"
-              className={input}
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-            />
-          </div>
-          {uso !== "continuous" ? (
-            <div className="space-y-2">
-              <label htmlFor="end" className="block text-lg font-bold">
-                {uso === "period" ? "Termina em" : "Termina em (opcional)"}
-              </label>
-              <input
-                id="end"
-                type="date"
-                className={input}
-                value={end}
-                min={start}
-                onChange={(e) => setEnd(e.target.value)}
-              />
-            </div>
-          ) : (
-            <p className="self-end pb-3 text-lg font-semibold">Sem data para acabar</p>
-          )}
-        </div>
-        {uso === "period" ? (
-          <div className="grid grid-cols-4 gap-2">
-            {[5, 7, 10, 14].map((d) => (
-              <button
-                type="button"
-                key={d}
-                className={chip(end === addDays(start, d - 1))}
-                onClick={() => setEnd(addDays(start, d - 1))}
-              >
-                {d} dias
-              </button>
-            ))}
-          </div>
-        ) : null}
-        <Field
-          id="stock"
-          type="number"
-          inputMode="numeric"
-          label="Comprimidos em casa (opcional)"
-          value={stock}
-          onChange={(e) => setStock(e.target.value)}
-        />
-        <Field
-          id="doctor"
-          label="Médico que receitou (opcional)"
-          value={doctor}
-          onChange={(e) => setDoctor(e.target.value)}
-        />
-        <Field
-          id="obs"
-          label="Observação (opcional, ex.: depois de comer)"
-          value={obs}
-          onChange={(e) => setObs(e.target.value)}
-        />
-        <p className="rounded-xl border-2 p-3 text-base">
-          O Cuidar+ nunca muda dose ou horário. Siga sempre a receita do médico.
-        </p>
+        </section>
         {err ? <ErrorBox>{err}</ErrorBox> : null}
         <BigButton type="submit" loading={save.isPending}>
           Salvar remédio
         </BigButton>
+        <p className="text-center text-base text-muted-foreground">
+          O Cuidar+ nunca muda dose ou horário. Siga sempre a receita do médico.
+        </p>
       </form>
       <p className="sr-only">{freq.type === "weekdays" ? rruleFor(freq) : ""}</p>
     </Screen>
