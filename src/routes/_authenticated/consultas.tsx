@@ -1099,6 +1099,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
         <DoctorPicker
           appts={all}
           value={doctor}
+          next="Salvar e registrar consulta"
           onPick={(d) => {
             setDoctor(d.name);
             setSpecialty(d.specialty ?? "");
