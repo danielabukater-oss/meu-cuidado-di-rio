@@ -4,6 +4,7 @@ import { Check, Pencil, Plus, RotateCcw, SkipForward, Undo2, X } from "lucide-re
 import { BigButton, ErrorBox } from "@/components/big-ui";
 import { ListenButton } from "@/components/listen-button";
 import { isSpeechSupported, speak, stopSpeaking, useSpeech } from "@/lib/use-speech";
+import { useWizardOpen } from "@/lib/voice-here";
 import { setPendingSpeech, takePendingSpeech } from "@/lib/voice-pending";
 import { normalize } from "@/lib/voice-parser";
 import { parseCommand } from "@/lib/voice-tools";
@@ -52,6 +53,7 @@ export function VoiceWizard({
   onFinish: () => string | void | Promise<string | void>;
   onClose: () => void;
 }) {
+  useWizardOpen();
   const navigate = useNavigate();
   const [values, setValues] = useState<Values>(() =>
     Object.fromEntries(
@@ -64,6 +66,7 @@ export function VoiceWizard({
   const [askId, setAskId] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [guessed, setGuessed] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [typed, setTyped] = useState("");
@@ -75,6 +78,7 @@ export function VoiceWizard({
   const half = useRef(""); // resposta que veio pela metade
   const history = useRef<string[]>([]);
   const quiet = useRef(0);
+  const guess = useRef(new Set<string>()); // campos supostos pelo app
   const busy = useRef(false);
   const warned = useRef("");
 
@@ -109,17 +113,34 @@ export function VoiceWizard({
         continue;
       }
       next[id] = v;
+      guess.current.delete(id);
       props.current.onValue(id, v);
     }
     now.current = { ...now.current, values: next };
     setValues(next);
+    setGuessed([...guess.current]);
     return problem;
+  };
+
+  /** Supõe o que não foi dito. A pessoa vê a sugestão no resumo e pode mudar. */
+  const suppose = () => {
+    for (const s of props.current.steps) {
+      if (!s.assume || !applies(s) || has(s)) continue;
+      const v = s.assume(now.current.values);
+      if (v === undefined) continue;
+      put({ [s.id]: v });
+      guess.current.add(s.id);
+    }
+    setGuessed([...guess.current]);
   };
 
   const summary = () =>
     props.current.steps
       .filter((s) => applies(s) && has(s))
-      .map((s) => `${s.label}: ${showValue(s, now.current.values[s.id] ?? "")}`)
+      .map(
+        (s) =>
+          `${s.label}: ${showValue(s, now.current.values[s.id] ?? "")}${guess.current.has(s.id) ? ", sugestão minha" : ""}`,
+      )
       .join(". ");
 
   const ask = (s: WizardStep, before = "") => {
@@ -137,6 +158,7 @@ export function VoiceWizard({
   };
   /** Falta algo obrigatório? Pergunta. Senão, mostra o resumo. */
   const next = (before = "") => {
+    suppose();
     const s = props.current.steps.find(
       (x) => !isOptional(x, now.current.values) && applies(x) && !has(x),
     );
@@ -428,7 +450,10 @@ export function VoiceWizard({
                 className="mod-tint flex items-center justify-between gap-2 rounded-2xl p-3"
               >
                 <span className="min-w-0">
-                  <span className="block text-base font-bold text-muted-foreground">{s.label}</span>
+                  <span className="block text-base font-bold text-muted-foreground">
+                    {s.label}
+                    {guessed.includes(s.id) ? " · sugestão" : ""}
+                  </span>
                   <span className="block break-words text-xl font-bold">
                     {showValue(s, values[s.id] ?? "")}
                   </span>

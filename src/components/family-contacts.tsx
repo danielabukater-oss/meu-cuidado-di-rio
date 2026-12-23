@@ -13,6 +13,7 @@ import { BigButton, ErrorBox, Field, Success, bigBtn } from "@/components/big-ui
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type WizardStep, type WizardValue } from "@/components/voice-wizard";
 import { parsePhone, phoneDigits } from "@/lib/voice-tools";
+import { useVoiceHere } from "@/lib/voice-here";
 import { cleanText, fillContact } from "@/lib/voice-fill";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
@@ -59,6 +60,7 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
   const { save, remove } = useSave("emergency_contacts");
   const [adding, setAdding] = useState(!!voz);
   const [wizard, setWizard] = useState(!!voz);
+  useVoiceHere(adding ? { to: "/familia", open: () => setWizard(true) } : null);
   const [name, setName] = useState("");
   const [relation, setRelation] = useState("");
   const [phone, setPhone] = useState("");
@@ -234,16 +236,7 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
                 onFinish={salvar}
                 onClose={() => setWizard(false)}
               />
-            ) : (
-              <BigButton
-                type="button"
-                variant="primary"
-                className="min-h-16 text-xl"
-                onClick={() => setWizard(true)}
-              >
-                <Mic aria-hidden /> Cadastrar falando
-              </BigButton>
-            )}
+            ) : null}
             <form onSubmit={add} className="space-y-4" noValidate>
               <p className="text-lg">Para o familiar preencher.</p>
               {hasContacts ? (

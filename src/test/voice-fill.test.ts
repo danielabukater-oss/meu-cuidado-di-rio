@@ -12,6 +12,8 @@ import {
   normalizeDose,
   parseSpokenMoney,
 } from "@/lib/voice-fill";
+import { takenAt, takenNames } from "@/lib/voice-fill";
+import { canonDrug } from "@/lib/voice-drugs";
 import { ACTS } from "@/lib/activities";
 
 const NOW = new Date(2026, 11, 23, 10, 0); // quarta
@@ -103,6 +105,40 @@ describe("doses de hoje", () => {
   for (const [t, w] of cases) it(t, () => expect(fillDoses(t, L)).toEqual(w));
 });
 
+describe("remédio tomado sem cadastro, nome abreviado", () => {
+  const cases: [string, string[]][] = [
+    ["eu tomei o ivermectina", ["Ivermectina"]],
+    ["tomei ivermec", ["Ivermectina"]],
+    ["eu tenho um remédio eu tomei o ivermec agora", ["Ivermectina"]],
+    ["acabei de tomar um losart e uma dipirona", ["Losartana", "Dipirona"]],
+    ["tomei ivermectina seis miligramas ontem às oito da noite", ["Ivermectina"]],
+    ["tomei amoxi para infecção", ["Amoxicilina"]],
+    ["não tomei a dipirona", []],
+    ["tomei dipirona mas não tomei a losartana", ["Dipirona"]],
+    ["tomei o da pressão", []],
+    ["já tomei todos os remédios", []],
+    ["tomei certinho hoje cedo", []],
+    ["tomei hidro", ["Hidro"]],
+    ["tomei chá de camomila", ["Chá de camomila"]],
+  ];
+  for (const [t, w] of cases)
+    it(t, () =>
+      expect(takenNames(t).map((x) => x.toLowerCase())).toEqual(w.map((x) => x.toLowerCase())),
+    );
+  it("quando", () => {
+    expect(takenAt("tomei ivermectina", NOW)).toBeUndefined();
+    expect(takenAt("tomei ontem às oito da noite", NOW)).toBe("2026-12-22T20:00");
+    expect(takenAt("tomei às nove", NOW)).toBe("2026-12-23T09:00");
+  });
+  it("não troca um remédio por outro quando há dúvida", () => {
+    for (const x of ["hidro", "predni", "meto", "cloro", "nime", "carro", "comida"].filter(
+      (y) => y !== "nime",
+    ))
+      expect(canonDrug(x)).toBeUndefined();
+    expect(canonDrug("nimesu")).toBe("nimesulida");
+  });
+});
+
 describe("consulta", () => {
   const tags = [{ value: "exames", label: "Levar exames" }];
   const f = (t: string) => fillAppointment(t, NOW, tags, []);
@@ -176,7 +212,12 @@ describe("como estou", () => {
       forca: 3,
     });
   });
-  it("não inventa a força", () =>
+  it("muita dor = nível mais alto; um pouco = leve", () => {
+    expect(fillSymptoms("tô com muita dor de cabeça", S, [], W)["forca"]).toBe(5);
+    expect(fillSymptoms("um pouco de tontura", S, [], W)["forca"]).toBe(2);
+    expect(fillSymptoms("tontura mas não é muito forte", S, [], W)["forca"]).toBe(2);
+  });
+  it("sem dizer a força, quem supõe é o assistente", () =>
     expect(fillSymptoms("estou com tontura", S, [], W)).toEqual({ sintomas: ["Tontura"] }));
   it("medições", () => {
     expect(fillVitals("minha pressão deu quinze por nove e a glicose cento e dez")).toEqual({

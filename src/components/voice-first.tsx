@@ -4,6 +4,7 @@ import { ErrorBox } from "@/components/big-ui";
 import { ListenButton } from "@/components/listen-button";
 import { speak, useSpeech } from "@/lib/use-speech";
 import { classifyEmergency, normalize } from "@/lib/voice-parser";
+import { hereFor, useHasWizard } from "@/lib/voice-here";
 import { setPendingSpeech } from "@/lib/voice-pending";
 import { parseCommand, routeVoice } from "@/lib/voice-tools";
 
@@ -22,6 +23,7 @@ export function VoiceFirst({
   onText?: (text: string) => boolean;
 }) {
   const navigate = useNavigate();
+  const hasWizard = useHasWizard();
   const [msg, setMsg] = useState<string | null>(null);
   const before = useRef("");
   const tries = useRef(0);
@@ -29,6 +31,12 @@ export function VoiceFirst({
   const open = (text: string) => {
     if (onText?.(text)) return true;
     const r = routeVoice(text);
+    const here = hereFor(r, text);
+    if (here) {
+      setPendingSpeech(text);
+      here.open();
+      return true;
+    }
     if (!r) return false;
     if (r.search?.["voz"] || (r.to === "/sos" && isUrgent(text))) setPendingSpeech(text);
     speak(r.say);
@@ -46,7 +54,8 @@ export function VoiceFirst({
       return;
     }
     const joined = before.current ? [`${before.current} ${text}`] : [];
-    for (const t of [...joined, text, ...alts])
+    const all = [...joined, text, ...alts];
+    for (const t of [...all.filter((x) => routeVoice(x)), ...all])
       if (open(t)) {
         before.current = "";
         tries.current = 0;
@@ -68,7 +77,7 @@ export function VoiceFirst({
   const startRef = useRef(start);
   startRef.current = start;
 
-  if (!supported) return null;
+  if (!supported || hasWizard) return null;
   return (
     <div className="mb-5 space-y-2">
       <ListenButton

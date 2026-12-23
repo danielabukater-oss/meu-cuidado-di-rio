@@ -2,7 +2,8 @@
 // oito da manhã e oito da noite, para pressão". Cada função devolve só o que foi dito; o que
 // faltar, o assistente pergunta. Funções puras (testes em src/test/voice-fill.test.ts).
 
-import { closest, correctWords } from "@/lib/voice-fuzzy";
+import { canonDrug, matchWord } from "@/lib/voice-drugs";
+import { correctWords } from "@/lib/voice-fuzzy";
 import { collapseFixes, digitize, normalize, scanTimes, wordToNum } from "@/lib/voice-parser";
 import {
   parseChoice,
@@ -71,10 +72,6 @@ const COMMON =
 
 // ---------- Remédio ----------
 
-const DRUGS =
-  "losartana enalapril captopril anlodipino atenolol propranolol carvedilol metoprolol bisoprolol valsartana olmesartana candesartana hidroclorotiazida furosemida espironolactona clortalidona indapamida metformina glibenclamida gliclazida glimepirida dapagliflozina empagliflozina sitagliptina insulina sinvastatina atorvastatina rosuvastatina omeprazol pantoprazol esomeprazol ranitidina domperidona levotiroxina puran dipirona paracetamol ibuprofeno nimesulida diclofenaco cetoprofeno amoxicilina azitromicina cefalexina ciprofloxacino prednisona prednisolona dexametasona loratadina desloratadina cetirizina fluoxetina sertralina escitalopram citalopram amitriptilina clonazepam alprazolam diazepam zolpidem quetiapina donepezila memantina pregabalina gabapentina varfarina rivaroxabana apixabana clopidogrel aspirina salbutamol budesonida alopurinol colchicina alendronato vitamina tansulosina finasterida nifedipino hidralazina clonidina lorazepam bromazepam lamotrigina carbamazepina clobazam olanzapina risperidona cinarizina metoclopramida bromoprida amiodarona digoxina metildopa doxazosina glipizida fluvoxamina azatioprina levocetirizina topiramato lisinopril ramipril hidroxizina hidroxicloroquina".split(
-    " ",
-  );
 const MED_SKIP = set(
   `${COMMON} cadastrar cadastra cadastre cadastro adicionar adiciona colocar coloca coloque incluir inclui bota botar registrar registra anotar anota comecei comecar tomar tomo toma tomando usar uso remedio remedios remedinho medicamento comprimido comprimidos capsula capsulas gota gotas chama chamado chamada nome dose cada vez vezes todo todos continuo periodo quando precisar sempre mg ml mcg g miligrama miligramas grama gramas medico receitou passou mandou durante casa caixa estoque`,
 );
@@ -222,7 +219,7 @@ export function fillMed(text: string): Filled {
     name = name
       .split(" ")
       .map((w) => {
-        const c = closest(normalize(w), DRUGS);
+        const c = canonDrug(normalize(w));
         return c ? cap(c) : w;
       })
       .join(" ")
@@ -233,17 +230,28 @@ export function fillMed(text: string): Filled {
 }
 
 const DOSE_SKIP = set(
-  `${COMMON} tomei tomou tomar tomo tomando remedio remedios remedinho remedinhos comprimido comprimidos medicamento medicamentos todos todas tudo ambos menos mas porem esqueci esqueceu nenhum nenhuma nada todinhos certinho direitinho cedo almoco jantar cafe cada anotar anota marcar marca registrar daqui pouco hora horario meu`,
+  `${COMMON} tomei tomou tomar tomo tomando remedio remedios remedinho remedinhos comprimido comprimidos medicamento medicamentos todos todas tudo ambos menos mas porem esqueci esqueceu nenhum nenhuma nada todinhos certinho direitinho cedo almoco jantar cafe cada anotar anota marcar marca registrar daqui pouco hora horario meu acabei acabou mg mcg ml miligrama miligramas grama gramas gotas gota capsula capsulas chama chamado chamada nome dose`,
 );
 
 /** "tomei a losartana mas não tomei a metformina" / "tomei todos". Chave = id da dose. */
 export function fillDoses(
   text: string,
-  list: { id: string; name: string; /** só quando precisar */ extra?: boolean }[],
+  list: {
+    id: string;
+    name: string;
+    /** Outras palavras que valem para ele (princípio ativo). */
+    words?: string[];
+    /** Só entra quando a pessoa cita o nome. */
+    extra?: boolean;
+  }[],
 ): Filled {
   const out: Filled = {};
-  const vocab = list.flatMap((d) => normalize(d.name).split(" "));
-  const t = correctWords(normalize(text.replace(/[,.;]+/g, " ¦ ")).replace(/¦/g, "|"), vocab);
+  const vocab = list.flatMap((d) => [...normalize(d.name).split(" "), ...(d.words ?? [])]);
+  const t = normalize(text.replace(/[,.;]+/g, " ¦ "))
+    .replace(/¦/g, "|")
+    .split(" ")
+    .map((w) => (DOSE_SKIP.has(w) ? w : (matchWord(w, vocab) ?? w)))
+    .join(" ");
   if (/\b(ainda nao|mais tarde|daqui a pouco|vou tomar|depois eu)\b/.test(t)) return out;
   const parts = t.split(/ (?:\||mas|porem|so que) | e (?=(?:nao|ja|tomei|esqueci)\b)/);
   let said: boolean | undefined;
@@ -258,7 +266,8 @@ export function fillDoses(
     if (said === undefined) continue;
     for (const d of list) {
       const first = normalize(d.name).split(" ")[0] ?? "";
-      if (first && new RegExp(`\\b${first}\\b`).test(p)) {
+      const keys = [first, ...(d.words ?? [])].filter(Boolean);
+      if (keys.some((k) => ` ${p} `.includes(` ${k} `))) {
         out[d.id] = said;
         named = true;
       }
@@ -275,6 +284,63 @@ export function fillDoses(
       for (const d of list) if (!d.extra && !(d.id in out)) out[d.id] = all ? v : (said ?? v);
   }
   return out;
+}
+
+/**
+ * Remédios que a pessoa disse que tomou, mesmo sem cadastro: "tomei ivermec e dipirona" →
+ * ["Ivermectina", "Dipirona"]. `answer`: resposta à pergunta "qual remédio?" (sem o "tomei").
+ */
+export function takenNames(text: string, answer = false): string[] {
+  const out: string[] = [];
+  let said = answer;
+  const parts = fixTaken(text)
+    .replace(/\b(?:para|pra|por causa d[aeo]) .*$/i, "")
+    .split(/\s*[,.;]+\s*|\s+(?:mas|por[ée]m|e)\s+/i);
+  for (const p of parts) {
+    const n = normalize(p);
+    if (/\b(nao|esqueci|faltou|menos)\b/.test(n) && !/\bnao (?:me )?esqueci\b/.test(n))
+      said = false;
+    else if (/\b(tomei|tomou|tomar)\b/.test(n)) said = true;
+    if (!said) continue;
+    const name = nameFrom(p, DOSE_SKIP, MED_GLUE);
+    // "O da pressão" diz para que serve, não o nome.
+    if (!name || PURPOSES.some(([re]) => re.test(normalize(name))) || /^dor\b/i.test(name))
+      continue;
+    const full = name
+      .split(" ")
+      .map((w) => {
+        const c = canonDrug(normalize(w));
+        return c ? cap(c) : w;
+      })
+      .join(" ");
+    if (!out.includes(full)) out.push(full);
+  }
+  return out;
+}
+/** "tomei losartana, não, dipirona" → vale a última. */
+const fixTaken = (t: string) =>
+  t.replace(
+    /\b(tomei|tomou)\b(?:(?!\btomei\b).)*?,?\s+(?:n[ãa]o|quer dizer|ali[áa]s|ou melhor),?\s+(?!tom)(?:foi |[ée] )?/i,
+    "$1 ",
+  );
+
+/** Remédio cadastrado citado pelo motivo: "tomei o da pressão". */
+export function purposeOf(text: string): string | undefined {
+  const t = normalize(text);
+  if (!/\b(d[aeo]|para|pra)\b/.test(t)) return undefined;
+  return PURPOSES.find(([re]) => re.test(t))?.[1];
+}
+
+/** Quando tomou: "ontem às oito", "às nove". Sem dizer = agora. Nunca no futuro. */
+export function takenAt(text: string, now: Date): string | undefined {
+  const t = normalize(text);
+  const back = /\banteontem\b/.test(t) ? 2 : /\bontem\b/.test(t) ? 1 : 0;
+  const h = scanTimes(text, { strict: true, single: true })[0];
+  if (!back && !h) return undefined;
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+  d.setHours(h?.hour ?? now.getHours(), h?.minute ?? now.getMinutes());
+  const at = d.getTime() > now.getTime() ? now : d;
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
 // ---------- Consulta ----------
@@ -439,9 +505,11 @@ export function parseStrength(text: string): number | undefined {
   const t = collapseFixes(digitize(text)).replace(/\bde 0 a 5\b/g, " ");
   const nums = t.match(/\b\d+\b/g);
   if (nums) return Number(nums.at(-1));
-  if (/\b(insuportavel|fortissim|horrivel|terrivel|demais|muito forte|pior|maximo)/.test(t))
+  if (/\bnao (?:e |esta |ta |estou com |to com )?(?:muit[oa]|tao|forte)\b/.test(t)) return 2;
+  // "Muita dor" = o nível mais alto.
+  if (/\b(insuportavel|fortissim|horrivel|terrivel|demais|muit[oa]|bastante|pior|maximo)/.test(t))
     return 5;
-  if (/\b(forte|bastante|muito|muita)\b/.test(t)) return 4;
+  if (/\bforte\b/.test(t)) return 4;
   if (/\b(medi[oa]|mais ou menos|moderad|razoavel)/.test(t)) return 3;
   if (/\b(pouquinho|levinh|bem pouco|bem leve|quase nada)/.test(t)) return 1;
   if (/\b(leve|fraca|fraco|pouco|pouca)\b/.test(t)) return 2;

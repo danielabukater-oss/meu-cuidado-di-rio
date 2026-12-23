@@ -28,13 +28,7 @@ function RedeDeApoio() {
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ v: "exportar" }} replace />;
   const tab = v === "emergencia" ? "emergencia" : "familia";
   return (
-    <Screen
-      title="Rede de Apoio"
-      back
-      mod="familia"
-      icon={Users}
-      voice={!(tab === "familia" && !!voz)}
-    >
+    <Screen title="Rede de Apoio" back mod="familia" icon={Users}>
       {tab === "familia" ? <FamilyContacts key={voz} voz={!!voz} /> : null}
       {tab === "emergencia" ? <Emergencia /> : null}
     </Screen>

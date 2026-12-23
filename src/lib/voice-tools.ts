@@ -9,6 +9,7 @@ import {
   scanTimes,
   wordToNum,
 } from "@/lib/voice-parser";
+import { hasDrug } from "@/lib/voice-drugs";
 import { correctWords } from "@/lib/voice-fuzzy";
 
 export type Option = { value: string; label: string; aliases?: string[] };
@@ -420,10 +421,18 @@ export function routeVoice(text: string): VoiceRoute | undefined {
       return { to: "/remedios", search: { v: "hoje", voz: 1 }, say: "Abrindo os remédios de hoje" };
     return { to: "/remedios", say: "Abrindo os seus remédios" };
   }
-  if (/\b(tomei|esqueci de tomar)\b/.test(t) && !/\b(cafe|banho|agua|sol)\b/.test(t))
+  if (
+    /\b(tomei|tomou|acabei de tomar|esqueci de tomar)\b/.test(t) &&
+    !/\b(cafe|banho|agua|sol)\b/.test(t)
+  )
     return { to: "/remedios", search: { v: "hoje", voz: 1 }, say: "Vamos anotar os remédios" };
   if (/\d ?(mg|ml|mcg)\b|\b(miligrama|gotas|comprimido)/.test(digitize(t)))
     return { to: "/remedios", search: { v: "novo", voz: 1 }, say: "Vamos cadastrar o remédio" };
+  // "Tomo ivermectina", "cadastrar losartana", ou só o nome do remédio.
+  if (hasDrug(normalize(text)))
+    return add || /\b(tomo|toma|tomar|tomando|uso|tenho)\b/.test(t)
+      ? { to: "/remedios", search: { v: "novo", voz: 1 }, say: "Vamos cadastrar o remédio" }
+      : { to: "/remedios", search: { v: "hoje", voz: 1 }, say: "Vamos anotar os remédios" };
   if (/\bexames?\b/.test(t) && !/\b(consulta|marcar|agendar|levar)\b/.test(t))
     return { to: "/exames", say: "Abrindo os exames" };
   if (MEASURE.test(t) && !/\b(marca\w*|agenda\w*)\b/.test(t))
@@ -443,6 +452,13 @@ export function routeVoice(text: string): VoiceRoute | undefined {
         to: "/consultas",
         search: { v: "registrar", voz: 1 },
         say: "Vamos registrar a consulta",
+      };
+    // "Cadastrar médico doutor Paulo, cardiologista": sem falar em consulta.
+    if (/\b(cadastr\w*|adicion\w*)\b/.test(t) && !/\bconsulta/.test(t))
+      return {
+        to: "/consultas",
+        search: { v: "medico", voz: 1 },
+        say: "Vamos cadastrar o médico",
       };
     if (/\b(marca\w*|agenda\w*|nova|tenho|preciso|quero ir|vou)\b/.test(t))
       return { to: "/consultas", search: { v: "nova", voz: 1 }, say: "Vamos marcar a consulta" };

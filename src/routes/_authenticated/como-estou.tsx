@@ -21,6 +21,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
+import { useVoiceHere } from "@/lib/voice-here";
 import { fillSymptoms, fillVitals, parseStrength, VITAL_RANGE } from "@/lib/voice-fill";
 import { parseMeasure, parsePressure } from "@/lib/voice-tools";
 import { isMissing, useList, useSave } from "@/lib/db";
@@ -192,6 +193,7 @@ function Sentir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => 
     setWizardState(open);
     onWizard(open);
   };
+  useVoiceHere({ to: "/como-estou", v: "sentir", open: () => setWizard(true) });
   useEffect(() => {
     if (voz) setWizard(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -365,6 +367,8 @@ function SymptomForm({
       kind: "number",
       ask: "De zero a cinco, quanto está forte? Zero é nada, cinco é muito forte.",
       when: (v) => !isWell(v),
+      // Não disse a força: supõe médio.
+      assume: () => 3,
       parse: parseStrength,
       show: (v) => `${v} de 5`,
       check: (v) =>
@@ -435,10 +439,6 @@ function SymptomForm({
           }}
           onClose={() => setWizard(false)}
         />
-      ) : setWizard ? (
-        <BigButton className="min-h-16 text-xl" onClick={() => setWizard(true)}>
-          <Mic aria-hidden /> Contar falando
-        </BigButton>
       ) : null}
 
       <section className="space-y-2">
@@ -1131,6 +1131,15 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
     onWizard(open);
   };
   const spoken = useRef<Values>({});
+  useVoiceHere({
+    to: "/como-estou",
+    v: "medir",
+    open: () => {
+      spoken.current = {};
+      setMsg(null);
+      setWizard(true);
+    },
+  });
   const { save, upsert } = useSave("vital_signs");
   const list = useList<VitalRow>("vital_signs", { order: "medido_em", limit: 500 });
   const [kind, setKind] = useState<(typeof VITAL_FORM)[number] | null>(null);
@@ -1265,17 +1274,6 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
           onFinish={saveSpoken}
           onClose={() => setWizard(false)}
         />
-      ) : !kind ? (
-        <BigButton
-          className="min-h-16 text-xl"
-          onClick={() => {
-            spoken.current = {};
-            setMsg(null);
-            setWizard(true);
-          }}
-        >
-          <Mic aria-hidden /> Anotar falando
-        </BigButton>
       ) : null}
       {wizard ? null : !kind ? (
         <>

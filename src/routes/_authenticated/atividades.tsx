@@ -24,6 +24,7 @@ import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/component
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
 import { PeriodBar } from "@/components/health-history-ui";
+import { useVoiceHere } from "@/lib/voice-here";
 import {
   VoiceWizard,
   type Values,
@@ -113,7 +114,7 @@ function Atividades() {
   const tab: ActTab =
     voz || v === "fiz" ? "marcar" : v === "marcar" || v === "historico" ? v : "proximos";
   return (
-    <Screen title={TITLE} back mod="atividades" icon={Footprints} voice={tab !== "marcar"}>
+    <Screen title={TITLE} back mod="atividades" icon={Footprints}>
       {tab === "historico" ? (
         <Historico />
       ) : tab === "marcar" ? (
@@ -379,6 +380,7 @@ function Proximos() {
 function MarcarTab({ voz, fiz }: { voz: boolean; fiz: boolean }) {
   const q = useList<Activity>("activities", { order: "starts_at", ascending: true, all: true });
   const [mode, setMode] = useState<null | "form" | "voz" | "fiz">(fiz ? "fiz" : voz ? "voz" : null);
+  useVoiceHere(mode ? null : { to: "/atividades", open: () => setMode("voz") });
   const [openPend, setOpenPend] = useState(true);
   const [openNext, setOpenNext] = useState(false);
   const now = new Date();
@@ -400,14 +402,6 @@ function MarcarTab({ voz, fiz }: { voz: boolean; fiz: boolean }) {
       {mode === "form" ? (
         <AgendarForm key="form" voz={false} onCancel={() => setMode(null)} />
       ) : null}
-      <button
-        type="button"
-        aria-expanded={mode === "voz"}
-        className={big(mode === "voz")}
-        onClick={() => toggle("voz")}
-      >
-        <Mic aria-hidden /> Marcar falando
-      </button>
       {mode === "voz" ? <AgendarForm key="voz" voz onCancel={() => setMode(null)} /> : null}
       <button
         type="button"
@@ -501,6 +495,8 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState<Activity | null>(null);
   const [wizard, setWizard] = useState(voz);
+  useVoiceHere({ to: "/atividades", v: "marcar", open: () => setWizard(true) });
+
   useEffect(() => {
     if (voz) setWizard(true);
   }, [voz]);
@@ -547,6 +543,14 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
       label: "Dia",
       words: ["data"],
       kind: "text",
+      // Sem dia: hoje, se o horário ainda vai chegar; senão amanhã.
+      assume: (v) => {
+        const h = Array.isArray(v["time"]) ? (v["time"][0] ?? "") : "";
+        const d = new Date();
+        const later =
+          `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` < h;
+        return (later ? days[0] : days[1])?.key;
+      },
       ask: "Que dia? Hoje, amanhã, ou outro dia?",
       parse: (t) => parseDate(t),
       show: (v) =>
@@ -562,6 +566,10 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
       words: ["hora", "horas"],
       kind: "times",
       single: true,
+      assume: (v) =>
+        v["day"] === days[0]?.key
+          ? [`${String(Math.min(23, new Date().getHours() + 1)).padStart(2, "0")}:00`]
+          : ["08:00"],
       ask: "Que horas? Por exemplo: sete da manhã.",
     },
     {
@@ -697,7 +705,7 @@ function ComoFoiScreen({ id }: { id: string }) {
   const q = useList<Activity>("activities", { order: "starts_at", all: true });
   const a = q.data?.find((x) => x.id === id);
   return (
-    <Screen title={TITLE} back mod="atividades" icon={Footprints} voice={false}>
+    <Screen title={TITLE} back mod="atividades" icon={Footprints}>
       <DataState q={q}>
         {a ? <ComoFoiForm a={a} /> : <p className="text-xl">Atividade não encontrada.</p>}
       </DataState>
@@ -715,6 +723,8 @@ function ComoFoiForm({
   onCancel?: () => void;
 }) {
   const [wizard, setWizard] = useState(voz);
+  useVoiceHere({ to: "/atividades", v: "fiz", open: () => setWizard(true) });
+
   const nav = Route.useNavigate();
   const { save, upsert } = useSave("activities");
   const prev = parseActPlace(a?.place);
@@ -895,11 +905,7 @@ function ComoFoiForm({
           onFinish={salvar}
           onClose={() => setWizard(false)}
         />
-      ) : (
-        <BigButton className="min-h-16 text-xl" onClick={() => setWizard(true)}>
-          <Mic aria-hidden /> Contar falando
-        </BigButton>
-      )}
+      ) : null}
       {a ? (
         <p className="text-xl">
           <b>

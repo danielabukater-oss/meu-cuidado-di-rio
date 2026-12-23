@@ -36,6 +36,8 @@ O Cuidar+ não usa mais o Lovable (saiu em 22/12/2026).
 ## Estilo do app
 
 - Botões grandes, texto simples em português do Brasil. Não usar a palavra "idoso" no app.
+- UM botão de voz por tela: o "Pedir por voz" do `Screen`. O formulário chama `useVoiceHere`
+  para receber a frase; não crie outro botão de microfone.
 - Voz primeiro: telas novas usam `Screen` (já mostra "Pedir por voz") e, em formulários,
   o `VoiceWizard` (ver `src/components/voice-wizard.tsx` e o `MedForm` em remédios).
 - Lógica nova em `src/lib/` como funções puras, com teste em `src/test/`.
@@ -46,6 +48,13 @@ O Cuidar+ não usa mais o Lovable (saiu em 22/12/2026).
 2. `src/lib/voice-tools.ts` (`routeVoice`) decide a tela; a frase segue por `voice-pending.ts`.
 3. `src/lib/voice-fill.ts` tira todos os campos da frase. Não inventa: o que não foi dito fica vazio.
 4. `VoiceWizard` pergunta só o obrigatório que faltou e mostra UM resumo: sim salva, falar corrige, cancelar sai.
-5. `onFinish` devolve o texto do erro quando não salvou.
+5. O que falta e tem um valor provável usa `assume` no passo (aparece como "sugestão"), em vez de perguntar.
+   Dose, telefone, dia e hora de consulta nunca são supostos.
+6. `onFinish` devolve o texto do erro quando não salvou.
 
 Frase nova que o app não entendeu: acrescente em `src/test/voice-frases.test.ts` ou `voice-fill.test.ts` antes de corrigir.
+
+## Foto da caixa do remédio
+
+`photo-reader.ts` lê a imagem no celular (tesseract.js) e `med-box.ts` separa nome, princípio ativo e dose.
+A foto nunca é enviada nem guardada. Dose pouco nítida só entra com aviso para conferir.

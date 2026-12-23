@@ -33,6 +33,11 @@ export type WizardStep = {
   optional?: boolean | ((v: Values) => boolean);
   /** Já preenchido na tela (edição ou valor padrão): entra na conferência sem perguntar. */
   initial?: WizardValue | undefined;
+  /**
+   * O que o app supõe quando a pessoa não disse. Entra no resumo marcado como sugestão,
+   * em vez de virar mais uma pergunta.
+   */
+  assume?: (v: Values) => WizardValue | undefined;
   /** Valor em palavras. */
   show?: (v: WizardValue) => string;
   /** Quando devolve false, o campo não se aplica (depende de outra resposta). */
@@ -202,6 +207,7 @@ export function reviewSpeech(
   if (!Object.keys(got).length)
     for (const s of steps) {
       if (s.kind !== "times" && s.kind !== "multi" && s.kind !== "choice") continue;
+      if (s.loose && !SWAP.test(text)) continue;
       const v =
         s.kind === "times"
           ? parseTimes(clean, { strict: !/\bas\b/.test(collapseFixes(digitize(clean))) })

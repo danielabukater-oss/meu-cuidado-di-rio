@@ -24,6 +24,9 @@ import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
+import { DoctorPicker, useDoctors } from "@/components/doctors";
+import { withDoctor } from "@/lib/doctors";
+import { useVoiceHere } from "@/lib/voice-here";
 import {
   VoiceWizard,
   type Values,
@@ -52,6 +55,7 @@ import {
   RETURN_OPTIONS,
   STATUS_TEXT,
   dayKeyOf,
+  doctorKey,
   defaultKind,
   findSameVisit,
   fmtMoney,
@@ -85,7 +89,7 @@ import {
 
 export const Route = createFileRoute("/_authenticated/consultas")({
   validateSearch: z.object({
-    v: z.enum(["lista", "nova", "resumo", "anotar", "registrar"]).optional(),
+    v: z.enum(["lista", "nova", "medico", "resumo", "anotar", "registrar"]).optional(),
     // "medicos" e "relatorio" são antigos: abrem o Histórico e a área Relatórios.
     tab: z.enum(["proximas", "historico", "registrar", "medicos", "relatorio"]).optional(),
     id: z.string().optional(),
@@ -129,11 +133,13 @@ const prefillOf = (a: Appt, date?: string) => ({
 
 function Consultas() {
   const s = Route.useSearch();
-  if (s.v === "nova")
+  if (s.v === "nova" || s.v === "medico")
     return (
       <Nova
         key={s.voz}
-        voz={!!s.voz}
+        voz={s.v === "nova" && !!s.voz}
+        medico={s.v === "medico"}
+        medicoVoz={s.v === "medico" && !!s.voz}
         editId={s.id}
         prefill={{ doctor: s.doctor, specialty: s.specialty, place: s.place, date: s.date }}
       />
@@ -162,13 +168,7 @@ function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
   const next = upcoming(all, now);
   const g = gaps(all);
   return (
-    <Screen
-      title="Minhas consultas"
-      back
-      mod="consultas"
-      icon={CalendarDays}
-      voice={tab !== "registrar"}
-    >
+    <Screen title="Minhas consultas" back mod="consultas" icon={CalendarDays}>
       <DataState q={q}>
         {tab === "proximas" ? (
           <div className="space-y-5">
@@ -279,6 +279,7 @@ function PickRow({ a, now }: { a: Appt; now: Date }) {
 
 function RegistrarTab({ all, voz, now }: { all: Appt[]; voz: boolean; now: Date }) {
   const [mode, setMode] = useState<null | "form" | "voz">(voz ? "voz" : null);
+  useVoiceHere(mode ? null : { to: "/consultas", v: "registrar", open: () => setMode("voz") });
   const [openNext, setOpenNext] = useState(false);
   const [openPend, setOpenPend] = useState(true);
   const pend = history(all, now)
@@ -299,20 +300,12 @@ function RegistrarTab({ all, voz, now }: { all: Appt[]; voz: boolean; now: Date 
       </button>
       {mode === "form" ? (
         <div className="rounded-2xl border-2 mod-edge p-3">
-          <RegistrarForm key="form" all={all} voz={false} noVoiceButton />
+          <RegistrarForm key="form" all={all} voz={false} />
         </div>
       ) : null}
-      <button
-        type="button"
-        aria-expanded={mode === "voz"}
-        onClick={() => setMode(mode === "voz" ? null : "voz")}
-        className={`press flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl border-2 px-4 text-xl font-bold [&_svg]:size-7 ${mode === "voz" ? btnOn : "bg-card"}`}
-      >
-        <Mic aria-hidden /> Registrar falando
-      </button>
       {mode === "voz" ? (
         <div className="rounded-2xl border-2 mod-edge p-3">
-          <RegistrarForm key="voz" all={all} voz noVoiceButton />
+          <RegistrarForm key="voz" all={all} voz />
         </div>
       ) : null}
 
@@ -769,18 +762,7 @@ function Registrar({ id, voz }: { id: string; voz: boolean }) {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-function RegistrarForm({
-  a,
-  all,
-  voz,
-  noVoiceButton,
-}: {
-  a?: Appt | undefined;
-  all: Appt[];
-  voz: boolean;
-  /** Na aba Registrar o botão "Registrar falando" já fica fora do formulário. */
-  noVoiceButton?: boolean;
-}) {
+function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz: boolean }) {
   const { save, remove } = useSave("appointments");
   const nav = Route.useNavigate();
   const n = parseNotes(a?.notes);
@@ -804,6 +786,7 @@ function RegistrarForm({
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ date?: string; appt: Appt } | null>(null);
   const [wizard, setWizard] = useState(voz);
+  useVoiceHere({ to: "/consultas", v: "registrar", open: () => setWizard(true) });
 
   /** Dia e hora: mantém a hora da consulta marcada; consulta nova = agora (hoje) ou 9h. */
   const startsAt = () => {
@@ -942,6 +925,7 @@ function RegistrarForm({
             words: ["data"],
             kind: "text",
             ask: "Que dia foi a consulta? Por exemplo: hoje, ontem ou dia quinze.",
+            assume: () => dayKeyOf(new Date()),
             parse: (t) => parsePastDate(t),
             show: (v) => fmtDay(String(v)),
           },
@@ -952,6 +936,7 @@ function RegistrarForm({
       words: ["realizada"],
       kind: "yesno",
       initial: af?.done,
+      assume: () => true,
       ask: "A consulta foi realizada? Diga sim ou não.",
     },
     {
@@ -1107,11 +1092,7 @@ function RegistrarForm({
           onFinish={salvar}
           onClose={() => setWizard(false)}
         />
-      ) : noVoiceButton ? null : (
-        <BigButton variant="primary" className="min-h-16 text-xl" onClick={() => setWizard(true)}>
-          <Mic aria-hidden /> Registrar falando
-        </BigButton>
-      )}
+      ) : null}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -1279,10 +1260,15 @@ const fmtDay = (k: string) =>
  */
 function Nova({
   voz,
+  medico = false,
+  medicoVoz = false,
   editId,
   prefill,
 }: {
   voz: boolean;
+  /** Abriu para cadastrar o médico. */
+  medico?: boolean;
+  medicoVoz?: boolean;
   editId?: string | undefined;
   prefill: {
     doctor?: string | undefined;
@@ -1299,16 +1285,34 @@ function Nova({
         <DataState q={list}>{null}</DataState>
       </Screen>
     );
-  return <NovaForm key={r?.id ?? "nova"} voz={voz} r={r} all={list.data ?? []} prefill={prefill} />;
+  return (
+    <NovaForm
+      key={r?.id ?? "nova"}
+      voz={voz}
+      medico={medico}
+      medicoVoz={medicoVoz}
+      loading={list.isLoading}
+      r={r}
+      all={list.data ?? []}
+      prefill={prefill}
+    />
+  );
 }
 
 function NovaForm({
   voz,
+  medico = false,
+  medicoVoz = false,
+  loading,
   r,
   all,
   prefill,
 }: {
   voz: boolean;
+  /** Abriu para cadastrar o médico. */
+  medico?: boolean;
+  medicoVoz?: boolean;
+  loading: boolean;
   r?: Appt | undefined;
   all: Appt[];
   prefill: {
@@ -1335,6 +1339,10 @@ function NovaForm({
   const [obs, setObs] = useState(n0.obs);
   const [err, setErr] = useState<string | null>(null);
   const [wizard, setWizard] = useState(voz);
+  const doctors = useDoctors(all);
+  const saveDoctor = useSave("doctors").upsert;
+  const [picking] = useState(medico);
+  useVoiceHere(picking ? null : { to: "/consultas", v: "nova", open: () => setWizard(true) });
   useEffect(() => {
     if (voz) setWizard(true);
   }, [voz]);
@@ -1361,6 +1369,21 @@ function NovaForm({
         questions: qs,
         notes: serializeNotes({ ...n0, obs, tags }),
       });
+      // Médico novo entra no cadastro sozinho: na próxima vez é só tocar no nome.
+      if (doctors.q.isSuccess && !doctors.saved.some((x) => doctorKey(x.name) === doctorKey(d)))
+        void saveDoctor
+          .mutateAsync({
+            onConflict: "id",
+            rows: [
+              {
+                id: crypto.randomUUID(),
+                name: d,
+                specialty: specialty.trim() || null,
+                place: place.trim() || null,
+              },
+            ],
+          })
+          .catch(() => undefined);
       void logEvent("info", r ? "Ação: consulta editada" : "Ação: consulta marcada");
       void nav({ search: { tab: "proximas" } });
     } catch {
@@ -1467,26 +1490,32 @@ function NovaForm({
       icon={CalendarDays}
       voice={!wizard}
     >
-      {wizard ? (
+      {/* Espera os médicos carregarem para completar "o cardiologista" com o nome. */}
+      {wizard && (loading || doctors.q.isLoading) ? null : wizard ? (
         <VoiceWizard
           title="Marcar consulta"
           example="cardiologista, doutor Carlos, dia quinze, às duas da tarde, na rua das Flores."
           steps={steps}
-          extract={(t) => fillAppointment(t, new Date(), tagOptions, askOptions)}
+          extract={(t) =>
+            withDoctor(fillAppointment(t, new Date(), tagOptions, askOptions), doctors.list)
+          }
           onValue={onValue}
           onFinish={salvar}
           onClose={() => setWizard(false)}
         />
-      ) : (
-        <BigButton
-          variant="primary"
-          className="mb-5 min-h-16 text-xl"
-          onClick={() => setWizard(true)}
-        >
-          <Mic aria-hidden /> Marcar falando
-        </BigButton>
+      ) : null}
+      {wizard ? null : (
+        <DoctorPicker
+          appts={all}
+          value={doctor}
+          voz={medicoVoz}
+          onPick={(d) => {
+            setDoctor(d.name);
+            setSpecialty(d.specialty ?? "");
+            if (d.place) setPlace(d.place);
+          }}
+        />
       )}
-      <p className="mb-4 text-lg">Para o familiar preencher.</p>
       <form onSubmit={submit} className="space-y-5" noValidate>
         <Field
           id="doctor"

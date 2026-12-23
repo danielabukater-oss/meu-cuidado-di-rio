@@ -267,7 +267,7 @@ describe("Consultas", () => {
     expect(screen.getByRole("link", { name: "Histórico", current: "page" })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: /Registrar consulta que já aconteceu/ }));
     expect(
-      await screen.findByRole("button", { name: /Registrar falando/ }, { timeout: 5000 }),
+      await screen.findByRole("button", { name: /^Registrar consulta/ }, { timeout: 5000 }),
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Histórico", current: "page" })).toBeTruthy();
     await act(async () => {

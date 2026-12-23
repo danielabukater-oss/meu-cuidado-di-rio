@@ -197,7 +197,7 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
         l2: v === "medir" ? "registrar" : v === "historico" ? "evolucao" : "sintomas",
       };
     case "/consultas": {
-      if (v === "nova") return { l1: "consultas", l2: "agendar" };
+      if (v === "nova" || v === "medico") return { l1: "consultas", l2: "agendar" };
       const tab = s(search["tab"]);
       const past =
         tab === "historico" ||
