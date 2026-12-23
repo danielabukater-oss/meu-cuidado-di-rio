@@ -115,17 +115,21 @@ export function ChipRow({
   mod: string;
   items: { key: string; label: string; on: boolean; target: NavTarget; mod?: string | undefined }[];
 }) {
-  const cols = items.length > 3 ? 2 : items.length;
+  // 4 ou mais: quantas couberem por linha (com letra grande, quebra em mais linhas).
+  const cols =
+    items.length > 3
+      ? "repeat(auto-fit, minmax(4.3rem, 1fr))"
+      : `repeat(${items.length}, minmax(0, 1fr))`;
   return (
-    <nav aria-label={label} className={`mod-${mod} px-4 pt-4`}>
-      {title ? <p className="mb-2 text-lg font-bold">{title}</p> : null}
-      <ul className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+    <nav aria-label={label} className={`mod-${mod} px-4 pt-3`}>
+      {title ? <p className="mb-1 text-base font-bold">{title}</p> : null}
+      <ul className="grid gap-2" style={{ gridTemplateColumns: cols }}>
         {items.map((x) => (
           <li key={x.key} className={`min-w-0 ${x.mod ? `mod-${x.mod}` : ""}`}>
             <Link
               {...linkProps(x.target)}
               aria-current={x.on ? "page" : undefined}
-              className={`press flex min-h-14 w-full items-center justify-center rounded-full border-2 px-2 text-center text-base font-bold leading-tight ${x.on ? "mod-solid mod-edge" : "bg-card mod-text"}`}
+              className={`press flex min-h-12 w-full items-center justify-center rounded-full border-2 px-1 text-center font-bold leading-tight ${items.length > 3 ? "text-sm" : "text-base"} ${x.on ? "mod-solid mod-edge" : "bg-card mod-text"}`}
             >
               <span>{x.label}</span>
             </Link>

@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { ChoiceFold, FilterBy, PeriodFold } from "@/components/report-filters";
 import { BigButton } from "@/components/big-ui";
 import { ReportView } from "@/components/area-report";
+import { More } from "@/components/compact";
 import { DataState } from "@/components/data-state";
 import { useList } from "@/lib/db";
 import { addDays, dayKey } from "@/lib/med-schedule";
@@ -86,7 +87,7 @@ export function SymptomReportView({ period }: { period?: number | undefined } = 
 
   const o = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
   const filters = (
-    <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
+    <More title="Filtrar" sub={n ? "Filtro ligado" : "Mostrando tudo"}>
       {period ? null : (
         <PeriodFold
           from={f.from}
@@ -166,7 +167,7 @@ export function SymptomReportView({ period }: { period?: number | undefined } = 
       <p className="text-base text-muted-foreground">
         Os gráficos e os arquivos usam o período e os filtros escolhidos.
       </p>
-    </section>
+    </More>
   );
 
   return (
@@ -226,8 +227,7 @@ function BodyMap({ counts }: { counts: { label: string; n: number }[] }) {
     </g>
   );
   return (
-    <section className="space-y-2 rounded-2xl border-2 bg-card p-3">
-      <h3 className="text-xl font-bold">Mapa do corpo</h3>
+    <More title="Mapa do corpo" sub={listed.map((c) => c.label).join(", ") || "Nada anotado"}>
       <svg viewBox="0 0 200 210" className="mx-auto h-64 w-auto" role="img" aria-label={label}>
         {figure(0, false)}
         {figure(100, true)}
@@ -243,6 +243,6 @@ function BodyMap({ counts }: { counts: { label: string; n: number }[] }) {
       ) : (
         <p className="text-lg text-muted-foreground">Nenhuma parte do corpo anotada no período.</p>
       )}
-    </section>
+    </More>
   );
 }

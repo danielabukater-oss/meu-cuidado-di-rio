@@ -81,16 +81,16 @@ export function Screen({
   const nav = useActiveNav();
   return (
     <div className={cn("mx-auto w-full max-w-xl", mod ? `mod-${mod}` : "")}>
-      <header className={cn("px-4 pb-5 pt-4", mod ? "mod-tint border-b-4 mod-edge" : "")}>
+      <header className={cn("px-4 py-2", mod ? "mod-tint border-b-4 mod-edge" : "")}>
         <div className="flex items-center gap-4">
           {/* Casinha no lugar do ícone: volta ao início (uma linha só no topo, mais simples). */}
           {back ? (
             <Link
               to="/app"
               aria-label="Voltar para o início"
-              className="press flex size-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 bg-card text-sm font-bold"
+              className="press flex size-14 shrink-0 flex-col items-center justify-center rounded-2xl border-2 bg-card text-sm font-bold leading-tight"
             >
-              <Home className="size-7" aria-hidden />
+              <Home className="size-6" aria-hidden />
               Início
             </Link>
           ) : Icon ? (
@@ -102,15 +102,15 @@ export function Screen({
             </span>
           ) : null}
           <div className="min-w-0">
-            <h1 className="break-words text-3xl font-bold leading-tight">{title}</h1>
+            <h1 className="break-words text-2xl font-bold leading-tight">{title}</h1>
             <PersonBadge />
           </div>
         </div>
       </header>
       {/* Nível 2: 3 abas logo abaixo do título (ou as abas próprias de telas como o Perfil). */}
-      {nav ? <NavLevel2 /> : tabs ? <div className="px-4 pt-4">{tabs}</div> : null}
+      {nav ? <NavLevel2 /> : tabs ? <div className="px-4 pt-3">{tabs}</div> : null}
       {subnav}
-      <div className="px-4 py-6">
+      <div className="px-4 py-3">
         {showVoice ? <VoiceFirst /> : null}
         {children}
       </div>

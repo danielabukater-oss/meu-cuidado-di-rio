@@ -93,10 +93,12 @@ function Exames() {
 
   return (
     <Screen title="Entender meus exames" back mod="exames" icon={FileSearch}>
-      <div className="space-y-5">
-        <p className="flex items-start gap-2 rounded-2xl border-2 bg-card p-3 text-lg">
-          <ShieldCheck className="mt-0.5 size-6 shrink-0 text-green-700" aria-hidden />O exame é
-          lido aqui no celular e <b>&nbsp;não é salvo&nbsp;</b> no app. Ao sair desta tela, some.
+      <div className="space-y-3">
+        <p className="flex items-start gap-2 rounded-2xl border-2 bg-card p-2 text-base">
+          <ShieldCheck className="mt-0.5 size-6 shrink-0 text-green-700" aria-hidden />
+          <span>
+            Lido aqui no celular. <b>Não é salvo</b> no app.
+          </span>
         </p>
 
         <section className="space-y-3 rounded-2xl border-2 bg-card p-3">

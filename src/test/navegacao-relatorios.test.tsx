@@ -241,7 +241,7 @@ describe("Exercício e Rede de Apoio", () => {
     await screen.findByRole("button", { name: /Já fiz: registrar agora/ }, { timeout: 5000 });
     expect(screen.getByRole("link", { name: "Registrar", current: "page" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Marcar exercício ou encontro/ }));
-    expect(await screen.findByRole("button", { name: /Academia/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Caminhada/ })).toBeTruthy();
     cleanup();
 
     await open("/familia");
@@ -273,7 +273,9 @@ describe("Consultas", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /^Registrar consulta/ }));
     });
-    expect(await screen.findByLabelText(/Médico/, {}, { timeout: 5000 })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: /Cadastrar médico/ }, { timeout: 5000 }),
+    ).toBeTruthy();
     cleanup();
 
     await open("/consultas?v=nova");

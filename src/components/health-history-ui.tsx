@@ -25,7 +25,7 @@ const chip = (on: boolean) =>
 export function PeriodBar({ days, onChange }: { days: number; onChange: (d: number) => void }) {
   return (
     <div className="space-y-1">
-      <p className="text-lg font-bold">Últimos dias</p>
+      <p className="text-base font-bold">Últimos dias</p>
       <div role="group" aria-label="Período" className="grid grid-cols-5 gap-1">
         {PERIOD_DAYS.map((d) => (
           <button
@@ -33,11 +33,10 @@ export function PeriodBar({ days, onChange }: { days: number; onChange: (d: numb
             type="button"
             aria-pressed={d === days}
             aria-label={`${d} dias`}
-            className={`press flex min-h-14 flex-col items-center justify-center rounded-xl border-2 leading-tight ${d === days ? "mod-solid mod-edge" : "bg-card"}`}
+            className={`press flex min-h-12 items-center justify-center rounded-xl border-2 ${d === days ? "mod-solid mod-edge" : "bg-card"}`}
             onClick={() => onChange(d)}
           >
             <span className="text-xl font-bold">{d}</span>
-            <span className="text-sm">dias</span>
           </button>
         ))}
       </div>
@@ -66,23 +65,22 @@ export function HistFilterBar({
   symptoms: { key: string; label: string }[];
   vitals: { key: string; label: string }[];
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const items = f.cat === "sentir" ? symptoms : f.cat === "medir" ? vitals : [];
   const toggle = (k: string) =>
     onChange({ ...f, keys: f.keys.includes(k) ? f.keys.filter((x) => x !== k) : [...f.keys, k] });
   return (
     <div className="space-y-2">
-      <p className="text-lg font-bold">Mostrar</p>
+      <p className="text-base font-bold">Mostrar</p>
       <div role="group" aria-label="O que mostrar" className="grid grid-cols-3 gap-2">
         {CATS.map((c) => (
           <button
             key={c.k}
             type="button"
             aria-pressed={f.cat === c.k}
-            className={`${chip(f.cat === c.k)} px-1 leading-tight`}
+            className={`${chip(f.cat === c.k)} !px-1 !text-base leading-tight`}
             onClick={() => {
               onChange({ cat: c.k, keys: [] });
-              setOpen(true);
             }}
           >
             {c.label}
@@ -277,12 +275,13 @@ export function SummaryCard({
             <p className="text-base text-muted-foreground">{b.total}</p>
             <ul className="divide-y-2">
               {b.items.map((i) => (
-                <li key={i.key} className="py-2 last:pb-0">
+                <li key={i.key} className="py-1.5 last:pb-0">
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0 break-words text-lg font-bold">{i.name}</span>
                     <span className="shrink-0 text-right text-lg font-bold">{i.main}</span>
                   </div>
-                  {i.eval ? (
+                  {/* No geral, o que está normal fica numa linha só. */}
+                  {i.eval && !(onOpen && i.tone === "ok") ? (
                     <p className="flex items-center gap-1.5 text-base">
                       {i.tone ? (
                         <span

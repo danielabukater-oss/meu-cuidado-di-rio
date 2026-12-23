@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, FileSpreadsheet, FileText, MessageCircle } from "lucide-react";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
+import { More, useFirst } from "@/components/compact";
 import { DataState } from "@/components/data-state";
 import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/components/med-ui";
 import { logEvent } from "@/lib/logger";
@@ -101,20 +102,40 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
   };
 
   const days = byDay(list);
+  const [first, more] = useFirst(days, 5);
+  const small = "min-h-14 flex-col gap-0 px-1 text-base";
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3">
-        <div className="grid grid-cols-2 gap-3">
-          <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
-            <FileText aria-hidden /> Gerar PDF
+    <div className="space-y-3">
+      <div className="grid gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2">
+          <BigButton
+            variant="outline"
+            className={small}
+            aria-label="Gerar PDF"
+            disabled={busy}
+            onClick={() => void run("pdf")}
+          >
+            <FileText aria-hidden /> PDF
           </BigButton>
-          <BigButton variant="outline" disabled={busy} onClick={() => void run("xlsx")}>
-            <FileSpreadsheet aria-hidden /> Exportar Excel
+          <BigButton
+            variant="outline"
+            className={small}
+            aria-label="Exportar Excel"
+            disabled={busy}
+            onClick={() => void run("xlsx")}
+          >
+            <FileSpreadsheet aria-hidden /> Excel
+          </BigButton>
+          <BigButton
+            variant="whatsapp"
+            className={small}
+            aria-label="Compartilhar pelo WhatsApp"
+            loading={busy}
+            onClick={() => void run("whats")}
+          >
+            <MessageCircle aria-hidden /> WhatsApp
           </BigButton>
         </div>
-        <BigButton variant="whatsapp" loading={busy} onClick={() => void run("whats")}>
-          <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
-        </BigButton>
         <p className="text-base text-muted-foreground">
           Os arquivos usam o período e os filtros escolhidos.
         </p>
@@ -135,39 +156,43 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
         ) : null}
       </div>
 
-      <FilterPanel
-        f={f}
-        set={setF}
-        meds={rows.map((r) => ({ id: r.id, name: r.name }))}
-        today={today}
-        noPeriod={!!period}
-      />
+      <More
+        title="Filtrar"
+        sub={[...f.medIds, ...f.states].length ? "Filtro ligado" : "Mostrando tudo"}
+      >
+        <FilterPanel
+          f={f}
+          set={setF}
+          meds={rows.map((r) => ({ id: r.id, name: r.name }))}
+          today={today}
+          noPeriod={!!period}
+        />
+      </More>
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
-        <div className="space-y-4">
-          <section className="mod-tint mod-edge space-y-2 rounded-2xl border-2 p-4">
-            <h2 className="text-2xl font-bold">Resumo</h2>
+        <div className="space-y-2">
+          <section className="mod-tint mod-edge space-y-2 rounded-2xl border-2 p-3">
+            <h2 className="text-xl font-bold">Resumo</h2>
             <p className="text-base text-muted-foreground">
               {brDate(f.from)} a {brDate(f.to)}
             </p>
-            <dl className="grid grid-cols-2 gap-2 text-lg">
-              <SumItem t="Doses previstas" v={s.expected} />
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(3.9rem,1fr))] gap-1 text-center">
+              <SumItem t="Previstas" v={s.expected} />
               <SumItem t="Tomadas" v={s.taken} />
               <SumItem t="Não tomadas" v={s.skipped} />
-              <SumItem t="Não respondidas" v={s.missed} />
+              <SumItem t="Sem resposta" v={s.missed} />
             </dl>
-            <p className="text-2xl font-bold">Adesão: {fmtPct(s.adherence)}</p>
+            <p className="text-xl font-bold">Adesão: {fmtPct(s.adherence)}</p>
             <p className="text-base">
-              Não tomadas: {fmtPct(s.skippedPct)} · Sem resposta: {fmtPct(s.missedPct)}. Doses
-              futuras e as de hoje ainda no prazo não entram no cálculo.
+              Não tomadas: {fmtPct(s.skippedPct)} · Sem resposta: {fmtPct(s.missedPct)}.
             </p>
           </section>
 
           {days.length === 0 ? (
             <p className="text-xl">Nenhuma dose neste período e filtros.</p>
           ) : null}
-          {days.map((day) => {
+          {first.map((day) => {
             const open = openDays[day.date] ?? false;
             return (
               <section key={day.date} className="rounded-2xl border-2 bg-card">
@@ -175,7 +200,7 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
                   type="button"
                   aria-expanded={open}
                   onClick={() => setOpenDays({ ...openDays, [day.date]: !open })}
-                  className="press flex w-full items-center gap-3 p-4 text-left"
+                  className="press flex w-full items-center gap-3 px-3 py-2 text-left"
                 >
                   <span className="min-w-0 flex-1 space-y-1">
                     <span className="block text-xl font-bold">{dayTitle(day.date, today)}</span>
@@ -209,6 +234,7 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
               </section>
             );
           })}
+          {more}
         </div>
       </DataState>
     </div>
@@ -217,8 +243,8 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
 
 function SumItem({ t, v }: { t: string; v: ReactNode }) {
   return (
-    <div className="rounded-xl border-2 bg-card p-2">
-      <dt className="text-base">{t}</dt>
+    <div className="rounded-xl border-2 bg-card px-1 py-2">
+      <dt className="text-sm leading-tight">{t}</dt>
       <dd className="text-2xl font-bold">{v}</dd>
     </div>
   );

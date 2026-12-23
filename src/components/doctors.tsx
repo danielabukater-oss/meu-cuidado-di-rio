@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, Pencil, Plus, Stethoscope, Trash2 } from "lucide-react";
+import { More, useFirst } from "@/components/compact";
 import { BigButton, ErrorBox, Field, Success } from "@/components/big-ui";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import { useList, useSave } from "@/lib/db";
@@ -33,6 +34,8 @@ export function DoctorPicker({
   const [form, setForm] = useState<DoctorOption | "novo" | null>(voz ? "novo" : null);
   const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [changing, setChanging] = useState(!value);
+  const [first, more] = useFirst(list, 4);
   const k = doctorKey(value);
   if (form)
     return (
@@ -44,18 +47,48 @@ export function DoctorPicker({
           setForm(null);
           setEditing(false);
           setMsg(text);
-          if (d) onPick(d);
+          if (d) {
+            onPick(d);
+            setChanging(false);
+          }
         }}
         onCancel={() => setForm(null)}
       />
     );
+  // Já escolhido: uma linha só, com "Trocar".
+  if (k && !changing)
+    return (
+      <section aria-label="Médicos cadastrados" className="mb-3 space-y-2">
+        {msg ? <p className="text-lg font-bold text-success">✓ {msg}</p> : null}
+        <div className="mod-solid mod-edge flex min-h-14 items-center gap-3 rounded-2xl border-2 px-3 py-2">
+          <Check className="size-7 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-bold leading-tight">{value}</span>
+            {list.find((d) => doctorKey(d.name) === k)?.specialty ? (
+              <span className="block text-base">
+                {list.find((d) => doctorKey(d.name) === k)?.specialty}
+              </span>
+            ) : null}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setMsg(null);
+              setChanging(true);
+            }}
+            className="press min-h-12 shrink-0 rounded-xl border-2 bg-card px-3 text-base font-bold text-foreground"
+          >
+            Trocar
+          </button>
+        </div>
+      </section>
+    );
   return (
-    <section aria-label="Médicos cadastrados" className="mb-5 space-y-3">
+    <section aria-label="Médicos cadastrados" className="mb-3 space-y-2">
       {/* Logo abaixo do "Pedir por voz". */}
       <BigButton
         type="button"
         variant="secondary"
-        className="min-h-16 text-xl"
         onClick={() => {
           setMsg(null);
           setForm("novo");
@@ -79,15 +112,19 @@ export function DoctorPicker({
       {msg ? <Success>{msg}</Success> : null}
       {editing ? <p className="text-lg">Toque no médico que quer corrigir.</p> : null}
       <ul className="grid gap-2">
-        {list.map((d) => {
+        {first.map((d) => {
           const on = !!k && doctorKey(d.name) === k;
           return (
             <li key={d.id || d.name}>
               <button
                 type="button"
                 aria-pressed={on}
-                onClick={() => (editing ? setForm(d) : onPick(d))}
-                className={`press flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 px-3 py-2 text-left ${on ? "mod-solid mod-edge" : "bg-card"}`}
+                onClick={() => {
+                  if (editing) return setForm(d);
+                  onPick(d);
+                  setChanging(false);
+                }}
+                className={`press flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-3 py-1 text-left ${on ? "mod-solid mod-edge" : "bg-card"}`}
               >
                 {editing ? (
                   <Pencil className="size-7 shrink-0" aria-hidden />
@@ -97,7 +134,7 @@ export function DoctorPicker({
                   <Stethoscope className="size-7 shrink-0" aria-hidden />
                 )}
                 <span className="min-w-0">
-                  <span className="block text-lg font-bold">{d.name}</span>
+                  <span className="block text-lg font-bold leading-tight">{d.name}</span>
                   {d.specialty ? <span className="block text-base">{d.specialty}</span> : null}
                 </span>
               </button>
@@ -105,6 +142,7 @@ export function DoctorPicker({
           );
         })}
       </ul>
+      {more}
     </section>
   );
 }
@@ -221,7 +259,7 @@ function DoctorForm({
   return (
     <section
       aria-label="Cadastro do médico"
-      className="mb-5 space-y-4 rounded-2xl border-2 mod-edge p-3"
+      className="mb-3 space-y-3 rounded-2xl border-2 mod-edge p-3"
     >
       <h2 className="text-xl font-bold">{d ? "Corrigir médico" : "Cadastrar médico"}</h2>
       {wizard ? (
@@ -243,7 +281,7 @@ function DoctorForm({
       ) : null}
       <Field
         id="doc-name"
-        label="Nome do médico"
+        label="Nome do médico ou clínica"
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
@@ -253,19 +291,24 @@ function DoctorForm({
         value={specialty}
         onChange={(e) => setSpecialty(e.target.value)}
       />
-      <Field
-        id="doc-place"
-        label="Onde atende (opcional)"
-        value={place}
-        onChange={(e) => setPlace(e.target.value)}
-      />
-      <Field
-        id="doc-phone"
-        label="Telefone (opcional)"
-        inputMode="tel"
-        value={phone}
-        onChange={(e) => setPhone(e.target.value)}
-      />
+      <More
+        title="Endereço e telefone"
+        sub={[place, phone].filter(Boolean).join(" · ") || "Se quiser"}
+      >
+        <Field
+          id="doc-place"
+          label="Onde atende (opcional)"
+          value={place}
+          onChange={(e) => setPlace(e.target.value)}
+        />
+        <Field
+          id="doc-phone"
+          label="Telefone (opcional)"
+          inputMode="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+      </More>
       {err ? <ErrorBox>{err}</ErrorBox> : null}
       <BigButton
         type="button"

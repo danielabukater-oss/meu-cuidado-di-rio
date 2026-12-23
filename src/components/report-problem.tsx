@@ -28,9 +28,13 @@ export function ReportProblem() {
 
   if (!open)
     return (
-      <BigButton variant="outline" onClick={() => setOpen(true)}>
-        <MessageCircleWarning aria-hidden /> Algo deu errado? Avise aqui
-      </BigButton>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="press flex min-h-12 w-full items-center justify-center gap-2 text-base font-bold underline"
+      >
+        <MessageCircleWarning className="size-6 shrink-0" aria-hidden /> Algo deu errado? Avise aqui
+      </button>
     );
 
   return (

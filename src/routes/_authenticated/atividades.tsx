@@ -24,6 +24,7 @@ import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/component
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
 import { PeriodBar } from "@/components/health-history-ui";
+import { More, useFirst } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import {
   VoiceWizard,
@@ -391,26 +392,30 @@ function MarcarTab({ voz, fiz }: { voz: boolean; fiz: boolean }) {
   const toggle = (m: "form" | "voz" | "fiz") => setMode(mode === m ? null : m);
   return (
     <div className="space-y-3">
-      <button
-        type="button"
-        aria-expanded={mode === "form"}
-        className={big(mode === "form")}
-        onClick={() => toggle("form")}
-      >
-        <CalendarPlus aria-hidden /> Marcar exercício ou encontro
-      </button>
+      {!mode || mode === "form" ? (
+        <button
+          type="button"
+          aria-expanded={mode === "form"}
+          className={big(mode === "form")}
+          onClick={() => toggle("form")}
+        >
+          <CalendarPlus aria-hidden /> Marcar exercício ou encontro
+        </button>
+      ) : null}
       {mode === "form" ? (
         <AgendarForm key="form" voz={false} onCancel={() => setMode(null)} />
       ) : null}
       {mode === "voz" ? <AgendarForm key="voz" voz onCancel={() => setMode(null)} /> : null}
-      <button
-        type="button"
-        aria-expanded={mode === "fiz"}
-        className={big(mode === "fiz")}
-        onClick={() => toggle("fiz")}
-      >
-        <Check aria-hidden /> Já fiz: registrar agora
-      </button>
+      {!mode || mode === "fiz" ? (
+        <button
+          type="button"
+          aria-expanded={mode === "fiz"}
+          className={big(mode === "fiz")}
+          onClick={() => toggle("fiz")}
+        >
+          <Check aria-hidden /> Já fiz: registrar agora
+        </button>
+      ) : null}
       {mode === "fiz" ? (
         <div className="rounded-2xl border-2 mod-edge p-3">
           <ComoFoiForm voz={voz && fiz} onCancel={() => setMode(null)} />
@@ -479,6 +484,40 @@ function PickRow({ a }: { a: Activity }) {
         <NotebookPen className="size-7 shrink-0" aria-hidden />
       </Link>
     </li>
+  );
+}
+
+/** As 6 mais comuns à vista; o resto abre com um toque. */
+function ActPick({ value, onPick }: { value: string | null; onPick: (k: string) => void }) {
+  const [all, setAll] = useState(false);
+  const main = ["caminhada", "ginastica", "fisioterapia", "cafe", "missa", "passeio"];
+  const shown = ACTS.filter((x) => all || main.includes(x.k) || x.k === value);
+  return (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(5rem,1fr))] gap-2">
+      {shown.map((x) => (
+        <button
+          key={x.k}
+          type="button"
+          aria-pressed={value === x.k}
+          onClick={() => onPick(x.k)}
+          className={`press flex min-h-16 flex-col items-center justify-center rounded-2xl border-2 px-0.5 py-1 text-[0.85rem] font-bold leading-tight ${value === x.k ? "mod-solid mod-edge" : "bg-card"}`}
+        >
+          <span className="text-2xl" aria-hidden>
+            {x.e}
+          </span>
+          {x.t}
+        </button>
+      ))}
+      {all ? null : (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="press col-span-full min-h-12 rounded-2xl border-2 border-dashed text-base font-bold"
+        >
+          Outras atividades
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -585,7 +624,7 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
     if (id === "act") setAct(String(v));
     if (id === "day" && v) {
       setDay(String(v));
-      setOther(!days.some((d) => d.key === v));
+      setOther(!days.slice(0, 3).some((d) => d.key === v));
     }
     if (id === "time" && Array.isArray(v) && v[0]) setTime(v[0]);
     if (id === "place") setPlace(String(v));
@@ -611,7 +650,7 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
   }
 
   return (
-    <div className="space-y-5 rounded-2xl border-2 mod-edge p-3">
+    <div className="space-y-3 rounded-2xl border-2 mod-edge p-3">
       {wizard ? (
         <VoiceWizard
           title="Marcar atividade"
@@ -625,27 +664,12 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
       ) : null}
       <fieldset className="space-y-2">
         <legend className="text-xl font-bold">1. O que vai fazer?</legend>
-        <div className="grid grid-cols-3 gap-2">
-          {ACTS.map((x) => (
-            <button
-              key={x.k}
-              type="button"
-              aria-pressed={act === x.k}
-              onClick={() => setAct(x.k)}
-              className={`press flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 p-1 text-base font-bold leading-tight ${act === x.k ? "mod-solid mod-edge" : "bg-card"}`}
-            >
-              <span className="text-3xl" aria-hidden>
-                {x.e}
-              </span>
-              {x.t}
-            </button>
-          ))}
-        </div>
+        <ActPick value={act} onPick={setAct} />
       </fieldset>
       <fieldset className="space-y-2">
         <legend className="text-xl font-bold">2. Que dia?</legend>
         <div role="group" aria-label="Dia" className="grid grid-cols-4 gap-2">
-          {days.map((d) => (
+          {days.slice(0, 3).map((d) => (
             <button
               key={d.key}
               type="button"
@@ -656,7 +680,7 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
               }}
               className={`press flex min-h-16 flex-col items-center justify-center rounded-xl border-2 leading-tight ${!other && day === d.key ? "mod-solid mod-edge" : "bg-card"}`}
             >
-              <span className="text-lg font-bold">{d.label}</span>
+              <span className="text-base font-bold">{d.label}</span>
               <span className="text-sm">{d.sub}</span>
             </button>
           ))}
@@ -681,13 +705,15 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
         ) : null}
       </fieldset>
       <EasyTime value={time} onChange={setTime} label="3. Que horas?" />
-      <Field
-        id="act-place"
-        label="4. Onde? (se quiser)"
-        placeholder="Ex.: praça, academia do bairro"
-        value={place}
-        onChange={(e) => setPlace(e.target.value)}
-      />
+      <More title="Onde vai ser?" sub={place || "Se quiser"}>
+        <Field
+          id="act-place"
+          label="Lugar"
+          placeholder="Ex.: praça, academia do bairro"
+          value={place}
+          onChange={(e) => setPlace(e.target.value)}
+        />
+      </More>
       {err ? <ErrorBox>{err}</ErrorBox> : null}
       <BigButton loading={upsert.isPending} onClick={() => void salvar()}>
         <Check aria-hidden /> Salvar
@@ -881,7 +907,7 @@ function ComoFoiForm({
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       {wizard ? (
         <VoiceWizard
           title="Como foi"
@@ -916,22 +942,7 @@ function ComoFoiForm({
       ) : (
         <fieldset className="space-y-2">
           <legend className="text-xl font-bold">O que você fez?</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {ACTS.map((x) => (
-              <button
-                key={x.k}
-                type="button"
-                aria-pressed={kind === x.k}
-                onClick={() => setKind(x.k)}
-                className={`press flex min-h-20 flex-col items-center justify-center rounded-2xl border-2 p-1 text-base font-bold leading-tight ${kind === x.k ? "mod-solid mod-edge" : "bg-card"}`}
-              >
-                <span className="text-2xl" aria-hidden>
-                  {x.e}
-                </span>
-                {x.t}
-              </button>
-            ))}
-          </div>
+          <ActPick value={kind} onPick={setKind} />
         </fieldset>
       )}
       {a ? (
@@ -991,39 +1002,48 @@ function ComoFoiForm({
               ))}
             </div>
           </fieldset>
-          <fieldset className="space-y-2">
-            <legend className="text-xl font-bold">Como se sentiu? (pode marcar vários)</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {FEELINGS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={feel.includes(f)}
-                  onClick={() =>
-                    setFeel(feel.includes(f) ? feel.filter((x) => x !== f) : [...feel, f])
-                  }
-                  className={chip(feel.includes(f))}
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
-            {flags.length ? (
-              <p className="flex items-start gap-2 rounded-xl border-2 border-destructive p-3 text-lg">
-                <AlertTriangle className="mt-0.5 size-6 shrink-0 text-destructive" aria-hidden />
-                Se estiver sentindo isso agora, pare e peça ajuda (SAMU 192). Conte ao seu médico.
-              </p>
-            ) : null}
-          </fieldset>
         </>
       ) : null}
-      <Field
-        id="act-notes"
-        label="Observação para o médico (se quiser)"
-        placeholder="Ex.: senti o joelho na subida"
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-      />
+      <More
+        title="Como se sentiu"
+        sub={[...feel, notes].filter(Boolean).join(" · ") || "Se quiser contar"}
+      >
+        {done ? (
+          <>
+            <fieldset className="space-y-2">
+              <legend className="text-xl font-bold">Como se sentiu? (pode marcar vários)</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {FEELINGS.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={feel.includes(f)}
+                    onClick={() =>
+                      setFeel(feel.includes(f) ? feel.filter((x) => x !== f) : [...feel, f])
+                    }
+                    className={chip(feel.includes(f))}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+              {flags.length ? (
+                <p className="flex items-start gap-2 rounded-xl border-2 border-destructive p-3 text-lg">
+                  <AlertTriangle className="mt-0.5 size-6 shrink-0 text-destructive" aria-hidden />
+                  Se estiver sentindo isso agora, pare e peça ajuda (SAMU 192). Conte ao seu médico.
+                </p>
+              ) : null}
+            </fieldset>
+          </>
+        ) : null}
+        <Field
+          id="act-notes"
+          label="Observação para o médico"
+          placeholder="Ex.: senti o joelho na subida"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </More>
       {err ? <ErrorBox>{err}</ErrorBox> : null}
       <BigButton loading={save.isPending || upsert.isPending} onClick={() => void salvar()}>
         <Check aria-hidden /> Salvar
@@ -1047,6 +1067,7 @@ function Historico() {
   const [open, setOpen] = useState<string | null>(null);
   const now = new Date();
   const list = pastActs(q.data ?? [], now, days, f);
+  const [first, more] = useFirst(list, 5);
   const summary = actSummary(list, days, now);
   return (
     <div className="space-y-4">
@@ -1066,7 +1087,7 @@ function Historico() {
                 key={k}
                 type="button"
                 aria-pressed={f === k}
-                className={chip(f === k)}
+                className={`${chip(f === k)} !px-1 !text-base`}
                 onClick={() => setF(k)}
               >
                 {t}
@@ -1088,60 +1109,63 @@ function Historico() {
             </section>
           ) : null}
           {list.length ? (
-            <ul className="space-y-2" aria-label="Atividades do mais novo ao mais antigo">
-              {list.map((a) => {
-                const l = actLine(a, now);
-                const isOpen = open === a.id;
-                const st = actStatus(a, now);
-                const af = parseActPlace(a.place).after;
-                return (
-                  <li key={a.id} className="rounded-xl border-2 bg-card">
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => setOpen(isOpen ? null : a.id)}
-                      className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
-                    >
-                      <span className="w-14 shrink-0 text-center leading-tight">
-                        <span className="block text-lg font-bold">{l.day}</span>
-                        <span className="block text-sm">{l.time}</span>
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-lg font-bold">{l.title}</span>
-                        <span className="block text-base text-muted-foreground">{l.sub}</span>
-                      </span>
-                      <span className="text-2xl" role="img" aria-label={STATUS_TEXT[st]}>
-                        {STATUS_ICON[st]}
-                      </span>
-                    </button>
-                    {isOpen ? (
-                      <div className="space-y-2 border-t-2 p-3 text-lg">
-                        {af?.notes ? <p>Observação: {af.notes}</p> : null}
-                        <div className="grid grid-cols-2 gap-2">
-                          <Link
-                            to="/atividades"
-                            search={{ v: "registrar", id: a.id }}
-                            className={`${bigBtn(st === "pendente" ? "primary" : "outline")} px-2 text-base`}
-                          >
-                            <NotebookPen aria-hidden />
-                            {st === "pendente" ? "Contar como foi" : "Editar"}
-                          </Link>
-                          <BigButton
-                            variant="outline"
-                            className="px-2 text-base"
-                            onClick={() =>
-                              confirm("Apagar este registro?") && void remove.mutateAsync(a.id)
-                            }
-                          >
-                            <Trash2 aria-hidden /> Apagar
-                          </BigButton>
+            <>
+              <ul className="space-y-2" aria-label="Atividades do mais novo ao mais antigo">
+                {first.map((a) => {
+                  const l = actLine(a, now);
+                  const isOpen = open === a.id;
+                  const st = actStatus(a, now);
+                  const af = parseActPlace(a.place).after;
+                  return (
+                    <li key={a.id} className="rounded-xl border-2 bg-card">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpen(isOpen ? null : a.id)}
+                        className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+                      >
+                        <span className="w-14 shrink-0 text-center leading-tight">
+                          <span className="block text-lg font-bold">{l.day}</span>
+                          <span className="block text-sm">{l.time}</span>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-lg font-bold">{l.title}</span>
+                          <span className="block text-base text-muted-foreground">{l.sub}</span>
+                        </span>
+                        <span className="text-2xl" role="img" aria-label={STATUS_TEXT[st]}>
+                          {STATUS_ICON[st]}
+                        </span>
+                      </button>
+                      {isOpen ? (
+                        <div className="space-y-2 border-t-2 p-3 text-lg">
+                          {af?.notes ? <p>Observação: {af.notes}</p> : null}
+                          <div className="grid grid-cols-2 gap-2">
+                            <Link
+                              to="/atividades"
+                              search={{ v: "registrar", id: a.id }}
+                              className={`${bigBtn(st === "pendente" ? "primary" : "outline")} px-2 text-base`}
+                            >
+                              <NotebookPen aria-hidden />
+                              {st === "pendente" ? "Contar como foi" : "Editar"}
+                            </Link>
+                            <BigButton
+                              variant="outline"
+                              className="px-2 text-base"
+                              onClick={() =>
+                                confirm("Apagar este registro?") && void remove.mutateAsync(a.id)
+                              }
+                            >
+                              <Trash2 aria-hidden /> Apagar
+                            </BigButton>
+                          </div>
                         </div>
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              {more}
+            </>
           ) : (
             <p className="text-xl">Nada neste período.</p>
           )}

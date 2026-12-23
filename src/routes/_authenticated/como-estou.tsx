@@ -21,6 +21,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
+import { useFirst } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import { fillSymptoms, fillVitals, parseStrength, VITAL_RANGE } from "@/lib/voice-fill";
 import { parseMeasure, parsePressure } from "@/lib/voice-tools";
@@ -428,7 +429,7 @@ function SymptomForm({
   const at = resolveWhen(d.when, new Date());
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {initial ? (
         <h2 className="text-2xl font-bold">Corrigir o registro</h2>
       ) : wizard && setWizard ? (
@@ -448,9 +449,10 @@ function SymptomForm({
       ) : null}
 
       <section className="space-y-2">
-        <h2 className="text-2xl font-bold">O que você sente?</h2>
-        <p className="text-lg">Pode tocar em mais de um.</p>
-        <div className="grid grid-cols-2 gap-2">
+        <h2 className="text-xl font-bold">
+          O que você sente? <span className="text-base font-normal">Pode tocar em mais de um.</span>
+        </h2>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
           {symChips.map((k) => {
             const e = SYMPTOMS.find((s) => s.k === k)?.e;
             const on = d.syms.includes(k);
@@ -459,11 +461,11 @@ function SymptomForm({
                 key={k}
                 type="button"
                 aria-pressed={on}
-                className={chipCls(on)}
+                className={`${chipCls(on)} flex-col !gap-0 !p-1 !text-base leading-tight`}
                 onClick={() => toggleSym(k)}
               >
                 {e ? (
-                  <span className="mr-1 text-2xl" aria-hidden>
+                  <span className="text-xl" aria-hidden>
                     {e}
                   </span>
                 ) : null}
@@ -884,9 +886,11 @@ function Historico() {
   const fVit = filterVit(allVit, f);
   const summary = buildSummary(fSym, fVit, f, days, height);
   const lines = historyLines(groupEntries(fSym), fVit, height);
+  const [first, more] = useFirst(lines, 4);
   const oneVital = f.cat === "medir" && f.keys.length === 1 ? (f.keys[0] as VitalKind) : null;
   const unitOf = (k: VitalKind) => VITAL_FORM.find((x) => x.k === k)?.unit ?? "";
-  const needHeight = !height && fVit.some((r) => r.tipo === "peso");
+  // Só em Medições, para não alongar o resumo geral.
+  const needHeight = !height && f.cat === "medir" && fVit.some((r) => r.tipo === "peso");
 
   if (editing)
     return (
@@ -932,104 +936,107 @@ function Historico() {
           ) : null}
 
           {lines.length ? (
-            <ul className="space-y-2" aria-label="Registros do mais novo ao mais antigo">
-              {lines.map((l) => {
-                const open = openKey === l.key;
-                const value = l.kind === "medir" ? l.a.value : "";
-                return (
-                  <li key={l.key} className="rounded-xl border-2 bg-card">
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      onClick={() => setOpenKey(open ? null : l.key)}
-                      className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
-                    >
-                      <span className="w-14 shrink-0 text-center leading-tight">
-                        <span className="block text-lg font-bold">{l.day}</span>
-                        <span className="block text-sm">
-                          {hhmm(new Date(l.at)).replace(":", "h")}
-                        </span>
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-lg font-bold">
-                          {l.title}
-                          {value ? ` — ${value}` : ""}
-                        </span>
-                        {l.a.eval ? (
-                          <span className="flex items-center gap-1.5 text-base">
-                            {l.a.tone ? (
-                              <span
-                                aria-hidden
-                                className={`size-3 shrink-0 rounded-full ${TONE_DOT[l.a.tone]}`}
-                              />
-                            ) : null}
-                            {l.a.eval}
+            <>
+              <ul className="space-y-2" aria-label="Registros do mais novo ao mais antigo">
+                {first.map((l) => {
+                  const open = openKey === l.key;
+                  const value = l.kind === "medir" ? l.a.value : "";
+                  return (
+                    <li key={l.key} className="rounded-xl border-2 bg-card">
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => setOpenKey(open ? null : l.key)}
+                        className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+                      >
+                        <span className="w-14 shrink-0 text-center leading-tight">
+                          <span className="block text-lg font-bold">{l.day}</span>
+                          <span className="block text-sm">
+                            {hhmm(new Date(l.at)).replace(":", "h")}
                           </span>
-                        ) : null}
-                      </span>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-lg font-bold">
+                            {l.title}
+                            {value ? ` — ${value}` : ""}
+                          </span>
+                          {l.a.eval ? (
+                            <span className="flex items-center gap-1.5 text-base">
+                              {l.a.tone ? (
+                                <span
+                                  aria-hidden
+                                  className={`size-3 shrink-0 rounded-full ${TONE_DOT[l.a.tone]}`}
+                                />
+                              ) : null}
+                              {l.a.eval}
+                            </span>
+                          ) : null}
+                        </span>
+                        {open ? (
+                          <ChevronUp className="size-7 shrink-0" aria-hidden />
+                        ) : (
+                          <ChevronDown className="size-7 shrink-0" aria-hidden />
+                        )}
+                      </button>
                       {open ? (
-                        <ChevronUp className="size-7 shrink-0" aria-hidden />
-                      ) : (
-                        <ChevronDown className="size-7 shrink-0" aria-hidden />
-                      )}
-                    </button>
-                    {open ? (
-                      l.kind === "sentir" ? (
-                        <ul className="px-2 pb-2">
-                          <EntryCard
-                            e={l.entry}
-                            onEdit={() => {
-                              setMsg(null);
-                              setEditing(l.entry);
-                            }}
-                            onRemove={() => {
-                              if (!confirm("Apagar este registro?")) return;
-                              for (const s of l.entry.items) void remove.mutateAsync(s.id);
-                            }}
-                          />
-                        </ul>
-                      ) : (
-                        <div className="space-y-1 border-t-2 p-3 text-lg">
-                          <p>
-                            {new Date(l.at).toLocaleString("pt-BR", {
-                              weekday: "long",
-                              day: "numeric",
-                              month: "long",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </p>
-                          <p>
-                            {l.vital.origem === "manual" ? "Anotado no app" : "Veio do celular"}
-                          </p>
-                          {l.vital.tipo === "peso" && height ? (
+                        l.kind === "sentir" ? (
+                          <ul className="px-2 pb-2">
+                            <EntryCard
+                              e={l.entry}
+                              onEdit={() => {
+                                setMsg(null);
+                                setEditing(l.entry);
+                              }}
+                              onRemove={() => {
+                                if (!confirm("Apagar este registro?")) return;
+                                for (const s of l.entry.items) void remove.mutateAsync(s.id);
+                              }}
+                            />
+                          </ul>
+                        ) : (
+                          <div className="space-y-1 border-t-2 p-3 text-lg">
                             <p>
-                              Altura usada no IMC: {String(height / 100).replace(".", ",")} m ·{" "}
-                              <button
-                                type="button"
-                                className="font-bold underline"
-                                onClick={() => void health.saveHeight(null)}
-                              >
-                                mudar
-                              </button>
+                              {new Date(l.at).toLocaleString("pt-BR", {
+                                weekday: "long",
+                                day: "numeric",
+                                month: "long",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
                             </p>
-                          ) : null}
-                          {l.a.tone ? (
-                            <p className="text-base text-muted-foreground">
-                              Avaliação do app só como referência. Converse com seu médico.
+                            <p>
+                              {l.vital.origem === "manual" ? "Anotado no app" : "Veio do celular"}
                             </p>
-                          ) : null}
-                          <DeleteButton
-                            what="esta medição"
-                            onDelete={() => removeVital.mutateAsync(l.vital.id)}
-                          />
-                        </div>
-                      )
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
+                            {l.vital.tipo === "peso" && height ? (
+                              <p>
+                                Altura usada no IMC: {String(height / 100).replace(".", ",")} m ·{" "}
+                                <button
+                                  type="button"
+                                  className="font-bold underline"
+                                  onClick={() => void health.saveHeight(null)}
+                                >
+                                  mudar
+                                </button>
+                              </p>
+                            ) : null}
+                            {l.a.tone ? (
+                              <p className="text-base text-muted-foreground">
+                                Avaliação do app só como referência. Converse com seu médico.
+                              </p>
+                            ) : null}
+                            <DeleteButton
+                              what="esta medição"
+                              onDelete={() => removeVital.mutateAsync(l.vital.id)}
+                            />
+                          </div>
+                        )
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              {more}
+            </>
           ) : (
             <p className="text-xl">Nenhuma anotação neste período.</p>
           )}
@@ -1119,6 +1126,81 @@ const VITAL_FORM: { k: VitalKind; unit: string; step: number; start: number; sta
   { k: "temperatura", unit: "°C", step: 0.1, start: 36.5 },
   { k: "peso", unit: "kg", step: 0.1, start: 70 },
 ];
+
+/** Número sem digitar: toca no valor ou nos botões de mais e menos. O campo ainda aceita digitar. */
+function NumPick({
+  label,
+  hint,
+  value,
+  onChange,
+  options,
+  big = 0,
+  small = 1,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange: (v: string) => void;
+  options?: number[];
+  /** Passo grande (ex.: 10). 0 = sem. */
+  big?: number;
+  small?: number;
+}) {
+  const add = (n: number) => {
+    const v = Number(value.replace(",", ".")) || 0;
+    onChange(String(Math.max(0, Math.round((v + n) * 10) / 10)).replace(".", ","));
+  };
+  const btn = "press min-h-14 rounded-xl border-2 bg-card text-xl font-bold";
+  const steps = [...(big ? [-big] : []), -small];
+  const text = (n: number) => `${n > 0 ? "+" : "−"}${String(Math.abs(n)).replace(".", ",")}`;
+  return (
+    <div role="group" aria-label={label} className="space-y-2">
+      <p className="text-lg font-bold">
+        {label}{" "}
+        {hint ? <span className="text-base font-normal text-muted-foreground">{hint}</span> : null}
+      </p>
+      <div
+        className={`grid gap-2 ${big ? "grid-cols-[1fr_1fr_2fr_1fr_1fr]" : "grid-cols-[1fr_2fr_1fr]"}`}
+      >
+        {steps.map((n) => (
+          <button key={n} type="button" className={btn} onClick={() => add(n)}>
+            {text(n)}
+          </button>
+        ))}
+        <input
+          aria-label={`Valor: ${label}`}
+          className="min-h-14 w-full min-w-0 rounded-xl border-2 bg-card px-1 text-center text-3xl font-bold"
+          inputMode="decimal"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {steps
+          .map((n) => -n)
+          .reverse()
+          .map((n) => (
+            <button key={n} type="button" className={btn} onClick={() => add(n)}>
+              {text(n)}
+            </button>
+          ))}
+      </div>
+      {options ? (
+        <div className="grid grid-cols-5 gap-2">
+          {options.map((o) => (
+            <button
+              key={o}
+              type="button"
+              aria-pressed={value === String(o)}
+              className={`press min-h-12 rounded-xl border-2 text-lg font-bold ${value === String(o) ? "mod-solid mod-edge" : "bg-card"}`}
+              onClick={() => onChange(String(o))}
+            >
+              {o}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /** Medição falada: "15 por 9" vira 150/90 (como o aparelho mostra). */
 function readPressure(v: string): [number, number] | undefined {
@@ -1262,9 +1344,8 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
     }
   };
 
-  const input = "min-h-16 w-full rounded-xl border-2 bg-card px-4 text-center text-4xl font-bold";
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
       {wizard ? (
         <VoiceWizard
@@ -1279,12 +1360,12 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
       ) : null}
       {wizard ? null : !kind ? (
         <>
-          <h2 className="text-2xl font-bold">O que você mediu?</h2>
+          <h2 className="text-xl font-bold">O que você mediu?</h2>
           <div className="grid grid-cols-2 gap-2">
             {VITAL_FORM.map((f) => (
               <button
                 key={f.k}
-                className="press min-h-20 rounded-2xl border-2 bg-card text-xl font-bold"
+                className="press min-h-14 rounded-2xl border-2 bg-card text-xl font-bold"
                 onClick={() => {
                   setKind(f);
                   setVal(String(f.start));
@@ -1307,33 +1388,31 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
             {VITAL_LABEL[kind.k]} ({kind.unit})
           </h2>
           {kind.k === "pressao" ? (
-            <div className="grid grid-cols-2 gap-3">
-              <label className="text-lg font-bold">
-                Máxima
-                <input
-                  className={input}
-                  inputMode="numeric"
-                  value={val}
-                  onChange={(e) => setVal(e.target.value)}
-                />
-              </label>
-              <label className="text-lg font-bold">
-                Mínima
-                <input
-                  className={input}
-                  inputMode="numeric"
-                  value={val2}
-                  onChange={(e) => setVal2(e.target.value)}
-                />
-              </label>
-            </div>
+            <>
+              <NumPick
+                label="Máxima"
+                hint="o número maior"
+                value={val}
+                onChange={setVal}
+                options={[90, 100, 110, 120, 130, 140, 150, 160, 170, 180]}
+              />
+              <NumPick
+                label="Mínima"
+                hint="o número menor"
+                value={val2}
+                onChange={setVal2}
+                options={[50, 60, 70, 80, 90, 100, 110]}
+              />
+            </>
           ) : (
-            <input
-              aria-label={VITAL_LABEL[kind.k]}
-              className={input}
-              inputMode="decimal"
+            <NumPick
+              label={VITAL_LABEL[kind.k]}
               value={val}
-              onChange={(e) => setVal(e.target.value)}
+              onChange={setVal}
+              big={
+                kind.k === "glicemia" || kind.k === "batimentos" ? 10 : kind.k === "peso" ? 1 : 0
+              }
+              small={kind.step}
             />
           )}
           <BigButton variant="secondary" loading={save.isPending} onClick={() => void salvar()}>
@@ -1344,25 +1423,28 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
           </BigButton>
         </div>
       )}
-      <DataState q={list}>
-        <ul className="space-y-2">
-          {(list.data ?? []).slice(0, 8).map((r) => (
-            <li key={r.id} className="rounded-xl border-2 bg-card p-3 text-lg">
-              <b>{VITAL_LABEL[r.tipo]}:</b> {r.valor}
-              {r.valor2 != null ? `/${r.valor2}` : ""} {r.unidade}
-              <span className="block text-base text-muted-foreground">
-                {new Date(r.medido_em).toLocaleString("pt-BR", {
-                  day: "numeric",
-                  month: "short",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-                {r.origem !== "manual" ? " · do celular" : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </DataState>
+      {kind || wizard ? null : (
+        <DataState q={list}>
+          <h2 className="mb-2 text-lg font-bold">Últimas medições</h2>
+          <ul className="space-y-2">
+            {(list.data ?? []).slice(0, 3).map((r) => (
+              <li key={r.id} className="rounded-xl border-2 bg-card px-3 py-2 text-lg">
+                <b>{VITAL_LABEL[r.tipo]}:</b> {r.valor}
+                {r.valor2 != null ? `/${r.valor2}` : ""} {r.unidade}
+                <span className="block text-base text-muted-foreground">
+                  {new Date(r.medido_em).toLocaleString("pt-BR", {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                  {r.origem !== "manual" ? " · do celular" : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </DataState>
+      )}
     </div>
   );
 }

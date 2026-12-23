@@ -23,7 +23,7 @@ export function EasyTime({
   const pad = (n: number) => String(n).padStart(2, "0");
   const set = (h: number, m: number) => onChange(`${pad(h)}:${pad(m)}`);
   const chip = (on: boolean) =>
-    `press min-h-14 rounded-xl border-2 text-xl font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+    `press min-h-12 rounded-xl border-2 text-xl font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
   const P: { k: DayPeriod; t: string; i: typeof Sun }[] = [
     { k: "manha", t: "Manhã", i: Sunrise },
     { k: "tarde", t: "Tarde", i: Sun },
@@ -31,21 +31,23 @@ export function EasyTime({
   ];
 
   return (
-    <fieldset className="space-y-3">
-      <legend className="text-lg font-bold">{label}</legend>
-      <p className="text-center text-4xl font-bold" aria-live="polite">
-        {hour != null ? `${hour}h${minute ? pad(minute) : ""}` : "Escolha abaixo"}
-      </p>
+    <fieldset className="space-y-2">
+      <legend className="flex w-full items-baseline justify-between text-lg font-bold">
+        {label}
+        <span className={hour != null ? "text-2xl" : "text-base font-normal"} aria-live="polite">
+          {hour != null ? `${hour}h${minute ? pad(minute) : ""}` : "toque para escolher"}
+        </span>
+      </legend>
       <div className="grid grid-cols-3 gap-2">
         {P.map(({ k, t, i: Icon }) => (
           <button
             type="button"
             key={k}
             aria-pressed={period === k}
-            className={`${chip(period === k)} flex flex-col items-center justify-center py-1`}
+            className={`${chip(period === k)} flex items-center justify-center gap-1 px-0.5 !text-base`}
             onClick={() => setPeriod(k)}
           >
-            <Icon className="size-6" aria-hidden /> {t}
+            <Icon className="size-5 shrink-0" aria-hidden /> {t}
           </button>
         ))}
       </div>
@@ -63,7 +65,12 @@ export function EasyTime({
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-4 gap-2" role="group" aria-label="Minutos">
+      {/* Os minutos só aparecem depois da hora. */}
+      <div
+        className={hour == null ? "hidden" : "grid grid-cols-4 gap-2"}
+        role="group"
+        aria-label="Minutos"
+      >
         {[0, 15, 30, 45].map((m) => (
           <button
             type="button"

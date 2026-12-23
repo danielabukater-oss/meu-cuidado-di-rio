@@ -79,7 +79,7 @@ export function VoiceFirst({
 
   if (!supported || hasWizard) return null;
   return (
-    <div className="mb-5 space-y-2">
+    <div className="mb-3 space-y-2">
       <ListenButton
         listening={state === "listening"}
         partial={partial}
@@ -89,7 +89,7 @@ export function VoiceFirst({
           start();
         }}
         onStop={stop}
-        className="min-h-20 text-2xl"
+        className="min-h-16 text-xl"
       />
       {msg ? <ErrorBox>{msg}</ErrorBox> : null}
       {error ? <ErrorBox>{error}</ErrorBox> : null}

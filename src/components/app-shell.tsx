@@ -37,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <>
       <PeopleProbe />
       <MedAlerts />
-      <main className={loc.pathname === "/boas-vindas" ? "" : "pb-28"}>{children}</main>
+      <main className={loc.pathname === "/boas-vindas" ? "" : "pb-24"}>{children}</main>
       {loc.pathname !== "/boas-vindas" ? <BottomBar /> : null}
     </>
   );

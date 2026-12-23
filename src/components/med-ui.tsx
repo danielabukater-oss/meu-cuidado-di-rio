@@ -133,9 +133,11 @@ export function DayCounts({ doses }: { doses: DoseEntry[] }) {
     { n: s.missed, t: "sem resposta", c: "text-amber-800" },
     ...(s.pending ? [{ n: s.pending, t: s.pending === 1 ? "pendente" : "pendentes", c: "" }] : []),
   ];
+  // Só o que tem: "0 tomadas" não ajuda e ocupa outra linha.
+  const some = items.filter((i) => i.n > 0);
   return (
     <span className="flex flex-wrap gap-x-3 gap-y-1 text-base font-bold">
-      {items.map((i) => (
+      {(some.length ? some : items.slice(0, 1)).map((i) => (
         <span key={i.t} className={i.c}>
           {i.n} {i.t}
         </span>

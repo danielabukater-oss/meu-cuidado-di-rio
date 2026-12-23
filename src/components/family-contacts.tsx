@@ -174,9 +174,14 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
     await save.mutateAsync({ id: prev.id, priority: c.priority });
   };
 
+  const mini =
+    "press flex size-14 flex-col items-center justify-center rounded-xl border-2 text-sm font-bold";
+  const [allRel, setAllRel] = useState(false);
+  const mainRel = ["Filha", "Filho", "Neta", "Neto", "Esposa", "Marido"];
+
   return (
     <div className="mod-familia">
-      <p className="mb-4 text-lg">
+      <p className={adding ? "hidden" : "mb-3 text-base"}>
         <Siren className="mr-1 inline size-6 text-destructive" aria-hidden />
         Estas pessoas recebem o pedido de ajuda do SOS, na ordem da lista.
       </p>
@@ -186,14 +191,43 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
         </div>
       ) : null}
       <DataState q={q}>
-        <ul className="space-y-3">
+        {/* Cadastrando: só o cadastro na tela. */}
+        <ul className={adding ? "hidden" : "space-y-2"}>
           {list.map((c, i) => (
-            <li key={c.id} className="space-y-2 rounded-2xl border-2 bg-card p-4">
-              <p className="text-2xl font-bold">
-                {i + 1}. {c.name}
-              </p>
-              {c.relation ? <p className="text-lg text-muted-foreground">{c.relation}</p> : null}
-              <div className="grid grid-cols-2 gap-2">
+            <li key={c.id} className="space-y-2 rounded-2xl border-2 bg-card p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 text-xl font-bold leading-tight">
+                  {i + 1}. {c.name}
+                  {c.relation ? (
+                    <span className="block text-base font-normal text-muted-foreground">
+                      {c.relation}
+                    </span>
+                  ) : null}
+                </p>
+                <div className="flex shrink-0 gap-2">
+                  {i > 0 ? (
+                    <button
+                      type="button"
+                      className={mini}
+                      aria-label={`Subir ${c.name} na lista`}
+                      onClick={() => void up(c, i)}
+                    >
+                      <ArrowUp className="size-5" aria-hidden /> Subir
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={mini}
+                    aria-label={`Tirar ${c.name} da lista`}
+                    onClick={() =>
+                      confirm(`Tirar ${c.name} da lista?`) && void remove.mutateAsync(c.id)
+                    }
+                  >
+                    <Trash2 className="size-5" aria-hidden /> Tirar
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
                 <a href={telLink(c.phone)} className={bigBtn("primary")}>
                   <Phone aria-hidden /> Ligar
                 </a>
@@ -201,31 +235,16 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
                   href={whatsappLink(c.phone, "Oi! Mensagem enviada pelo Cuidar+.")}
                   target="_blank"
                   rel="noreferrer"
-                  className={bigBtn("secondary")}
+                  className={`${bigBtn("secondary")} px-2`}
                 >
                   <MessageCircle aria-hidden /> WhatsApp
                 </a>
-                {i > 0 ? (
-                  <BigButton variant="outline" onClick={() => void up(c, i)}>
-                    <ArrowUp aria-hidden /> Subir
-                  </BigButton>
-                ) : (
-                  <span />
-                )}
-                <BigButton
-                  variant="outline"
-                  onClick={() =>
-                    confirm(`Tirar ${c.name} da lista?`) && void remove.mutateAsync(c.id)
-                  }
-                >
-                  <Trash2 aria-hidden /> Tirar
-                </BigButton>
               </div>
             </li>
           ))}
         </ul>
         {adding ? (
-          <div className="mt-4 space-y-4 rounded-2xl border-2 p-4">
+          <div className="space-y-3 rounded-2xl border-2 bg-card p-3">
             {wizard ? (
               <VoiceWizard
                 title="Cadastrar pessoa da família"
@@ -237,18 +256,12 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
                 onClose={() => setWizard(false)}
               />
             ) : null}
-            <form onSubmit={add} className="space-y-4" noValidate>
-              <p className="text-lg">Para o familiar preencher.</p>
+            <form onSubmit={add} className={wizard ? "hidden" : "space-y-3"} noValidate>
               {hasContacts ? (
                 <BigButton type="button" variant="secondary" onClick={() => void pickContact()}>
                   <ContactRound aria-hidden /> Escolher da agenda do celular
                 </BigButton>
-              ) : (
-                <p className="text-base text-muted-foreground">
-                  Neste celular não dá para abrir a agenda de contatos pelo app (o iPhone não
-                  permite). Digite o nome e o celular abaixo.
-                </p>
-              )}
+              ) : null}
               <Field
                 id="name"
                 name="name"
@@ -259,7 +272,9 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
               <fieldset className="space-y-2">
                 <legend className="text-lg font-bold">Parentesco</legend>
                 <div className="grid grid-cols-3 gap-2">
-                  {RELATIONS.map((r) => (
+                  {RELATIONS.filter(
+                    (r) => allRel || mainRel.includes(r.value) || r.value === relation,
+                  ).map((r) => (
                     <button
                       key={r.value}
                       type="button"
@@ -270,14 +285,25 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
                       {r.label}
                     </button>
                   ))}
+                  {allRel ? null : (
+                    <button
+                      type="button"
+                      onClick={() => setAllRel(true)}
+                      className="press col-span-3 min-h-12 rounded-xl border-2 border-dashed text-base font-bold"
+                    >
+                      Outro parentesco
+                    </button>
+                  )}
                 </div>
-                <Field
-                  id="relation"
-                  name="relation"
-                  label="Outro parentesco (se não estiver acima)"
-                  value={RELATIONS.some((r) => r.value === relation) ? "" : relation}
-                  onChange={(e) => setRelation(e.target.value)}
-                />
+                <div className={allRel ? "" : "hidden"}>
+                  <Field
+                    id="relation"
+                    name="relation"
+                    label="Outro parentesco (se não estiver acima)"
+                    value={RELATIONS.some((r) => r.value === relation) ? "" : relation}
+                    onChange={(e) => setRelation(e.target.value)}
+                  />
+                </div>
               </fieldset>
               <Field
                 id="phone"

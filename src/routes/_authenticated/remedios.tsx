@@ -40,6 +40,7 @@ import {
   takenNames,
 } from "@/lib/voice-fill";
 import { matchWord } from "@/lib/voice-drugs";
+import { More, useFirst } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import { medExtra, withExtra } from "@/lib/med-box";
 import { MedPhoto } from "@/components/med-photo";
@@ -166,7 +167,7 @@ function AnswerButtons({
   onAnswer: (d: DoseEntry, a: Answer) => void;
 }) {
   const pick = (on: boolean, good: boolean) =>
-    `press flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 px-2 text-lg font-bold disabled:opacity-60 [&_svg]:size-6 ${
+    `press flex min-h-14 items-center justify-center gap-1 whitespace-nowrap rounded-xl border-2 px-1 text-lg font-bold disabled:opacity-60 [&_svg]:size-6 ${
       on
         ? good
           ? "border-success bg-success text-white"
@@ -257,15 +258,16 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
   // (últimos LATE_DAYS dias; os mais antigos: aba Histórico → Corrigir).
   const lateFrom = addDays(today, -LATE_DAYS);
   const [skipped, setSkipped] = useState<string[]>(() => readSkipped());
-  const pular = (d: DoseEntry) => {
-    const next = addSkipped(
+  const pular = (ds: DoseEntry[]) => {
+    const next = ds.reduce(
+      (all, d) => addSkipped(all, d.key, (k) => (k.split("|")[1] ?? "").slice(0, 10) >= lateFrom),
       skipped,
-      d.key,
-      (k) => (k.split("|")[1] ?? "").slice(0, 10) >= lateFrom,
     );
     writeSkipped(next);
     setSkipped(next);
   };
+  const lateBtn =
+    "press min-h-12 rounded-xl border-2 bg-card px-1 text-base font-bold leading-tight";
   const lateDays = byDay(
     all.filter(
       (d) =>
@@ -352,6 +354,7 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
     );
   }
 
+  const overdue = todayDoses.filter((d) => d.state === "pending" && d.time <= nowHM);
   const lastAsNeeded = (id: string) =>
     logs
       .filter(
@@ -366,55 +369,18 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
-        <div className="space-y-4">
+        <div className="space-y-3">
           {slots.length || asNeeded.length ? doseWizard : null}
           {msgBox}
-          {low.map((r) => (
-            <ErrorBox key={r.id}>Está acabando: {r.name}. Peça para comprar mais.</ErrorBox>
-          ))}
-
-          {lateDays.length ? (
-            <section
-              aria-label="Ficaram sem resposta"
-              className="space-y-3 rounded-2xl border-2 border-amber-600 p-4"
-            >
-              <h2 className="flex items-center gap-2 text-2xl font-bold">
-                <AlertTriangle className="size-8 text-amber-700" aria-hidden /> Ficaram sem resposta
-              </h2>
-              <p className="text-lg">
-                Ficam aqui até você responder. Fica anotado como resposta tardia, com a data certa
-                da dose. Se não lembrar, toque em Pular.
-              </p>
-              {lateDays.map((day) => (
-                <div key={day.date} className="space-y-2">
-                  <h3 className="text-xl font-bold">{dayTitle(day.date, today)}</h3>
-                  {day.doses.map((d) => (
-                    <div key={d.key} className="space-y-2 rounded-xl border-2 bg-card p-3">
-                      <p className="text-xl font-bold">
-                        {brTime(d.time)} — {d.name}
-                      </p>
-                      <p className="text-lg">{d.dosage}</p>
-                      <AnswerButtons
-                        d={d}
-                        busy={flow.isBusy(d.key)}
-                        onAnswer={(x, a) => answer([x], a)}
-                      />
-                      <button
-                        type="button"
-                        className="press min-h-12 w-full rounded-xl border-2 bg-card text-lg font-semibold underline"
-                        onClick={() => pular(d)}
-                      >
-                        Pular (não lembro)
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </section>
+          {low.length ? (
+            <p className="flex items-center gap-2 rounded-2xl border-2 border-destructive bg-card px-3 py-2 text-lg font-bold">
+              <AlertTriangle className="size-6 shrink-0 text-destructive" aria-hidden />
+              Está acabando: {lista(low.map((r) => r.name))}.
+            </p>
           ) : null}
 
-          <section aria-label="Hoje" className="space-y-3">
-            <h2 className="text-2xl font-bold first-letter:uppercase">
+          <section aria-label="Hoje" className="space-y-2">
+            <h2 className="text-xl font-bold first-letter:uppercase">
               Hoje,{" "}
               {now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
             </h2>
@@ -424,12 +390,18 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
                 {rows.length === 0 ? "Peça a um familiar para cadastrar na aba Remédios." : ""}
               </p>
             ) : null}
+            {overdue.length > 1 ? (
+              <BigButton variant="secondary" onClick={() => answer(overdue, "taken")}>
+                <CheckCheck aria-hidden /> Tomei todos até agora ({overdue.length})
+              </BigButton>
+            ) : null}
             {slots.map((s) => (
               <SlotCard
                 key={s.time}
                 time={s.time}
                 label={s.label}
                 doses={s.doses}
+                later={s.time > nowHM}
                 isBusy={flow.isBusy}
                 onAnswer={(d, a) => answer([d], a)}
                 onAll={() =>
@@ -444,32 +416,103 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
           </section>
 
           {asNeeded.length ? (
-            <section className="space-y-3 rounded-2xl border-2 p-4">
-              <h2 className="flex items-center gap-2 text-2xl font-bold">
-                <HandHelping className="size-8" aria-hidden /> Só quando precisar
+            <section aria-label="Só quando precisar" className="space-y-2">
+              <h2 className="flex items-center gap-2 text-lg font-bold">
+                <HandHelping className="size-6" aria-hidden /> Só quando precisar
               </h2>
               {asNeeded.map((r) => {
                 const last = lastAsNeeded(r.id);
                 return (
-                  <div key={r.id} className="space-y-2 rounded-xl border-2 bg-card p-3">
-                    <p className="text-xl font-bold">
-                      {r.name} — {r.dosage}
+                  <div
+                    key={r.id}
+                    className="flex items-center justify-between gap-2 rounded-2xl border-2 bg-card px-3 py-2"
+                  >
+                    <p className="min-w-0 text-lg font-bold leading-tight">
+                      {r.name}
+                      <span className="block text-base font-normal">
+                        {last
+                          ? `Tomou hoje às ${brTime(last.slice(11))}`
+                          : [r.dosage, r.purpose].filter(Boolean).join(" · ")}
+                      </span>
                     </p>
-                    {r.purpose ? <p className="text-lg">Para: {r.purpose}</p> : null}
-                    {last ? (
-                      <p className="text-lg text-muted-foreground">
-                        Tomou hoje às {brTime(last.slice(11))}
-                      </p>
-                    ) : null}
-                    <BigButton
-                      variant="secondary"
+                    <button
+                      type="button"
+                      aria-label={`Tomei agora: ${r.name}`}
+                      className="press flex min-h-14 shrink-0 items-center gap-1 rounded-2xl bg-secondary px-3 text-base font-bold text-secondary-foreground"
                       onClick={() => void flow.run([asNeededEntry(r, today)], "taken", today)}
                     >
-                      <Check aria-hidden /> TOMEI AGORA
-                    </BigButton>
+                      <Check className="size-6" aria-hidden /> TOMEI
+                    </button>
                   </div>
                 );
               })}
+            </section>
+          ) : null}
+
+          {lateDays.length ? (
+            <section aria-label="Ficaram sem resposta">
+              <More
+                tone="border-amber-600"
+                icon={<AlertTriangle className="size-7 shrink-0 text-amber-700" aria-hidden />}
+                title="Ficaram sem resposta"
+                sub={`${lateDays.reduce((n, d) => n + d.doses.length, 0)} de dias anteriores`}
+              >
+                {lateDays.map((day) => (
+                  <div key={day.date} className="space-y-2">
+                    <p className="text-lg font-bold">
+                      {dayTitle(day.date, today)} ({day.doses.length})
+                    </p>
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
+                      <button
+                        type="button"
+                        className={lateBtn}
+                        aria-label={`Tomei todos: ${dayTitle(day.date, today)}`}
+                        onClick={() => answer(day.doses, "taken")}
+                      >
+                        Tomei todos
+                      </button>
+                      <button
+                        type="button"
+                        className={lateBtn}
+                        aria-label={`Não tomei nenhum: ${dayTitle(day.date, today)}`}
+                        onClick={() => answer(day.doses, "skipped")}
+                      >
+                        Não tomei
+                      </button>
+                      <button
+                        type="button"
+                        className={lateBtn}
+                        aria-label={`Não lembro: ${dayTitle(day.date, today)}`}
+                        onClick={() => pular(day.doses)}
+                      >
+                        Não lembro
+                      </button>
+                    </div>
+                    <More title="Responder um por um">
+                      {day.doses.map((d) => (
+                        <div key={d.key} className="space-y-1 border-b-2 pb-3 last:border-0">
+                          <p className="text-lg font-bold">
+                            {brTime(d.time)} — {d.name}{" "}
+                            <span className="text-base font-normal">{d.dosage}</span>
+                          </p>
+                          <AnswerButtons
+                            d={d}
+                            busy={flow.isBusy(d.key)}
+                            onAnswer={(x, a) => answer([x], a)}
+                          />
+                          <button
+                            type="button"
+                            className="press min-h-12 w-full text-base font-semibold underline"
+                            onClick={() => pular([d])}
+                          >
+                            Pular (não lembro)
+                          </button>
+                        </div>
+                      ))}
+                    </More>
+                  </div>
+                ))}
+              </More>
             </section>
           ) : null}
 
@@ -485,6 +528,7 @@ function SlotCard({
   time,
   label,
   doses,
+  later = false,
   isBusy,
   onAnswer,
   onAll,
@@ -493,6 +537,8 @@ function SlotCard({
   time: string;
   label: string;
   doses: DoseEntry[];
+  /** Ainda não chegou a hora: fica fechado, só com os nomes. */
+  later?: boolean;
   isBusy: (key: string) => boolean;
   onAnswer: (d: DoseEntry, a: Answer) => void;
   onAll: () => void;
@@ -502,7 +548,8 @@ function SlotCard({
   const done = pend.length === 0;
   // Respondido: a caixa se fecha sozinha e fica na Agenda de hoje (sai quando virar o dia).
   const [open, setOpen] = useState(false);
-  const show = !done || open;
+  const folds = done || later;
+  const show = !folds || open;
   const took = doses.filter((d) => d.state === "taken").length;
   const notTook = doses.filter((d) => d.state === "skipped").length;
   const doneText = [
@@ -521,24 +568,28 @@ function SlotCard({
   return (
     <section
       aria-label={`${label}, ${brTime(time)}`}
-      className={`space-y-2 rounded-2xl border-2 p-3 ${done ? "border-success bg-success-soft" : "border-yellow-500 bg-yellow-50"}`}
+      className={`space-y-2 rounded-2xl border-2 px-3 py-1.5 ${done ? "border-success bg-success-soft" : later ? "bg-card" : "border-yellow-500 bg-yellow-50"}`}
     >
       <button
         type="button"
-        onClick={done ? () => setOpen(!open) : onOpen}
-        aria-expanded={done ? open : undefined}
+        onClick={folds ? () => setOpen(!open) : onOpen}
+        aria-expanded={folds ? open : undefined}
         className="flex min-h-12 w-full items-center gap-3 text-left"
       >
-        <span className="text-2xl font-bold tabular-nums">{brTime(time)}</span>
+        <span className="text-xl font-bold tabular-nums">{brTime(time)}</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-lg font-bold">{label}</span>
-          <span className="block text-base">
+          <span className="block text-lg font-bold leading-tight">{label}</span>
+          <span className="block text-base leading-tight">
             {done
               ? `Tudo respondido ✓${doneText ? ` · ${doneText}` : ""}`
-              : `${pend.length} para responder`}
+              : later
+                ? lista(pend.map((d) => d.name))
+                : pend.length > 1
+                  ? `${pend.length} para responder`
+                  : ""}
           </span>
         </span>
-        {done ? (
+        {folds ? (
           open ? (
             <ChevronUp className="size-8 shrink-0" aria-hidden />
           ) : (
@@ -551,13 +602,21 @@ function SlotCard({
       {show ? (
         <ul className="space-y-2">
           {doses.map((d) => (
-            <li key={d.key} className={`space-y-2 rounded-xl border-2 p-3 ${itemCls(d)}`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
+            <li
+              key={d.key}
+              className={
+                doses.length === 1
+                  ? "space-y-1 pb-1.5"
+                  : `space-y-1 rounded-xl border-2 p-2 ${itemCls(d)}`
+              }
+            >
+              <div className="flex flex-wrap items-start justify-between gap-x-2">
                 <p className="text-lg font-bold">{d.name}</p>
-                <StateBadge d={d} />
+                {/* Pendente já fica claro pelos botões. */}
+                {d.state === "pending" ? null : <StateBadge d={d} />}
               </div>
               <p className="text-base">
-                {d.dosage} — tomar {pillsText(d.pills)}
+                {d.dosage} · {pillsText(d.pills)}
                 {d.purpose ? ` · para ${d.purpose}` : ""}
               </p>
               {d.answeredAt ? (
@@ -607,45 +666,48 @@ function ProximosDias({ doses, today }: { doses: DoseEntry[]; today: string }) {
   const days = [1, 2, 3].map((i) => addDays(today, i));
   if (!doses.length) return null;
   return (
-    <section aria-label="Próximos dias" className="space-y-3">
-      <h2 className="flex items-center gap-2 text-2xl font-bold">
-        <CalendarRange className="size-8" aria-hidden /> Próximos dias
-      </h2>
-      {days.map((k, i) => {
-        const slots = slotsOf(doses.filter((d) => d.date === k));
-        const c = DAY_COLORS[i % DAY_COLORS.length]!;
-        return (
-          <div
-            key={k}
-            aria-label={`${dayTitle(k, today)} (${c.name})`}
-            className={`space-y-2 rounded-2xl border-2 p-4 ${c.box}`}
-          >
-            <h3 className="flex items-center gap-2 text-xl font-bold">
-              <span aria-hidden className={`size-4 shrink-0 rounded-full ${c.dot}`} />
-              <span className={`rounded-full px-3 py-0.5 text-white ${c.pill}`}>
-                {dayTitle(k, today)}
-              </span>
-            </h3>
-            {slots.length ? (
-              <ul className="space-y-2">
-                {slots.map((s) => (
-                  <li
-                    key={s.time}
-                    className={`rounded-xl border-l-8 bg-white/70 p-2 text-lg ${c.edge}`}
-                  >
-                    <span className="font-bold">
-                      {s.label} – {brTime(s.time)}:
-                    </span>{" "}
-                    {s.doses.map((d) => `${d.name} (${d.dosage})`).join(", ")}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-lg text-muted-foreground">Nenhum remédio.</p>
-            )}
-          </div>
-        );
-      })}
+    <section aria-label="Próximos dias">
+      <More
+        icon={<CalendarRange className="size-7 shrink-0" aria-hidden />}
+        title="Próximos dias"
+        sub="Ver os remédios de amanhã em diante"
+      >
+        {days.map((k, i) => {
+          const slots = slotsOf(doses.filter((d) => d.date === k));
+          const c = DAY_COLORS[i % DAY_COLORS.length]!;
+          return (
+            <div
+              key={k}
+              aria-label={`${dayTitle(k, today)} (${c.name})`}
+              className={`space-y-2 rounded-2xl border-2 p-4 ${c.box}`}
+            >
+              <h3 className="flex items-center gap-2 text-xl font-bold">
+                <span aria-hidden className={`size-4 shrink-0 rounded-full ${c.dot}`} />
+                <span className={`rounded-full px-3 py-0.5 text-white ${c.pill}`}>
+                  {dayTitle(k, today)}
+                </span>
+              </h3>
+              {slots.length ? (
+                <ul className="space-y-2">
+                  {slots.map((s) => (
+                    <li
+                      key={s.time}
+                      className={`rounded-xl border-l-8 bg-white/70 p-2 text-lg ${c.edge}`}
+                    >
+                      <span className="font-bold">
+                        {s.label} – {brTime(s.time)}:
+                      </span>{" "}
+                      {s.doses.map((d) => `${d.name} (${d.dosage})`).join(", ")}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-lg text-muted-foreground">Nenhum remédio.</p>
+              )}
+            </div>
+          );
+        })}
+      </More>
     </section>
   );
 }
@@ -946,11 +1008,32 @@ function alarmSpec(r: MedRow, now = new Date()): AlarmSpec | null {
   };
 }
 
+/** Horários para as etiquetas da lista ("8h"). */
+const hours = (r: MedRow): string[] => {
+  const f = r.frequency ?? { type: "daily" };
+  if (f.type === "interval") return [`a cada ${f.everyHours}h`];
+  return [...(r.times ?? [])]
+    .sort()
+    .map((t) => t.replace(/^0/, "").replace(":00", "h").replace(":", "h"));
+};
+/** Só o que foge do comum: dias da semana e data para acabar. */
+const when = (r: MedRow): string =>
+  [
+    r.frequency?.type === "weekdays"
+      ? lista(r.frequency.days.map((d) => WEEK[d] ?? "")).toLowerCase()
+      : "",
+    r.end_date ? `até ${brDate(r.end_date).slice(0, 5)}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
 function MedList() {
   const { meds, rows } = useMeds(1);
   const { save, remove } = useSave("medications");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [bellOpen, setBellOpen] = useState<string | null>(null);
+  const [opened, setOpen] = useState<string | null>(null);
+  const [first, more] = useFirst(rows, 8);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const plat: Platform =
     typeof navigator === "undefined"
@@ -1004,7 +1087,7 @@ function MedList() {
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
       <DataState q={meds}>
-        <Link to="/remedios" search={{ v: "novo" }} className={`${bigBtn("primary")} mb-4`}>
+        <Link to="/remedios" search={{ v: "novo" }} className={`${bigBtn("secondary")} mb-3`}>
           <Plus aria-hidden /> Cadastrar remédio
         </Link>
         {msg ? (
@@ -1013,154 +1096,193 @@ function MedList() {
           </div>
         ) : null}
         {rows.length === 0 ? <p className="text-xl">Nenhum remédio cadastrado ainda.</p> : null}
-        <ul className="space-y-3">
-          {rows.map((r) => {
+        <ul className="space-y-2" aria-label="Remédios cadastrados">
+          {first.map((r) => {
             const m = toMedication(r);
             const uso = usageOf(m);
             const canAlarm = uso !== "as_needed";
             const on = canAlarm && alarmOn(r.frequency);
             const spec = on ? alarmSpec(r) : null;
+            const isOpen = opened === r.id;
+            const left = stockDaysLeft(m);
+            const lowStock = r.active && left !== undefined && left <= LOW_STOCK_DAYS;
             const panel = bellOpen === r.id && canAlarm;
             return (
-              <li key={r.id} className="space-y-2 rounded-2xl border-2 bg-card p-4">
-                <p className="text-2xl font-bold">
-                  {r.name}{" "}
-                  {r.is_example ? (
-                    <span className="text-base text-muted-foreground">(EXEMPLO)</span>
-                  ) : null}
-                </p>
-                <p className="text-lg">
-                  {r.dosage} — {pillsText(Number(r.pills) || 1)} por vez
-                </p>
-                <p className="text-lg">{scheduleText(r)}</p>
-                <p className="text-lg font-semibold">
-                  {USAGE_LABEL[uso]}
-                  {uso === "period" && r.end_date ? ` — até ${brDate(r.end_date)}` : ""}
-                </p>
-                {medExtra(r.frequency).ativo ? (
-                  <p className="text-lg text-muted-foreground">{medExtra(r.frequency).ativo}</p>
-                ) : null}
-                {medExtra(r.frequency).obs ? (
-                  <p className="text-lg">📝 {medExtra(r.frequency).obs}</p>
-                ) : null}
-                {r.purpose ? (
-                  <p className="text-lg text-muted-foreground">Para: {r.purpose}</p>
-                ) : null}
-                {r.stock != null ? <p className="text-lg">Estoque: {r.stock}</p> : null}
-                {canAlarm ? (
-                  <p
-                    className={`flex items-center gap-2 text-lg font-bold ${on ? "mod-text" : "text-muted-foreground"}`}
-                  >
-                    {on ? (
-                      <BellRing className="size-6" aria-hidden />
-                    ) : (
-                      <BellOff className="size-6" aria-hidden />
-                    )}
-                    Alarme {on ? "ligado" : "desligado"}
-                  </p>
-                ) : null}
-
-                <div className={`grid gap-2 ${canAlarm ? "grid-cols-3" : "grid-cols-2"}`}>
-                  <Link
-                    to="/remedios"
-                    search={{ v: "novo", id: r.id }}
-                    className={`${bigBtn("outline")} flex-col gap-0 px-1 text-base`}
-                  >
-                    <Pencil aria-hidden /> Editar
-                  </Link>
-                  {canAlarm ? (
-                    <button
-                      type="button"
-                      aria-expanded={panel}
-                      aria-label={`Alarme de ${r.name}: ${on ? "ligado" : "desligado"}`}
-                      onClick={() => setBellOpen(panel ? null : r.id)}
-                      className={`press flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 px-1 text-base font-bold [&_svg]:size-7 ${on ? "mod-solid mod-edge" : "border-primary bg-card text-primary"}`}
-                    >
-                      {on ? <BellRing aria-hidden /> : <BellOff aria-hidden />} Alarme
-                    </button>
-                  ) : null}
-                  {confirm === r.id ? (
-                    <BigButton
-                      variant="danger"
-                      className="flex-col gap-0 px-1 text-base"
-                      onClick={() => void remove.mutateAsync(r.id).then(() => setConfirm(null))}
-                    >
-                      Apagar mesmo
-                    </BigButton>
-                  ) : (
-                    <BigButton
-                      variant="outline"
-                      className="flex-col gap-0 px-1 text-base"
-                      onClick={() => setConfirm(r.id)}
-                    >
-                      <Trash2 aria-hidden /> Apagar
-                    </BigButton>
-                  )}
-                </div>
-                {confirm === r.id ? (
-                  <p className="text-base text-destructive">
-                    Apagar também apaga o histórico deste remédio. Se ele só parou de ser usado,
-                    prefira Editar e colocar a data de fim.
-                  </p>
-                ) : null}
-
-                {panel ? (
-                  <div className="space-y-3 rounded-xl border-2 mod-edge p-3">
-                    <p className="text-lg">Toca: {scheduleText(r)}.</p>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={on}
-                      disabled={save.isPending}
-                      onClick={() => void setAlarm(r, !on)}
-                      className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 text-left text-lg font-bold [&_svg]:size-7 ${on ? "mod-tint mod-edge" : "bg-muted"}`}
-                    >
-                      {on ? <Bell aria-hidden /> : <BellOff aria-hidden />}
-                      <span className="flex-1">Alarme {on ? "ligado" : "desligado"}</span>
-                      <span className="text-base font-semibold underline">
-                        {on ? "Desligar" : "Ligar"}
+              <li key={r.id} className="rounded-2xl border-2 bg-card">
+                {/* Fechado: nome, dose e horários. Toque abre o resto. */}
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-label={`${r.name}, ${r.dosage}. ${scheduleText(r)}. Ver detalhes`}
+                  onClick={() => {
+                    setOpen(isOpen ? null : r.id);
+                    setConfirm(null);
+                    setBellOpen(null);
+                  }}
+                  className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+                >
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="block text-xl font-bold leading-tight">
+                      {r.name}{" "}
+                      <span className="text-base font-normal text-muted-foreground">
+                        {r.is_example ? "(EXEMPLO)" : r.dosage === NO_DOSE ? "" : r.dosage}
                       </span>
-                    </button>
-                    {spec && plat === "android" ? (
-                      <div className="space-y-2">
-                        <p className="text-lg font-bold">Colocar o alarme no celular</p>
-                        <p className="text-base">
-                          Abre o Google Agenda já repetindo. Toque em Salvar. Faça um horário de
-                          cada vez.
-                        </p>
-                        {googleCalendarLinks(
-                          spec,
-                          Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo",
-                        ).map((g) => (
-                          <a
-                            key={g.time}
-                            href={g.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className={bigBtn("secondary")}
-                          >
-                            <CalendarPlus aria-hidden /> Alarme das {brTime(g.time)}
-                          </a>
-                        ))}
-                      </div>
-                    ) : spec ? (
-                      <BigButton variant="secondary" onClick={() => toPhone(r)}>
-                        <CalendarPlus aria-hidden /> Colocar o alarme no celular
-                      </BigButton>
+                    </span>
+                    <span className="flex flex-wrap items-center gap-1 text-base font-bold">
+                      {(uso === "as_needed" ? ["Se precisar"] : hours(r)).map((t) => (
+                        <span key={t} className="mod-tint rounded-lg px-2">
+                          {t}
+                        </span>
+                      ))}
+                      {when(r) ? <span className="font-normal">{when(r)}</span> : null}
+                    </span>
+                    {lowStock ? (
+                      <span className="block text-base font-bold text-destructive">
+                        Está acabando: {r.stock} em casa
+                      </span>
                     ) : null}
-                    <Link
-                      to="/remedios"
-                      search={{ v: "novo", id: r.id }}
-                      className={bigBtn("outline")}
-                    >
-                      <Clock aria-hidden /> Mudar horários
-                    </Link>
+                  </span>
+                  {canAlarm && !on ? (
+                    <BellOff className="size-6 shrink-0 text-muted-foreground" aria-hidden />
+                  ) : null}
+                  {isOpen ? (
+                    <ChevronUp className="size-7 shrink-0" aria-hidden />
+                  ) : (
+                    <ChevronDown className="size-7 shrink-0" aria-hidden />
+                  )}
+                </button>
+                {isOpen ? (
+                  <div className="space-y-3 border-t-2 p-3">
+                    <dl className="space-y-1 text-lg">
+                      {(
+                        [
+                          ["Tomar", `${pillsText(Number(r.pills) || 1)} por vez`],
+                          ["Quando", scheduleText(r)],
+                          [
+                            "Uso",
+                            USAGE_LABEL[uso] +
+                              (uso === "period" && r.end_date ? `, até ${brDate(r.end_date)}` : ""),
+                          ],
+                          ["Para", r.purpose],
+                          ["Princípio ativo", medExtra(r.frequency).ativo],
+                          ["Observação", medExtra(r.frequency).obs],
+                          ["Médico", r.doctor],
+                          ["Em casa", r.stock == null ? "" : String(r.stock).replace(".", ",")],
+                        ] as const
+                      )
+                        .filter(([, v]) => v)
+                        .map(([k, v]) => (
+                          <div key={k} className="flex justify-between gap-3">
+                            <dt className="shrink-0 text-muted-foreground">{k}</dt>
+                            <dd className="text-right font-bold">{v}</dd>
+                          </div>
+                        ))}
+                    </dl>
+                    <div className={`grid gap-2 ${canAlarm ? "grid-cols-3" : "grid-cols-2"}`}>
+                      <Link
+                        to="/remedios"
+                        search={{ v: "novo", id: r.id }}
+                        className={`${bigBtn("outline")} flex-col gap-0 px-1 text-base`}
+                      >
+                        <Pencil aria-hidden /> Editar
+                      </Link>
+                      {canAlarm ? (
+                        <button
+                          type="button"
+                          aria-expanded={panel}
+                          aria-label={`Alarme de ${r.name}: ${on ? "ligado" : "desligado"}`}
+                          onClick={() => setBellOpen(panel ? null : r.id)}
+                          className={`press flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 px-1 text-base font-bold [&_svg]:size-7 ${on ? "mod-solid mod-edge" : "border-primary bg-card text-primary"}`}
+                        >
+                          {on ? <BellRing aria-hidden /> : <BellOff aria-hidden />} Alarme
+                        </button>
+                      ) : null}
+                      {confirm === r.id ? (
+                        <BigButton
+                          variant="danger"
+                          className="flex-col gap-0 px-1 text-base"
+                          onClick={() => void remove.mutateAsync(r.id).then(() => setConfirm(null))}
+                        >
+                          Apagar mesmo
+                        </BigButton>
+                      ) : (
+                        <BigButton
+                          variant="outline"
+                          className="flex-col gap-0 px-1 text-base"
+                          onClick={() => setConfirm(r.id)}
+                        >
+                          <Trash2 aria-hidden /> Apagar
+                        </BigButton>
+                      )}
+                    </div>
+                    {confirm === r.id ? (
+                      <p className="text-base text-destructive">
+                        Apagar também apaga o histórico deste remédio. Se ele só parou de ser usado,
+                        prefira Editar e colocar a data de fim.
+                      </p>
+                    ) : null}
+
+                    {panel ? (
+                      <div className="space-y-3 rounded-xl border-2 mod-edge p-3">
+                        <p className="text-lg">Toca: {scheduleText(r)}.</p>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={on}
+                          disabled={save.isPending}
+                          onClick={() => void setAlarm(r, !on)}
+                          className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 text-left text-lg font-bold [&_svg]:size-7 ${on ? "mod-tint mod-edge" : "bg-muted"}`}
+                        >
+                          {on ? <Bell aria-hidden /> : <BellOff aria-hidden />}
+                          <span className="flex-1">Alarme {on ? "ligado" : "desligado"}</span>
+                          <span className="text-base font-semibold underline">
+                            {on ? "Desligar" : "Ligar"}
+                          </span>
+                        </button>
+                        {spec && plat === "android" ? (
+                          <div className="space-y-2">
+                            <p className="text-lg font-bold">Colocar o alarme no celular</p>
+                            <p className="text-base">
+                              Abre o Google Agenda já repetindo. Toque em Salvar. Faça um horário de
+                              cada vez.
+                            </p>
+                            {googleCalendarLinks(
+                              spec,
+                              Intl.DateTimeFormat().resolvedOptions().timeZone ||
+                                "America/Sao_Paulo",
+                            ).map((g) => (
+                              <a
+                                key={g.time}
+                                href={g.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={bigBtn("secondary")}
+                              >
+                                <CalendarPlus aria-hidden /> Alarme das {brTime(g.time)}
+                              </a>
+                            ))}
+                          </div>
+                        ) : spec ? (
+                          <BigButton variant="secondary" onClick={() => toPhone(r)}>
+                            <CalendarPlus aria-hidden /> Colocar o alarme no celular
+                          </BigButton>
+                        ) : null}
+                        <Link
+                          to="/remedios"
+                          search={{ v: "novo", id: r.id }}
+                          className={bigBtn("outline")}
+                        >
+                          <Clock aria-hidden /> Mudar horários
+                        </Link>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </li>
             );
           })}
         </ul>
+        {more ? <div className="mt-2">{more}</div> : null}
       </DataState>
     </Screen>
   );
@@ -1938,22 +2060,28 @@ function Historico() {
     [allMedications, logs, f, now],
   );
   const days = byDay(list);
+  const [first, more] = useFirst(days, 7);
   const total = summarize(list);
-  const isOpen = (k: string, i: number) => openDays[k] ?? i === 0;
+  const isOpen = (k: string, i: number) => openDays[k] ?? (i === 0 && days.length === 1);
 
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
-        <div className="space-y-4">
-          <FilterPanel
-            f={f}
-            set={setF}
-            meds={rows.map((r) => ({ id: r.id, name: r.name }))}
-            today={today}
-            days={[1, 7, 15, 30, 60, 90]}
-          />
+        <div className="space-y-2">
+          <More
+            title="Período e filtros"
+            sub={`${brDate(f.from)} a ${brDate(f.to)}${f.medIds.length || f.states.length ? " · filtro ligado" : ""}`}
+          >
+            <FilterPanel
+              f={f}
+              set={setF}
+              meds={rows.map((r) => ({ id: r.id, name: r.name }))}
+              today={today}
+              days={[1, 7, 15, 30, 60, 90]}
+            />
+          </More>
           {flow.msg ? (
             flow.msg.ok ? (
               <Success>{flow.msg.t}</Success>
@@ -1961,14 +2089,14 @@ function Historico() {
               <ErrorBox>{flow.msg.t}</ErrorBox>
             )
           ) : null}
-          <p className="text-xl font-bold">
+          <p className="text-lg font-bold">
             {brDate(f.from)} a {brDate(f.to)}: tomou {total.taken} de {total.expected}
             {total.expected ? ` (${fmtPct(total.adherence)})` : ""}.
           </p>
           {days.length === 0 ? (
             <p className="text-xl">Nenhuma dose neste período e filtros.</p>
           ) : null}
-          {days.map((day, i) => {
+          {first.map((day, i) => {
             const open = isOpen(day.date, i);
             return (
               <section key={day.date} className="rounded-2xl border-2 bg-card">
@@ -1976,10 +2104,10 @@ function Historico() {
                   type="button"
                   aria-expanded={open}
                   onClick={() => setOpenDays({ ...openDays, [day.date]: !open })}
-                  className="press flex w-full items-center gap-3 p-4 text-left"
+                  className="press flex w-full items-center gap-3 px-3 py-2 text-left"
                 >
-                  <span className="min-w-0 flex-1 space-y-1">
-                    <span className="block text-xl font-bold">{dayTitle(day.date, today)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-lg font-bold">{dayTitle(day.date, today)}</span>
                     <DayCounts doses={day.doses} />
                   </span>
                   {open ? (
@@ -2014,6 +2142,7 @@ function Historico() {
               </section>
             );
           })}
+          {more}
         </div>
       </DataState>
     </Screen>

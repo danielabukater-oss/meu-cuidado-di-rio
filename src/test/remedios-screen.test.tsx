@@ -161,7 +161,7 @@ describe("Remédios — Agenda", () => {
 
     // Respondido: a caixa do horário se fecha, mas continua na Agenda de hoje.
     const hoje = screen.getByRole("region", { name: "Hoje" });
-    expect(within(hoje).getAllByRole("group", { name: "Responder Losartana" })).toHaveLength(
+    expect(within(hoje).queryAllByRole("group", { name: "Responder Losartana" })).toHaveLength(
       hojeAntes - 1,
     );
     await act(async () => {
@@ -216,12 +216,17 @@ describe("Remédios — outras abas", () => {
       },
     ];
     await open("/remedios?v=lista");
-    await screen.findByRole("button", { name: /Alarme de Losartana: ligado/ }, { timeout: 5000 });
+    // Lista curta: tocar no remédio abre os detalhes e os botões.
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Losartana.*Ver detalhes/ }, { timeout: 5000 }),
+    );
+    await screen.findByRole("button", { name: /Alarme de Losartana: ligado/ });
     expect(screen.queryByRole("group", { name: "Responder Losartana" })).toBeNull();
     cleanup();
 
     await open("/remedios?v=historico");
     await screen.findByText(/tomou 1 de/, {}, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: /^Hoje/ }));
     expect(screen.getAllByText("Tomado").length).toBeGreaterThan(0);
     cleanup();
 
@@ -253,6 +258,7 @@ describe("Remédios — Histórico: apagar lançamento", () => {
     db["medications"]![0]!["stock"] = 29;
     await open("/remedios?v=historico");
     await screen.findByText(/tomou 1 de/, {}, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: /^Hoje/ }));
     const apagar = screen.getAllByRole("button", { name: /^Apagar$/ });
     // Só a dose que tem resposta gravada tem "Apagar".
     expect(apagar).toHaveLength(1);

@@ -244,6 +244,7 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
         name: "Se sentindo",
       }),
     );
+    await click(screen.getByRole("button", { name: /Quais sintomas\?/ }));
     await click(
       within(screen.getByRole("group", { name: "Quais sintomas" })).getByRole("button", {
         name: /Tontura/,
@@ -291,7 +292,7 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
     expect(screen.getByText("Frequência de cada sintoma")).toBeTruthy();
     expect(screen.getByText("Regiões mais afetadas")).toBeTruthy();
     // "Filtrar por": só Situação ligada → só a caixa e os gráficos de situação.
-    expect(screen.queryByRole("button", { name: /^Intensidade/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Intensidade(?! m)/ })).toBeNull();
     const by = screen.getByRole("group", { name: "Filtrar por" });
     await click(within(by).getByRole("button", { name: /Situação/ }));
     expect(screen.getByRole("button", { name: /^Situação/ })).toBeTruthy();
@@ -303,7 +304,7 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
     await click(within(by).getByRole("button", { name: /Situação/ }));
     expect(screen.getByText("Mapa do corpo")).toBeTruthy();
     await click(within(by).getByRole("button", { name: /Intensidade/ }));
-    await click(screen.getByRole("button", { name: /^Intensidade/ }));
+    await click(screen.getByRole("button", { name: /^Intensidade(?! m)/ }));
     expect(screen.getByRole("group", { name: "Intensidade" })).toBeTruthy();
     cleanup();
 

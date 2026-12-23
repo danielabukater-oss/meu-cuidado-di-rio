@@ -24,6 +24,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
+import { More } from "@/components/compact";
 import { DoctorPicker, useDoctors } from "@/components/doctors";
 import { withDoctor } from "@/lib/doctors";
 import { useVoiceHere } from "@/lib/voice-here";
@@ -720,22 +721,23 @@ function Sugestoes({ list }: { list: Suggestion[] }) {
     return null;
   };
   return (
-    <section
-      aria-label="Sugestões"
-      className="mod-tint space-y-3 rounded-2xl border-2 mod-edge p-4"
-    >
-      <h2 className="flex items-center gap-2 text-xl font-bold">
-        <Lightbulb className="size-7" aria-hidden /> Sugestões para você
-      </h2>
-      <ul className="space-y-3">
-        {items.slice(0, 5).map((s, i) => (
-          <li key={i} className="space-y-2 rounded-xl bg-card p-3">
-            <p className="text-lg">{s.text}</p>
-            {s.kind === "question" ? <p className="text-base italic">“{s.question}”</p> : null}
-            {action(s)}
-          </li>
-        ))}
-      </ul>
+    <section aria-label="Sugestões">
+      <More
+        tone="mod-edge"
+        icon={<Lightbulb className="size-7 shrink-0" aria-hidden />}
+        title={`Sugestões para você (${Math.min(items.length, 5)})`}
+        sub={items[0]?.text}
+      >
+        <ul className="space-y-3">
+          {items.slice(0, 5).map((s, i) => (
+            <li key={i} className="space-y-2 rounded-xl bg-card">
+              <p className="text-lg">{s.text}</p>
+              {s.kind === "question" ? <p className="text-base italic">“{s.question}”</p> : null}
+              {action(s)}
+            </li>
+          ))}
+        </ul>
+      </More>
     </section>
   );
 }
@@ -771,7 +773,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
   const [specialty, setSpecialty] = useState(a?.specialty ?? "");
   const [date, setDate] = useState(a ? dayKeyOf(new Date(a.starts_at)) : dayKeyOf(new Date()));
   const [kind, setKind] = useState<VisitKind | undefined>(af?.kind);
-  const [done, setDone] = useState<boolean | undefined>(af?.done);
+  const [done, setDone] = useState<boolean | undefined>(af?.done ?? (a ? undefined : true));
   const [said, setSaid] = useState(af?.said ?? "");
   const [next, setNext] = useState(af?.next ?? "");
   const [exams, setExams] = useState(af?.exams ?? "");
@@ -1016,7 +1018,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
     if (id === "paid") setPaid(typeof v === "boolean" ? v : undefined);
   };
 
-  const area = "min-h-24 w-full rounded-xl border-2 border-input bg-card p-3 text-lg";
+  const area = "min-h-16 w-full rounded-xl border-2 border-input bg-card p-3 text-lg";
   const chip = (on: boolean) =>
     `press min-h-14 rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
   const yesNo = (
@@ -1093,28 +1095,24 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
           onClose={() => setWizard(false)}
         />
       ) : null}
+      {!a && !wizard ? (
+        <DoctorPicker
+          appts={all}
+          value={doctor}
+          onPick={(d) => {
+            setDoctor(d.name);
+            setSpecialty(d.specialty ?? "");
+          }}
+        />
+      ) : null}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void salvar();
         }}
-        className="space-y-5"
+        className={wizard ? "hidden" : "space-y-3"}
         noValidate
       >
-        <Field
-          id="reg-doctor"
-          label="Médico"
-          value={doctor}
-          onChange={(e) => setDoctor(e.target.value)}
-          autoComplete="off"
-        />
-        <Field
-          id="reg-specialty"
-          label="Especialidade"
-          value={specialty}
-          onChange={(e) => setSpecialty(e.target.value)}
-          autoComplete="off"
-        />
         <Field
           id="reg-date"
           type="date"
@@ -1122,43 +1120,15 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
           value={date}
           onChange={(e) => setDate(e.target.value)}
         />
-        <fieldset className="space-y-2">
-          <legend className="text-lg font-bold">Tipo</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {(["primeira", "retorno"] as const).map((x) => (
-              <button
-                type="button"
-                key={x}
-                aria-pressed={k === x}
-                className={chip(k === x)}
-                onClick={() => setKind(x)}
-              >
-                {KIND_TEXT[x]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
         {yesNo(
           "Foi realizada?",
           done,
           setDone,
-          "Enquanto não responder, a consulta fica pendente.",
+          a ? "Enquanto não responder, a consulta fica pendente." : undefined,
         )}
         <label className="block space-y-2 text-lg font-bold">
           Orientações do médico
           <textarea className={area} value={said} onChange={(e) => setSaid(e.target.value)} />
-        </label>
-        <label className="block space-y-2 text-lg font-bold">
-          Recomendações e próximos passos
-          <textarea className={area} value={next} onChange={(e) => setNext(e.target.value)} />
-        </label>
-        <label className="block space-y-2 text-lg font-bold">
-          Exames pedidos
-          <textarea className={area} value={exams} onChange={(e) => setExams(e.target.value)} />
-        </label>
-        <label className="block space-y-2 text-lg font-bold">
-          Mudança de remédio
-          <textarea className={area} value={meds} onChange={(e) => setMeds(e.target.value)} />
         </label>
         <fieldset className="space-y-2">
           <legend className="text-lg font-bold">Quando voltar</legend>
@@ -1175,6 +1145,60 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
               </button>
             ))}
           </div>
+          {returnDate ? (
+            <p className="text-lg">
+              Retorno: <b>{fmtShort(returnDate)}</b>
+            </p>
+          ) : null}
+        </fieldset>
+        <More
+          sub={
+            [next, exams, meds, price && `R$ ${price}`, obs].filter(Boolean).join(" · ") ||
+            "Exames, remédios, valor, observações"
+          }
+        >
+          <Field
+            id="reg-doctor"
+            label="Médico"
+            value={doctor}
+            onChange={(e) => setDoctor(e.target.value)}
+            autoComplete="off"
+          />
+          <Field
+            id="reg-specialty"
+            label="Especialidade"
+            value={specialty}
+            onChange={(e) => setSpecialty(e.target.value)}
+            autoComplete="off"
+          />
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-bold">Tipo</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(["primeira", "retorno"] as const).map((x) => (
+                <button
+                  type="button"
+                  key={x}
+                  aria-pressed={k === x}
+                  className={chip(k === x)}
+                  onClick={() => setKind(x)}
+                >
+                  {KIND_TEXT[x]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="block space-y-2 text-lg font-bold">
+            Recomendações e próximos passos
+            <textarea className={area} value={next} onChange={(e) => setNext(e.target.value)} />
+          </label>
+          <label className="block space-y-2 text-lg font-bold">
+            Exames pedidos
+            <textarea className={area} value={exams} onChange={(e) => setExams(e.target.value)} />
+          </label>
+          <label className="block space-y-2 text-lg font-bold">
+            Mudança de remédio
+            <textarea className={area} value={meds} onChange={(e) => setMeds(e.target.value)} />
+          </label>
           <Field
             id="returnDate"
             type="date"
@@ -1185,25 +1209,20 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
               setReturnIn("");
             }}
           />
-          {returnDate ? (
-            <p className="text-lg">
-              Retorno: <b>{fmtShort(returnDate)}</b>
-            </p>
-          ) : null}
-        </fieldset>
-        <Field
-          id="reg-price"
-          label="Valor da consulta (opcional)"
-          inputMode="decimal"
-          placeholder="Ex.: 150,00"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-        />
-        {yesNo("Foi paga?", paid, setPaid)}
-        <label className="block space-y-2 text-lg font-bold">
-          Observações
-          <textarea className={area} value={obs} onChange={(e) => setObs(e.target.value)} />
-        </label>
+          <Field
+            id="reg-price"
+            label="Valor da consulta (opcional)"
+            inputMode="decimal"
+            placeholder="Ex.: 150,00"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+          {yesNo("Foi paga?", paid, setPaid)}
+          <label className="block space-y-2 text-lg font-bold">
+            Observações
+            <textarea className={area} value={obs} onChange={(e) => setObs(e.target.value)} />
+          </label>
+        </More>
         {err ? <ErrorBox>{err}</ErrorBox> : null}
         <BigButton type="submit" loading={save.isPending}>
           Salvar registro
@@ -1354,7 +1373,7 @@ function NovaForm({
   };
   const salvar = async (): Promise<string | undefined> => {
     const d = doctor.trim();
-    if (!d || !date || !time) return fail("Preencha médico, dia e horário.");
+    if (!d || !date || !time) return fail("Escolha o médico, o dia e o horário.");
     // Não duplicar: mesmo médico no mesmo dia já está cadastrado.
     if (findSameVisit(all, d, date, r?.id))
       return fail("Já existe uma consulta com este médico neste dia. Abra ela para editar.");
@@ -1516,21 +1535,7 @@ function NovaForm({
           }}
         />
       )}
-      <form onSubmit={submit} className="space-y-5" noValidate>
-        <Field
-          id="doctor"
-          name="doctor"
-          label="Médico ou clínica"
-          value={doctor}
-          onChange={(e) => setDoctor(e.target.value)}
-        />
-        <Field
-          id="specialty"
-          name="specialty"
-          label="Especialidade (opcional)"
-          value={specialty}
-          onChange={(e) => setSpecialty(e.target.value)}
-        />
+      <form onSubmit={submit} className={wizard ? "hidden" : "space-y-3"} noValidate>
         <Field
           id="date"
           name="date"
@@ -1541,55 +1546,77 @@ function NovaForm({
         />
         {date ? <p className="-mt-3 text-lg first-letter:uppercase">{fmtDay(date)}</p> : null}
         <EasyTime value={time} onChange={setTime} />
-        <Field
-          id="place"
-          name="place"
-          label="Endereço (opcional)"
-          value={place}
-          onChange={(e) => setPlace(e.target.value)}
-        />
-        <fieldset className="space-y-2">
-          <legend className="text-lg font-bold">Observação (lembretes)</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {OBS_TAGS.map((t) => (
+        <More
+          sub={
+            [place, ...tags, obs, qs.length ? `${qs.length} pergunta(s)` : ""]
+              .filter(Boolean)
+              .join(" · ") || "Endereço, lembretes e perguntas"
+          }
+        >
+          <Field
+            id="doctor"
+            name="doctor"
+            label="Médico ou clínica"
+            value={doctor}
+            onChange={(e) => setDoctor(e.target.value)}
+          />
+          <Field
+            id="specialty"
+            name="specialty"
+            label="Especialidade (opcional)"
+            value={specialty}
+            onChange={(e) => setSpecialty(e.target.value)}
+          />
+          <Field
+            id="place"
+            name="place"
+            label="Endereço (opcional)"
+            value={place}
+            onChange={(e) => setPlace(e.target.value)}
+          />
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-bold">Observação (lembretes)</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {OBS_TAGS.map((t) => (
+                <button
+                  type="button"
+                  key={t}
+                  aria-pressed={tags.includes(t)}
+                  onClick={() =>
+                    setTags(tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t])
+                  }
+                  className={`${chip(tags.includes(t))} text-base`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <label htmlFor="obs" className="sr-only">
+              Outra observação
+            </label>
+            <textarea
+              id="obs"
+              placeholder="Outra observação (ex.: levar o raio-X de 2025)"
+              className="min-h-20 w-full rounded-xl border-2 border-input bg-card p-3 text-lg"
+              value={obs}
+              onChange={(e) => setObs(e.target.value)}
+            />
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-bold">Perguntas para o médico</legend>
+            {[...QUESTIONS, ...extraQs].map((q) => (
               <button
                 type="button"
-                key={t}
-                aria-pressed={tags.includes(t)}
-                onClick={() =>
-                  setTags(tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t])
-                }
-                className={`${chip(tags.includes(t))} text-base`}
+                key={q}
+                aria-pressed={qs.includes(q)}
+                onClick={() => setQs(qs.includes(q) ? qs.filter((x) => x !== q) : [...qs, q])}
+                className={chip(qs.includes(q))}
               >
-                {t}
+                {q}
               </button>
             ))}
-          </div>
-          <label htmlFor="obs" className="sr-only">
-            Outra observação
-          </label>
-          <textarea
-            id="obs"
-            placeholder="Outra observação (ex.: levar o raio-X de 2025)"
-            className="min-h-20 w-full rounded-xl border-2 border-input bg-card p-3 text-lg"
-            value={obs}
-            onChange={(e) => setObs(e.target.value)}
-          />
-        </fieldset>
-        <fieldset className="space-y-2">
-          <legend className="text-lg font-bold">Perguntas para o médico</legend>
-          {[...QUESTIONS, ...extraQs].map((q) => (
-            <button
-              type="button"
-              key={q}
-              aria-pressed={qs.includes(q)}
-              onClick={() => setQs(qs.includes(q) ? qs.filter((x) => x !== q) : [...qs, q])}
-              className={chip(qs.includes(q))}
-            >
-              {q}
-            </button>
-          ))}
-        </fieldset>
+          </fieldset>
+        </More>
         {err ? <ErrorBox>{err}</ErrorBox> : null}
         <BigButton type="submit" loading={save.isPending}>
           Salvar consulta

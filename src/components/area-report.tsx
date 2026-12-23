@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
+import { More, useFirst } from "@/components/compact";
 import { DataState } from "@/components/data-state";
 import { useList } from "@/lib/db";
 import { useMeds } from "@/lib/meds-data";
@@ -271,6 +272,7 @@ export function ReportView({
   const [busy, setBusy] = useState(false);
   // PDF pronto esperando mais um toque para abrir o WhatsApp.
   const [tap, setTap] = useState(false);
+  const [first, more] = useFirst(report.summary, 5);
   const base = fileBase(report, person);
 
   const run = async (what: "pdf" | "xlsx" | "whats") => {
@@ -311,20 +313,40 @@ export function ReportView({
     }
   };
 
+  const charts = report.charts.map((c) => <ChartCard key={c.title} chart={c} />);
+  const small = "min-h-14 flex-col gap-0 px-1 text-base";
   return (
-    <div className="space-y-5">
-      <div className="grid gap-3">
-        <div className="grid grid-cols-2 gap-3">
-          <BigButton variant="outline" disabled={busy} onClick={() => void run("pdf")}>
-            <FileText aria-hidden /> Gerar PDF
+    <div className="space-y-3">
+      <div className="grid gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2">
+          <BigButton
+            variant="outline"
+            className={small}
+            aria-label="Gerar PDF"
+            disabled={busy}
+            onClick={() => void run("pdf")}
+          >
+            <FileText aria-hidden /> PDF
           </BigButton>
-          <BigButton variant="outline" disabled={busy} onClick={() => void run("xlsx")}>
-            <FileSpreadsheet aria-hidden /> Exportar Excel
+          <BigButton
+            variant="outline"
+            className={small}
+            aria-label="Exportar Excel"
+            disabled={busy}
+            onClick={() => void run("xlsx")}
+          >
+            <FileSpreadsheet aria-hidden /> Excel
+          </BigButton>
+          <BigButton
+            variant="whatsapp"
+            className={small}
+            aria-label="Compartilhar pelo WhatsApp"
+            loading={busy}
+            onClick={() => void run("whats")}
+          >
+            <MessageCircle aria-hidden /> WhatsApp
           </BigButton>
         </div>
-        <BigButton variant="whatsapp" loading={busy} onClick={() => void run("whats")}>
-          <MessageCircle aria-hidden /> Compartilhar pelo WhatsApp
-        </BigButton>
         {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
         {tap ? (
           <BigButton
@@ -344,21 +366,26 @@ export function ReportView({
 
       {extra}
 
-      <section className="mod-tint space-y-2 rounded-2xl border-2 mod-edge p-4">
-        <h2 className="text-2xl font-bold">{report.title}</h2>
+      <section className="mod-tint space-y-1 rounded-2xl border-2 mod-edge p-3">
+        <h2 className="text-xl font-bold">{report.title}</h2>
         <p className="text-base text-muted-foreground">{report.period}</p>
         <ul className="list-disc space-y-1 pl-6 text-lg">
-          {report.summary.map((t) => (
+          {first.map((t) => (
             <li key={t}>{t}</li>
           ))}
         </ul>
+        {more}
       </section>
 
       {children}
 
-      {report.charts.map((c) => (
-        <ChartCard key={c.title} chart={c} />
-      ))}
+      {report.charts.length > 3 ? (
+        <More title={`Gráficos (${report.charts.length})`} sub="Toque para ver">
+          {charts}
+        </More>
+      ) : (
+        charts
+      )}
     </div>
   );
 }
@@ -370,9 +397,10 @@ export function ChartCard({ chart }: { chart: Chart }) {
     typeof v === "number" && v > 0
       ? `${Number.isInteger(v) ? v : v.toFixed(1).replace(".", ",")}${chart.unit ?? ""}`
       : "";
+  // Resumo do gráfico fechado: o maior valor.
+  const top = has ? items.reduce((a, b) => (b.value > a.value ? b : a)) : undefined;
   return (
-    <section className="space-y-2 rounded-2xl border-2 bg-card p-3">
-      <h3 className="text-xl font-bold">{chart.title}</h3>
+    <More title={chart.title} sub={top ? `${top.label}: ${fmt(top.value)}` : "Ainda sem dados"}>
       {!has ? (
         <p className="text-lg text-muted-foreground">Ainda sem dados para este gráfico.</p>
       ) : chart.time ? (
@@ -415,6 +443,6 @@ export function ChartCard({ chart }: { chart: Chart }) {
             })}
         </ul>
       )}
-    </section>
+    </More>
   );
 }

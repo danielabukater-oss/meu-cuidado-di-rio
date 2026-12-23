@@ -93,18 +93,18 @@ function Home() {
             </Link>
           </div>
         </div>
-        <h1 className="mt-4 text-3xl font-bold leading-tight">
+        <h1 className="mt-2 text-2xl font-bold leading-tight">
           {greeting()}
           {first ? `, ${first}` : ""}!
         </h1>
-        <p className="text-lg text-muted-foreground first-letter:uppercase">{today}</p>
+        <p className="text-base text-muted-foreground first-letter:uppercase">{today}</p>
         {/* Várias pessoas na conta (ex.: a mãe e os filhos): escolhe de quem são os dados. */}
         <div className="mt-3 empty:hidden">
           <PersonSwitcher />
         </div>
       </header>
 
-      <section aria-label="Falar com o Cuidar+" className="mt-4 space-y-3 [&>div]:mb-0">
+      <section aria-label="Falar com o Cuidar+" className="mt-3 space-y-3 [&>div]:mb-0">
         {done ? <Success>{done}</Success> : null}
         {/* Premissa nº 2: entende o pedido e abre a função certa já com o assistente guiado.
             Alarme com horário continua virando lembrete no calendário. */}
@@ -122,21 +122,21 @@ function Home() {
 
       <TodayCard visible={visible} />
 
-      <nav aria-label="Partes do Cuidar+" className="mt-4">
+      <nav aria-label="Partes do Cuidar+" className="mt-3">
         {/* 3 por linha na letra normal; 2 por linha nas letras maiores. */}
-        <ul className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2.5">
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2">
           {tiles.map((t) => (
             <li key={t.key}>
               <Link
                 {...go(t.target)}
                 aria-label={`${t.title}: ${t.hint}`}
-                className={`press mod-${t.key} mod-tile flex h-full min-h-28 flex-col items-center justify-center gap-2 rounded-3xl border-2 bg-card px-1 py-3 text-center`}
+                className={`press mod-${t.key} mod-tile flex h-full min-h-20 flex-col items-center justify-center gap-1 rounded-3xl border-2 bg-card px-1 py-1.5 text-center`}
               >
                 <span
-                  className="mod-solid flex size-14 shrink-0 items-center justify-center rounded-2xl"
+                  className="mod-solid flex size-11 shrink-0 items-center justify-center rounded-2xl"
                   aria-hidden
                 >
-                  <t.Icon className="size-8" strokeWidth={2.4} />
+                  <t.Icon className="size-7" strokeWidth={2.4} />
                 </span>
                 <span className="text-base font-bold leading-tight">{t.title}</span>
               </Link>
@@ -147,7 +147,7 @@ function Home() {
 
       {/* SOS fica separado, abaixo do conteúdo, para não ser tocado sem querer.
           Ao tocar, ainda há 5 segundos para cancelar. */}
-      <section aria-label="Emergência" className="mod-sos mt-8">
+      <section aria-label="Emergência" className="mod-sos mt-4">
         <Link
           to="/sos"
           className="press mod-solid flex min-h-16 w-full items-center justify-center gap-3 rounded-2xl px-4"
@@ -156,12 +156,12 @@ function Home() {
           <Siren className="size-8" aria-hidden />
           <span className="text-center text-2xl font-bold leading-tight">SOS — pedir ajuda</span>
         </Link>
-        <p className="mt-2 text-center text-base text-muted-foreground">
+        <p className="mt-1 text-center text-base text-muted-foreground">
           Avisa sua família. Em perigo de vida, ligue 192.
         </p>
       </section>
 
-      <div className="mt-6">
+      <div className="mt-3">
         <ReportProblem />
       </div>
     </div>

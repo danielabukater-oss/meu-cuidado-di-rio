@@ -58,3 +58,10 @@ Frase nova que o app não entendeu: acrescente em `src/test/voice-frases.test.ts
 
 `photo-reader.ts` lê a imagem no celular (tesseract.js) e `med-box.ts` separa nome, princípio ativo e dose.
 A foto nunca é enviada nem guardada. Dose pouco nítida só entra com aviso para conferir.
+
+## Telas curtas
+
+Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 telas de celular (390×844):
+- À vista só o obrigatório; o resto em `More` ("Mais detalhes") de `src/components/compact.tsx`.
+- Lista comprida usa `useFirst` (poucos itens e "Ver mais").
+- Botão ou opção no lugar de campo de texto sempre que der.
