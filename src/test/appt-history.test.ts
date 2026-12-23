@@ -7,6 +7,7 @@ import {
   byMonth,
   doctorChips,
   filterDoctors,
+  specialtyGroups,
 } from "@/lib/appt-history";
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -65,5 +66,33 @@ describe("histórico de consultas", () => {
     const ag = apptSummary(apptsOfView(all, "agendadas", NOW), "agendadas", NOW);
     expect(ag[0]).toBe("2 consultas marcadas.");
     expect(ag[1]).toBe("A próxima é com Dr. Bruno em 9 dias.");
+  });
+});
+
+describe("especialidades do histórico", () => {
+  it("junta grafias, usa o cadastro e só mostra quem tem consulta", () => {
+    const list = [
+      { ...ap("1", "Dra. Ana", "2026-10-05T09:00"), specialty: "cardiologia" },
+      { ...ap("2", "Dr. Caio", "2026-10-06T09:00"), specialty: "Cardiologista" },
+      ap("3", "Dr. Bruno", "2026-10-07T09:00"),
+      ap("4", "Dra. Ana", "2026-10-08T09:00"),
+      ap("5", "Dr. Zé", "2026-10-09T09:00"),
+    ];
+    const doc = (name: string, specialty: string) => ({
+      id: name,
+      name,
+      specialty,
+      place: null,
+      phone: null,
+    });
+    expect(
+      specialtyGroups(list, [doc("Dr. Bruno", "Dentista"), doc("Dra. Nova", "Geriatra")]).map(
+        (g) => [g.label, g.n],
+      ),
+    ).toEqual([
+      ["Cardiologista", 3],
+      ["Dentista", 1],
+      ["Sem especialidade", 1],
+    ]);
   });
 });

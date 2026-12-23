@@ -263,9 +263,9 @@ describe("Exercício e Rede de Apoio", () => {
 describe("Consultas", () => {
   it("Agendar abre o formulário; Registrar consulta abre pelo Histórico", async () => {
     await open("/consultas?tab=historico");
-    await screen.findByRole("group", { name: "O que ver" }, { timeout: 5000 });
-    expect(screen.getByRole("link", { name: "Histórico", current: "page" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: /Registrar consulta que já aconteceu/ }));
+    fireEvent.click(
+      await screen.findByRole("link", { name: "Registrar consulta" }, { timeout: 5000 }),
+    );
     expect(
       await screen.findByRole("button", { name: /^Registrar consulta/ }, { timeout: 5000 }),
     ).toBeTruthy();

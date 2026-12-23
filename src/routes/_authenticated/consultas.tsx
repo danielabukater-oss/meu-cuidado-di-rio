@@ -24,10 +24,10 @@ import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
-import { More } from "@/components/compact";
+import { More, useFirst } from "@/components/compact";
 import { shortTime } from "@/lib/med-doses";
 import { DoctorPicker, useDoctors } from "@/components/doctors";
-import { withDoctor } from "@/lib/doctors";
+import { specialtyLabel, withDoctor } from "@/lib/doctors";
 import { useVoiceHere } from "@/lib/voice-here";
 import {
   VoiceWizard,
@@ -83,9 +83,10 @@ import {
   apptLine,
   apptSummary,
   apptsOfView,
-  byMonth,
+  byYear,
   doctorChips,
   filterDoctors,
+  specialtyGroups,
   type ApptView,
 } from "@/lib/appt-history";
 
@@ -169,6 +170,7 @@ function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
   const all = q.data ?? [];
   const next = upcoming(all, now);
   const g = gaps(all);
+  const [openId, setOpenId] = useState<string | null>(null);
   return (
     <Screen title="Minhas consultas" back mod="consultas" icon={CalendarDays}>
       <DataState q={q}>
@@ -178,11 +180,24 @@ function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
               <Plus aria-hidden /> Marcar consulta
             </Link>
             {next.length ? (
-              <ul className="space-y-3" aria-label="Consultas marcadas">
-                {next.map((a, i) => (
-                  <ApptCard key={a.id} a={a} now={now} gap={g[a.id]} first={i === 0} />
-                ))}
-              </ul>
+              <section className="space-y-2">
+                <h2 className="text-xl font-bold">
+                  {next.length === 1 ? "1 consulta marcada" : `${next.length} consultas marcadas`}
+                </h2>
+                <ul className={ROWS} aria-label="Consultas marcadas">
+                  {next.map((a, i) => (
+                    <ApptCard
+                      key={a.id}
+                      a={a}
+                      now={now}
+                      gap={g[a.id]}
+                      first={i === 0}
+                      open={openId === a.id}
+                      onToggle={() => setOpenId(openId === a.id ? null : a.id)}
+                    />
+                  ))}
+                </ul>
+              </section>
             ) : (
               <p className="text-xl">Nenhuma consulta marcada.</p>
             )}
@@ -195,7 +210,7 @@ function Lista({ tab, voz }: { tab: Tab; voz: boolean }) {
           <div className="space-y-5">
             {/* "Registrar consulta" (o que aconteceu numa consulta) agora abre daqui. */}
             <Link to="/consultas" search={{ v: "registrar" }} className={bigBtn("outline")}>
-              <NotebookPen aria-hidden /> Registrar consulta que já aconteceu
+              <NotebookPen aria-hidden /> Registrar consulta
             </Link>
             <HistoricoTab all={all} now={now} />
           </div>
@@ -348,229 +363,226 @@ function RegistrarTab({ all, voz, now }: { all: Appt[]; voz: boolean; now: Date 
 
 // ---------- Aba Histórico: Registros ou Agendadas, resumo, médicos e meses ----------
 
-const STATUS_ICON: Record<VisitStatus, string> = {
-  proxima: "📅",
-  pendente: "⏳",
-  realizada: "✅",
-  nao_realizada: "❌",
+/** Sinal à direita de cada consulta do histórico. */
+const DONE_TEXT: Record<VisitStatus, [string, string]> = {
+  proxima: ["📅", "Marcada"],
+  pendente: ["⏳", "Falta contar como foi"],
+  realizada: ["✅", "Feita"],
+  nao_realizada: ["❌", "Não foi feita"],
 };
 
 function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
-  const [view, setView] = useState<ApptView>("registros");
-  const [docs, setDocs] = useState<string[]>([]);
-  const [openMonths, setOpenMonths] = useState<Record<string, boolean>>({});
+  const { saved } = useDoctors(all);
+  const [spec, setSpec] = useState("*");
+  const [doc, setDoc] = useState("*");
   const [openId, setOpenId] = useState<string | null>(null);
   const { remove } = useSave("appointments");
-  const base = apptsOfView(all, view, now);
-  const chips = doctorChips(base);
-  const list = filterDoctors(base, docs);
-  const groups = byMonth(list);
-  const summary = apptSummary(list, view, now);
-  const pending =
-    view === "registros" ? list.filter((a) => visitStatus(a, now) === "pendente").length : 0;
-  const counts = {
-    registros: apptsOfView(all, "registros", now).length,
-    agendadas: apptsOfView(all, "agendadas", now).length,
-  };
-  const chip = (on: boolean) =>
-    `press flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 px-3 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
-  const isOpen = (ym: string, i: number) => openMonths[ym] ?? i === 0;
+  const base = apptsOfView(all, "registros", now);
+  // Só entram nos filtros as especialidades e os médicos que têm consulta no histórico.
+  const groups = specialtyGroups(base, saved);
+  const g = groups.find((x) => x.key === spec);
+  const docs = doctorChips(g ? filterDoctors(base, g.doctors) : base);
+  const picked = docs.find((d) => d.key === doc);
+  const list = picked
+    ? filterDoctors(base, [picked.key])
+    : g
+      ? filterDoctors(base, g.doctors)
+      : base;
+  const [shown, more] = useFirst(list, 8);
+  const [head, ...rest] = apptSummary(list, "registros", now);
 
+  if (!base.length) return <p className="text-xl">Nenhuma consulta no histórico ainda.</p>;
   return (
     <div className="space-y-4">
-      <div role="group" aria-label="O que ver" className="grid grid-cols-2 gap-2">
-        {(
-          [
-            ["registros", "Registros", History],
-            ["agendadas", "Agendadas", CalendarClock],
-          ] as const
-        ).map(([k, t, I]) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={view === k}
-            className={`${chip(view === k)} min-h-14 [&_svg]:size-6`}
-            onClick={() => {
-              setView(k);
-              setDocs([]);
-              setOpenId(null);
-              setOpenMonths({});
+      {docs.length > 1 || groups.length > 1 ? (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+          <Pick
+            label="Especialidade"
+            all="Todas"
+            value={g ? spec : "*"}
+            options={groups.map((x) => ({ key: x.key, label: `${x.label} (${x.n})` }))}
+            onChange={(v) => {
+              setSpec(v);
+              setDoc("*");
             }}
-          >
-            <I aria-hidden /> {t} ({counts[k]})
-          </button>
-        ))}
-      </div>
-
-      {summary.length ? (
-        <section className="mod-tint rounded-2xl border-2 mod-edge p-4">
-          <h2 className="text-xl font-bold">Resumo</h2>
-          <ul className="mt-1 list-disc space-y-1 pl-6 text-lg">
-            {summary.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {pending ? (
-        <p className="rounded-xl border-2 border-yellow-500 bg-yellow-50 p-3 text-lg">
-          ⏳ <b>{pending}</b> consulta(s) esperando você dizer se foi realizada. Toque nela para
-          registrar.
-        </p>
-      ) : null}
-
-      {chips.length > 1 ? (
-        <div role="group" aria-label="Qual médico" className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            aria-pressed={!docs.length}
-            className={chip(!docs.length)}
-            onClick={() => setDocs([])}
-          >
-            Todos
-          </button>
-          {chips.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              aria-pressed={docs.includes(c.key)}
-              className={chip(docs.includes(c.key))}
-              onClick={() =>
-                setDocs(docs.includes(c.key) ? docs.filter((x) => x !== c.key) : [...docs, c.key])
-              }
-            >
-              {c.label} ({c.n})
-            </button>
-          ))}
+          />
+          <Pick
+            label="Médico"
+            all="Todos"
+            value={picked ? doc : "*"}
+            options={docs.map((x) => ({ key: x.key, label: `${x.label} (${x.n})` }))}
+            onChange={setDoc}
+          />
         </div>
       ) : null}
 
-      {!groups.length ? (
-        <p className="text-xl">
-          {view === "registros"
-            ? "Nenhuma consulta no histórico ainda."
-            : "Nenhuma consulta marcada."}
-        </p>
-      ) : null}
+      {rest.length ? (
+        <More title="Resumo" sub={head}>
+          <ul className="list-disc space-y-1 pl-6 text-lg">
+            {[head, ...rest].map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </More>
+      ) : (
+        <p className="text-lg">{head}</p>
+      )}
 
-      {groups.map((g, i) => (
-        <Fold
-          key={g.ym}
-          title={g.title}
-          sub={`${g.items.length} consulta(s)`}
-          open={isOpen(g.ym, i)}
-          onToggle={() => setOpenMonths({ ...openMonths, [g.ym]: !isOpen(g.ym, i) })}
-        >
-          <ul className="space-y-2" aria-label={`Consultas de ${g.title}`}>
-            {g.items.map((a) => {
+      {byYear(shown).map((m) => (
+        <section key={m.year} className="space-y-2">
+          <h3 className="text-xl font-bold">{m.year}</h3>
+          <ul className={ROWS} aria-label={`Consultas de ${m.year}`}>
+            {m.items.map((a) => {
               const st = visitStatus(a, now);
-              const open = openId === a.id;
-              const line = apptLine(a);
               const af = parseNotes(a.notes).after;
-              const started = new Date(a.starts_at).getTime() <= now.getTime();
               return (
-                <li key={a.id} className="rounded-xl border-2">
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => setOpenId(open ? null : a.id)}
-                    className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
-                  >
-                    <span className="w-14 shrink-0 text-center leading-tight">
-                      <span className="block text-lg font-bold">{fmtDM(a.starts_at)}</span>
-                      <span className="block text-sm">{fmtWeek(a.starts_at)}</span>
+                <ApptRow
+                  key={a.id}
+                  a={a}
+                  warn={st === "pendente"}
+                  open={openId === a.id}
+                  onToggle={() => setOpenId(openId === a.id ? null : a.id)}
+                  line={st === "pendente" ? <b className="text-base">Como foi?</b> : null}
+                  mark={
+                    <span role="img" aria-label={DONE_TEXT[st][1]} className="text-xl leading-none">
+                      {DONE_TEXT[st][0]}
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-lg font-bold">
-                        {a.doctor}
-                        {a.specialty ? ` — ${a.specialty}` : ""}
-                      </span>
-                      {line ? (
-                        <span className="block truncate text-base text-muted-foreground">
-                          {line}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="text-2xl" aria-label={STATUS_TEXT[st]} role="img">
-                      {STATUS_ICON[st]}
-                    </span>
-                  </button>
-                  {open ? (
-                    <div className="space-y-2 border-t-2 p-3 text-lg">
-                      <p className="first-letter:uppercase">{fmt(a.starts_at)}</p>
-                      {a.place ? <p>📍 {a.place}</p> : null}
-                      {af?.kind ? <p>{KIND_TEXT[af.kind]}</p> : null}
-                      {af?.said ? <p>Orientações: {af.said}</p> : null}
-                      {af?.next ? <p>Próximos passos: {af.next}</p> : null}
-                      {af?.exams ? <p>Exames: {af.exams}</p> : null}
-                      {af?.meds ? <p>Remédios: {af.meds}</p> : null}
-                      {af?.returnDate ? (
-                        <p>Retorno: por volta de {fmtShort(af.returnDate)}</p>
-                      ) : null}
-                      {af && paidText(af) !== "—" ? <p>Valor: {paidText(af)}</p> : null}
-                      {af?.notes ? <p>Observação: {af.notes}</p> : null}
-                      {!af && view === "agendadas" ? (
-                        notesText(parseNotes(a.notes)) ? (
-                          <p>📝 {notesText(parseNotes(a.notes))}</p>
-                        ) : null
-                      ) : null}
-                      <div className="grid grid-cols-2 gap-2">
-                        {view === "registros" || started ? (
-                          <Link
-                            to="/consultas"
-                            search={{ v: "registrar", id: a.id }}
-                            className={`${bigBtn(st === "pendente" ? "primary" : "secondary")} col-span-2`}
-                          >
-                            <NotebookPen aria-hidden />
-                            {st === "pendente" || st === "proxima"
-                              ? "Contar como foi"
-                              : "Editar o registro"}
-                          </Link>
-                        ) : null}
-                        {view === "agendadas" ? (
-                          <>
-                            <Link
-                              to="/consultas"
-                              search={{ v: "resumo", id: a.id }}
-                              className={bigBtn("secondary")}
-                            >
-                              <FileText aria-hidden /> Resumo
-                            </Link>
-                            <Link
-                              to="/consultas"
-                              search={{ v: "nova", id: a.id }}
-                              className={bigBtn("outline")}
-                            >
-                              <Pencil aria-hidden /> Editar
-                            </Link>
-                          </>
-                        ) : (
-                          <Link
-                            to="/consultas"
-                            search={prefillOf(a)}
-                            className={`${bigBtn("outline")} col-span-2`}
-                          >
-                            <CalendarPlus aria-hidden /> Marcar de novo com este médico
-                          </Link>
-                        )}
-                        {/* Qualquer consulta do histórico pode ser apagada (com confirmação). */}
-                        <DeleteButton
-                          className="col-span-2"
-                          what="esta consulta"
-                          note={af ? "O registro do que aconteceu nela também sai." : undefined}
-                          onDelete={() => remove.mutateAsync(a.id)}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
-                </li>
+                  }
+                >
+                  <p className="first-letter:uppercase">{fmt(a.starts_at)}</p>
+                  {a.place ? <p>📍 {a.place}</p> : null}
+                  {af?.kind ? <p>{KIND_TEXT[af.kind]}</p> : null}
+                  {af?.said ? <p>Orientações: {af.said}</p> : null}
+                  {af?.next ? <p>Próximos passos: {af.next}</p> : null}
+                  {af?.exams ? <p>Exames: {af.exams}</p> : null}
+                  {af?.meds ? <p>Remédios: {af.meds}</p> : null}
+                  {af?.returnDate ? <p>Retorno: por volta de {fmtShort(af.returnDate)}</p> : null}
+                  {af && paidText(af) !== "—" ? <p>Valor: {paidText(af)}</p> : null}
+                  {af?.notes ? <p>Observação: {af.notes}</p> : null}
+                  <div className="grid gap-2">
+                    <Link
+                      to="/consultas"
+                      search={{ v: "registrar", id: a.id }}
+                      className={bigBtn(st === "pendente" ? "primary" : "secondary")}
+                    >
+                      <NotebookPen aria-hidden />
+                      {st === "pendente" ? "Contar como foi" : "Editar o registro"}
+                    </Link>
+                    <Link to="/consultas" search={prefillOf(a)} className={bigBtn("outline")}>
+                      <CalendarPlus aria-hidden /> Marcar de novo
+                    </Link>
+                    <DeleteButton
+                      what="esta consulta"
+                      note={af ? "O registro do que aconteceu nela também sai." : undefined}
+                      onDelete={() => remove.mutateAsync(a.id)}
+                    />
+                  </div>
+                </ApptRow>
               );
             })}
           </ul>
-        </Fold>
+        </section>
       ))}
+      {more}
     </div>
+  );
+}
+
+/** Filtro de uma linha: abre a lista do próprio celular. Fica colorido quando está filtrando. */
+function Pick({
+  label,
+  all,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  all: string;
+  value: string;
+  options: { key: string; label: string }[];
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="block min-w-0 text-base font-bold">
+      {label}
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`mt-1 min-h-14 w-full rounded-2xl border-2 px-2 text-lg font-bold ${value === "*" ? "bg-card" : "mod-tint mod-edge"}`}
+      >
+        <option value="*">{all}</option>
+        {options.map((o) => (
+          <option key={o.key} value={o.key}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Consultas agrupadas num cartão só, separadas por um risco. */
+const ROWS = "divide-y-2 overflow-hidden rounded-2xl border-2 bg-card";
+
+/** Linha fechada de uma consulta: dia, médico, especialidade e um aviso à direita. */
+function ApptRow({
+  a,
+  strong = false,
+  warn = false,
+  line,
+  mark,
+  open,
+  onToggle,
+  children,
+}: {
+  a: Appt;
+  strong?: boolean;
+  warn?: boolean;
+  /** Terceira linha (hora, ou o que falta fazer). */
+  line?: ReactNode;
+  /** Sinal à direita (feita, não fui). */
+  mark?: ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const at = new Date(a.starts_at);
+  return (
+    <li className={warn ? "bg-yellow-50" : ""}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="press flex min-h-20 w-full items-center gap-[10px] px-[10px] py-3 text-left"
+      >
+        <span
+          className={`flex w-14 shrink-0 flex-col items-center rounded-xl py-1 leading-none ${strong ? "mod-solid" : "mod-tint"}`}
+        >
+          <span className="text-2xl font-bold leading-tight tabular-nums">
+            {pad2(at.getDate())}
+          </span>
+          <span className="pb-1 text-sm font-bold">
+            {at.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}
+          </span>
+        </span>
+        <span className="min-w-0 flex-1 break-words leading-tight">
+          <span className="block text-lg font-bold leading-tight">{a.doctor}</span>
+          {a.specialty ? (
+            <span className="block text-base leading-tight">{specialtyLabel(a.specialty)}</span>
+          ) : null}
+          {line ? <span className="mt-0.5 block">{line}</span> : null}
+        </span>
+        <span className="flex shrink-0 flex-col items-center gap-1">
+          {mark}
+          {open ? (
+            <ChevronUp className="size-6" aria-hidden />
+          ) : (
+            <ChevronDown className="size-6" aria-hidden />
+          )}
+        </span>
+      </button>
+      {open ? <div className="space-y-2 px-3 pb-3 text-lg">{children}</div> : null}
+    </li>
   );
 }
 
@@ -581,136 +593,115 @@ const whenText = (d: Date, now: Date) => {
   return n <= 0 ? "Hoje" : n === 1 ? "Amanhã" : `Em ${n} dias`;
 };
 
-/** Uma linha por consulta (dia, hora, médico); a próxima já vem aberta, as outras abrem no toque. */
+/** Uma linha por consulta (dia, hora, médico); todas fechadas, abre só a que a pessoa tocar. */
 function ApptCard({
   a,
   now,
   gap,
   first,
+  open,
+  onToggle,
 }: {
   a: Appt;
   now: Date;
   gap?: { any?: number; sameDoctor?: number } | undefined;
   first: boolean;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const { remove } = useSave("appointments");
   const n = parseNotes(a.notes);
   const obs = notesText(n);
   const at = new Date(a.starts_at);
   const started = at.getTime() <= now.getTime();
-  const [open, setOpen] = useState(first || started);
-  const part = (o: Intl.DateTimeFormatOptions) =>
-    at.toLocaleDateString("pt-BR", o).replace(".", "");
   return (
-    <li
-      className={`rounded-2xl border-2 ${started ? "border-yellow-500 bg-yellow-50" : first ? "mod-edge bg-card" : "bg-card"}`}
-    >
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="press flex w-full items-center gap-3 p-3 text-left"
-      >
-        <span
-          className={`flex w-16 shrink-0 flex-col items-center rounded-xl py-1.5 leading-tight ${first ? "mod-solid" : "mod-tint"}`}
-        >
-          <span className="text-sm font-bold">{part({ weekday: "short" })}</span>
-          <span className="text-2xl font-bold tabular-nums">{part({ day: "2-digit" })}</span>
-          <span className="text-sm font-bold">{part({ month: "short" })}</span>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-xl font-bold leading-tight">{a.doctor}</span>
-          {a.specialty ? <span className="block text-base">{a.specialty}</span> : null}
-          <span className="mt-1 flex flex-wrap items-center gap-x-2">
-            <span className="mod-tint mod-edge rounded-lg border-2 px-2 text-lg font-bold tabular-nums">
-              {shortTime(`${pad2(at.getHours())}:${pad2(at.getMinutes())}`)}
-            </span>
-            <span className="text-base font-bold">{whenText(at, now)}</span>
+    <ApptRow
+      a={a}
+      strong={first}
+      warn={started}
+      open={open}
+      onToggle={onToggle}
+      line={
+        <>
+          <span className="text-xl font-bold tabular-nums">
+            {shortTime(`${pad2(at.getHours())}:${pad2(at.getMinutes())}`)}
+          </span>{" "}
+          <span className={started ? "text-base font-bold" : "text-base"}>
+            {started ? "Como foi?" : whenText(at, now)}
           </span>
-        </span>
-        {open ? (
-          <ChevronUp className="size-7 shrink-0" aria-hidden />
-        ) : (
-          <ChevronDown className="size-7 shrink-0" aria-hidden />
-        )}
-      </button>
-      {open ? (
-        <div className="space-y-2 px-3 pb-3">
-          {gap?.sameDoctor != null ? (
-            <p className="text-base text-muted-foreground">
-              {spanText(gap.sameDoctor)} depois da consulta anterior com este médico
-            </p>
-          ) : null}
-          {a.place ? (
-            <a
-              className="press flex min-h-12 items-center text-lg underline"
-              href={`https://maps.google.com/?q=${encodeURIComponent(a.place)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <MapPin className="mr-2 size-6 shrink-0" aria-hidden />
-              {a.place}
-            </a>
-          ) : null}
-          {obs ? <p className="mod-tint rounded-xl p-2 text-lg">📝 {obs}</p> : null}
-          {a.questions.length ? (
-            <p className="text-lg">
-              ❓ {a.questions.length === 1 ? "1 pergunta" : `${a.questions.length} perguntas`} para
-              levar
-            </p>
-          ) : null}
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
-            {started ? (
-              <Link
-                to="/consultas"
-                search={{ v: "registrar", id: a.id }}
-                className={`${bigBtn("primary")} col-span-full`}
-              >
-                <NotebookPen aria-hidden /> Registrar como foi
-              </Link>
-            ) : null}
-            <BigButton
-              variant="outline"
-              aria-label="Lembrete no celular"
-              onClick={() =>
-                downloadIcs(
-                  "consulta",
-                  buildIcs([
-                    {
-                      uid: `consulta-${a.id}`,
-                      title: `Consulta: ${a.doctor}`,
-                      ...(a.place ? { location: a.place } : {}),
-                      ...(obs ? { description: obs } : {}),
-                      start: new Date(a.starts_at),
-                      durationMin: 60,
-                      alarmsMin: [1440, 120],
-                    },
-                  ]),
-                )
-              }
-            >
-              <CalendarPlus aria-hidden /> Lembrete
-            </BigButton>
-            <Link
-              to="/consultas"
-              search={{ v: "resumo", id: a.id }}
-              className={bigBtn("secondary")}
-            >
-              <FileText aria-hidden /> Resumo
-            </Link>
-            <Link to="/consultas" search={{ v: "nova", id: a.id }} className={bigBtn("outline")}>
-              <Pencil aria-hidden /> Editar
-            </Link>
-            <BigButton
-              variant="outline"
-              onClick={() => confirm("Apagar esta consulta?") && void remove.mutateAsync(a.id)}
-            >
-              <Trash2 aria-hidden /> Apagar
-            </BigButton>
-          </div>
-        </div>
+        </>
+      }
+    >
+      <p className="first-letter:uppercase">{fmt(a.starts_at)}</p>
+      {gap?.sameDoctor != null ? (
+        <p className="text-base text-muted-foreground">
+          {spanText(gap.sameDoctor)} depois da consulta anterior com este médico
+        </p>
       ) : null}
-    </li>
+      {a.place ? (
+        <a
+          className="press flex min-h-12 items-center text-lg underline"
+          href={`https://maps.google.com/?q=${encodeURIComponent(a.place)}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <MapPin className="mr-2 size-6 shrink-0" aria-hidden />
+          {a.place}
+        </a>
+      ) : null}
+      {obs ? <p className="mod-tint rounded-xl p-2 text-lg">📝 {obs}</p> : null}
+      {a.questions.length ? (
+        <p className="text-lg">
+          ❓ {a.questions.length === 1 ? "1 pergunta" : `${a.questions.length} perguntas`} para
+          levar
+        </p>
+      ) : null}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
+        {started ? (
+          <Link
+            to="/consultas"
+            search={{ v: "registrar", id: a.id }}
+            className={`${bigBtn("primary")} col-span-full`}
+          >
+            <NotebookPen aria-hidden /> Registrar como foi
+          </Link>
+        ) : null}
+        <BigButton
+          variant="outline"
+          aria-label="Lembrete no celular"
+          onClick={() =>
+            downloadIcs(
+              "consulta",
+              buildIcs([
+                {
+                  uid: `consulta-${a.id}`,
+                  title: `Consulta: ${a.doctor}`,
+                  ...(a.place ? { location: a.place } : {}),
+                  ...(obs ? { description: obs } : {}),
+                  start: new Date(a.starts_at),
+                  durationMin: 60,
+                  alarmsMin: [1440, 120],
+                },
+              ]),
+            )
+          }
+        >
+          <CalendarPlus aria-hidden /> Lembrete
+        </BigButton>
+        <Link to="/consultas" search={{ v: "resumo", id: a.id }} className={bigBtn("secondary")}>
+          <FileText aria-hidden /> Resumo
+        </Link>
+        <Link to="/consultas" search={{ v: "nova", id: a.id }} className={bigBtn("outline")}>
+          <Pencil aria-hidden /> Editar
+        </Link>
+        <BigButton
+          variant="outline"
+          onClick={() => confirm("Apagar esta consulta?") && void remove.mutateAsync(a.id)}
+        >
+          <Trash2 aria-hidden /> Apagar
+        </BigButton>
+      </div>
+    </ApptRow>
   );
 }
 

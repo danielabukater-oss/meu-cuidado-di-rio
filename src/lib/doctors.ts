@@ -45,7 +45,7 @@ export function doctorOptions(saved: Doctor[], appts: Appt[]): DoctorOption[] {
 export type DoctorGroup = { key: string; label: string; doctors: DoctorOption[] };
 
 /** "cardiologia" e "Cardiologista" são o mesmo grupo. Nome composto fica como foi escrito. */
-function specialtyLabel(s: string | null): string {
+export function specialtyLabel(s: string | null): string {
   const t = (s ?? "").trim();
   if (!t) return "";
   const known = /\s/.test(t) && !/^cl[ií]nic[oa]\s+geral$/i.test(t) ? undefined : parseSpecialty(t);

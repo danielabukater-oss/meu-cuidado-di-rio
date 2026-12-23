@@ -2,6 +2,7 @@
 // (Registros ou Agendadas), filtrar por médico, resumo curto e lista por mês que abre e fecha.
 // Funções puras: a tela só desenha.
 
+import { doctorOptions, groupDoctors, type Doctor } from "@/lib/doctors";
 import {
   doctorKey,
   fmtMoney,
@@ -58,6 +59,28 @@ export function filterDoctors(list: Appt[], keys: string[]): Appt[] {
   return list.filter((a) => keys.includes(doctorKey(a.doctor) || a.doctor));
 }
 
+/** Especialidades da lista, com os médicos de cada uma. Vale o cadastro quando a consulta não diz. */
+export function specialtyGroups(
+  list: Appt[],
+  saved: Doctor[],
+): { key: string; label: string; doctors: string[]; n: number }[] {
+  const chips = doctorChips(list);
+  const seen = new Set(chips.map((c) => c.key));
+  const known = doctorOptions(
+    saved.filter((d) => d.specialty),
+    list,
+  ).filter((d) => seen.has(doctorKey(d.name)));
+  return groupDoctors(known).map((g) => {
+    const doctors = g.doctors.map((d) => doctorKey(d.name));
+    return {
+      key: g.key || "sem",
+      label: g.label,
+      doctors,
+      n: chips.filter((c) => doctors.includes(c.key)).reduce((x, c) => x + c.n, 0),
+    };
+  });
+}
+
 export type MonthGroup = { ym: string; title: string; items: Appt[] };
 
 /** Agrupa por mês, mantendo a ordem da lista ("Dezembro de 2026"). */
@@ -73,6 +96,18 @@ export function byMonth(list: Appt[]): MonthGroup[] {
       out.push(g);
     }
     g.items.push(a);
+  }
+  return out;
+}
+
+/** Agrupa por ano, mantendo a ordem da lista. */
+export function byYear(list: Appt[]): { year: string; items: Appt[] }[] {
+  const out: { year: string; items: Appt[] }[] = [];
+  for (const a of list) {
+    const year = ymOf(a.starts_at).slice(0, 4);
+    const g = out.find((x) => x.year === year);
+    if (g) g.items.push(a);
+    else out.push({ year, items: [a] });
   }
   return out;
 }
