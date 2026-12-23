@@ -1110,7 +1110,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
           e.preventDefault();
           void salvar();
         }}
-        className={wizard ? "hidden" : "space-y-3"}
+        className={wizard ? "hidden" : "space-y-3 [[data-only]~&]:hidden"}
         noValidate
       >
         <Field
@@ -1535,7 +1535,11 @@ function NovaForm({
           }}
         />
       )}
-      <form onSubmit={submit} className={wizard ? "hidden" : "space-y-3"} noValidate>
+      <form
+        onSubmit={submit}
+        className={wizard ? "hidden" : "space-y-3 [[data-only]~&]:hidden"}
+        noValidate
+      >
         <Field
           id="date"
           name="date"

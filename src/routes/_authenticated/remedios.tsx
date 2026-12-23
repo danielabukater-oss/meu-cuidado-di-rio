@@ -94,6 +94,7 @@ import {
   buildDoses,
   byDay,
   dayTitle,
+  dosesByMed,
   filterDoses,
   fmtPct,
   slotsOf,
@@ -636,77 +637,77 @@ function SlotCard({
   );
 }
 
-/** Próximos 3 dias da Agenda, por horário (só para ver). */
-/** Cor fixa de cada dia da programação: amanhã laranja, depois de amanhã roxo, depois azul. */
-const DAY_COLORS = [
-  {
-    name: "laranja",
-    box: "border-orange-500 bg-orange-50",
-    pill: "bg-orange-600",
-    dot: "bg-orange-500",
-    edge: "border-orange-500",
-  },
-  {
-    name: "roxo",
-    box: "border-purple-500 bg-purple-50",
-    pill: "bg-purple-700",
-    dot: "bg-purple-500",
-    edge: "border-purple-500",
-  },
-  {
-    name: "azul",
-    box: "border-sky-600 bg-sky-50",
-    pill: "bg-sky-700",
-    dot: "bg-sky-600",
-    edge: "border-sky-600",
-  },
-];
-
+/** Um dia por vez; cada remédio aparece uma vez só, com todos os horários dele. */
 function ProximosDias({ doses, today }: { doses: DoseEntry[]; today: string }) {
   const days = [1, 2, 3].map((i) => addDays(today, i));
+  const [day, setDay] = useState(days[0] ?? today);
   if (!doses.length) return null;
+  const at = (k: string) => dosesByMed(doses.filter((d) => d.date === k));
+  const list = at(day);
+  const n = at(days[0] ?? today).length;
   return (
     <section aria-label="Próximos dias">
       <More
         icon={<CalendarRange className="size-7 shrink-0" aria-hidden />}
         title="Próximos dias"
-        sub="Ver os remédios de amanhã em diante"
+        sub={`Amanhã: ${n === 0 ? "nenhum remédio" : n === 1 ? "1 remédio" : `${n} remédios`}`}
       >
-        {days.map((k, i) => {
-          const slots = slotsOf(doses.filter((d) => d.date === k));
-          const c = DAY_COLORS[i % DAY_COLORS.length]!;
-          return (
-            <div
-              key={k}
-              aria-label={`${dayTitle(k, today)} (${c.name})`}
-              className={`space-y-2 rounded-2xl border-2 p-4 ${c.box}`}
-            >
-              <h3 className="flex items-center gap-2 text-xl font-bold">
-                <span aria-hidden className={`size-4 shrink-0 rounded-full ${c.dot}`} />
-                <span className={`rounded-full px-3 py-0.5 text-white ${c.pill}`}>
-                  {dayTitle(k, today)}
+        <div role="group" aria-label="Escolher o dia" className="grid grid-cols-3 gap-2">
+          {days.map((k) => {
+            const [name = "", date = ""] = dayTitle(k, today).split(", ");
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={day === k}
+                onClick={() => setDay(k)}
+                className={`press flex min-h-14 flex-col items-center justify-center rounded-xl border-2 px-1 text-base font-bold leading-tight ${day === k ? "mod-solid mod-edge" : "bg-card"}`}
+              >
+                {name}
+                <span className="text-sm font-normal">{date}</span>
+              </button>
+            );
+          })}
+        </div>
+        {list.length ? (
+          <ul className="divide-y-2" aria-label={`Remédios de ${dayTitle(day, today)}`}>
+            {list.map((m) => (
+              <li key={m.medId} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                <span
+                  className="mod-tint flex size-11 shrink-0 items-center justify-center rounded-xl"
+                  aria-hidden
+                >
+                  <Pill className="size-6" />
                 </span>
-              </h3>
-              {slots.length ? (
-                <ul className="space-y-2">
-                  {slots.map((s) => (
-                    <li
-                      key={s.time}
-                      className={`rounded-xl border-l-8 bg-white/70 p-2 text-lg ${c.edge}`}
-                    >
-                      <span className="font-bold">
-                        {s.label} – {brTime(s.time)}:
-                      </span>{" "}
-                      {s.doses.map((d) => `${d.name} (${d.dosage})`).join(", ")}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-lg text-muted-foreground">Nenhum remédio.</p>
-              )}
-            </div>
-          );
-        })}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-xl font-bold leading-tight">{m.name}</p>
+                  <p className="text-base">
+                    {[
+                      m.dosage === NO_DOSE ? "" : m.dosage,
+                      m.pills === 1 && /gota|ml\b|colher|jato|spray|puff/i.test(m.dosage)
+                        ? ""
+                        : pillsText(m.pills),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  <p className="flex flex-wrap gap-1.5">
+                    {m.times.map((t) => (
+                      <span
+                        key={t}
+                        className="mod-tint rounded-lg border-2 mod-edge px-2.5 text-lg font-bold tabular-nums"
+                      >
+                        {shortTime(t)}
+                      </span>
+                    ))}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-lg">Nenhum remédio neste dia.</p>
+        )}
       </More>
     </section>
   );
@@ -1008,13 +1009,18 @@ function alarmSpec(r: MedRow, now = new Date()): AlarmSpec | null {
   };
 }
 
+/** "08:00" → "8h"; "14:30" → "14h30". */
+const shortTime = (t: string) =>
+  t
+    .replace(/^0(?=\d)/, "")
+    .replace(":00", "h")
+    .replace(":", "h");
+
 /** Horários para as etiquetas da lista ("8h"). */
 const hours = (r: MedRow): string[] => {
   const f = r.frequency ?? { type: "daily" };
   if (f.type === "interval") return [`a cada ${f.everyHours}h`];
-  return [...(r.times ?? [])]
-    .sort()
-    .map((t) => t.replace(/^0/, "").replace(":00", "h").replace(":", "h"));
+  return [...(r.times ?? [])].sort().map(shortTime);
 };
 /** Só o que foge do comum: dias da semana e data para acabar. */
 const when = (r: MedRow): string =>

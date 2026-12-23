@@ -10,6 +10,7 @@ import {
   stateOf,
   summarize,
 } from "@/lib/med-doses";
+import { dosesByMed } from "@/lib/med-doses";
 import { medReportPdf, medReportText, medReportXlsx, reportable } from "@/lib/med-report";
 import { stockDelta } from "@/lib/meds-data";
 import type { DoseLog, Medication } from "@/lib/med-schedule";
@@ -177,5 +178,23 @@ describe("relatório para o médico", () => {
     expect(txt).toContain("Não tomadas (a pessoa informou): 1");
     expect(txt).toContain("Não respondidas (sem confirmação): 1");
     expect(txt).toContain("Adesão (tomadas ÷ previstas): 33,3%");
+  });
+});
+
+describe("próximos dias por remédio", () => {
+  it("cada remédio uma vez, com todos os horários em ordem", () => {
+    const d = (medId: string, time: string) =>
+      ({ medId, name: medId, dosage: "1 mg", pills: 1, time }) as Parameters<
+        typeof dosesByMed
+      >[0][number];
+    expect(
+      dosesByMed([d("b", "20:00"), d("a", "14:00"), d("b", "08:00"), d("a", "06:00")]).map((m) => [
+        m.name,
+        m.times,
+      ]),
+    ).toEqual([
+      ["a", ["06:00", "14:00"]],
+      ["b", ["08:00", "20:00"]],
+    ]);
   });
 });

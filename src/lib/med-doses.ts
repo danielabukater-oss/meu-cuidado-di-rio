@@ -284,3 +284,23 @@ export function answerText(d: DoseEntry): string {
   const when = day === d.date ? `às ${t}` : `${brDate(day).slice(0, 5)} às ${t}`;
   return d.late ? `${when} (tardia)` : when;
 }
+
+export type MedDay = Pick<DoseEntry, "medId" | "name" | "dosage" | "pills"> & { times: string[] };
+
+/** Doses de um dia agrupadas por remédio, na ordem do primeiro horário de cada um. */
+export function dosesByMed(doses: DoseEntry[]): MedDay[] {
+  const m = new Map<string, MedDay>();
+  for (const d of [...doses].sort((a, b) => a.time.localeCompare(b.time))) {
+    const had = m.get(d.medId);
+    if (!had)
+      m.set(d.medId, {
+        medId: d.medId,
+        name: d.name,
+        dosage: d.dosage,
+        pills: d.pills,
+        times: [d.time],
+      });
+    else if (!had.times.includes(d.time)) had.times.push(d.time);
+  }
+  return [...m.values()];
+}

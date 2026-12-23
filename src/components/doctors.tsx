@@ -62,6 +62,7 @@ export function DoctorPicker({
         onCancel={() => setForm(null)}
       />
     );
+  // `data-only`: enquanto escolhe ou cadastra o médico, o formulário de baixo espera.
   // Já escolhido: uma linha só, com "Trocar".
   if (k && !changing)
     return (
@@ -91,7 +92,7 @@ export function DoctorPicker({
       </section>
     );
   return (
-    <section aria-label="Médicos cadastrados" className="mb-3 space-y-2">
+    <section data-only aria-label="Médicos cadastrados" className="mb-3 space-y-2">
       {/* Logo abaixo do "Pedir por voz". */}
       <BigButton
         type="button"
@@ -118,6 +119,11 @@ export function DoctorPicker({
       </div>
       {msg ? <Success>{msg}</Success> : null}
       {editing ? <p className="text-lg">Toque no médico que quer corrigir.</p> : null}
+      {list.length ? null : (
+        <p className="text-lg">
+          Nenhum médico ainda. Toque em Cadastrar médico: é só o nome e a especialidade.
+        </p>
+      )}
       {groups.length > 1 ? (
         // Uma linha só: abre a lista do próprio celular.
         <label className="flex min-h-14 items-center gap-2 rounded-2xl border-2 bg-card pl-3 text-base font-bold">
@@ -304,6 +310,7 @@ function DoctorForm({
 
   return (
     <section
+      data-only
       aria-label="Cadastro do médico"
       className="mb-3 space-y-3 rounded-2xl border-2 mod-edge p-3"
     >
