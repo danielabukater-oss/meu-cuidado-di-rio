@@ -72,7 +72,11 @@ export function HistFilterBar({
   return (
     <div className="space-y-2">
       <p className="text-base font-bold">Mostrar</p>
-      <div role="group" aria-label="O que mostrar" className="grid grid-cols-3 gap-2">
+      <div
+        role="group"
+        aria-label="O que mostrar"
+        className="grid grid-cols-3 gap-2 letrao:grid-cols-1"
+      >
         {CATS.map((c) => (
           <button
             key={c.k}

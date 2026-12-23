@@ -129,7 +129,7 @@ export function ChipRow({
             <Link
               {...linkProps(x.target)}
               aria-current={x.on ? "page" : undefined}
-              className={`press flex min-h-12 w-full items-center justify-center rounded-full border-2 px-1 text-center font-bold leading-tight ${items.length > 3 ? "text-sm" : "text-base"} ${x.on ? "mod-solid mod-edge" : "bg-card mod-text"}`}
+              className={`press flex min-h-12 w-full items-center justify-center rounded-full border-2 px-1 text-center font-bold leading-tight ${items.length > 3 ? "text-sm" : "text-[min(1rem,5vw)]"} ${x.on ? "mod-solid mod-edge" : "bg-card mod-text"}`}
             >
               <span>{x.label}</span>
             </Link>

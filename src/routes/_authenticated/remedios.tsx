@@ -28,7 +28,8 @@ import { Loading, BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/
 import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
-import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/components/med-ui";
+import { DayRow, Pick, ROWS } from "@/components/day-rows";
+import { StateBadge, useNow } from "@/components/med-ui";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import {
   cleanText,
@@ -98,9 +99,12 @@ import {
   filterDoses,
   fmtPct,
   shortTime,
+  parseDay,
   slotsOf,
   summarize,
+  STATE_TEXT,
   type DoseEntry,
+  type DoseState,
 } from "@/lib/med-doses";
 
 export const Route = createFileRoute("/_authenticated/remedios")({
@@ -1959,129 +1963,213 @@ const changeText = (c: DoseChangeRow) => {
   )}: ${t(c.old_status)} → ${t(c.new_status)}`;
 };
 
-/** Uma dose no Histórico: dados, situação e "Corrigir". */
-function DoseCard({
+const STATE_ICON: Record<DoseState, string> = {
+  taken: "✅",
+  skipped: "❌",
+  missed: "⚠️",
+  pending: "⏳",
+};
+
+/** Uma dose no Histórico: uma linha (hora, remédio, sinal); tocar abre para responder ou corrigir. */
+function DoseLine({
   d,
   changes,
   busy,
+  open,
+  onToggle,
   onAnswer,
   onDelete,
 }: {
   d: DoseEntry;
   changes: DoseChangeRow[];
   busy: boolean;
+  open: boolean;
+  onToggle: () => void;
   onAnswer: (d: DoseEntry, a: Answer) => void;
-  /** Histórico: apagar o lançamento (a resposta gravada). */
-  onDelete?: ((d: DoseEntry) => Promise<unknown>) | undefined;
+  /** Apagar o lançamento (a resposta gravada). */
+  onDelete: (d: DoseEntry) => Promise<unknown>;
 }) {
-  const [edit, setEdit] = useState(false);
   const recorded = !!d.answeredAt || d.state === "taken" || d.state === "skipped";
   return (
-    <li className="space-y-2 rounded-xl border-2 bg-card p-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-xl font-bold">
-          <span className="tabular-nums">{d.asNeeded ? "" : `${brTime(d.time)} · `}</span>
-          {d.name}
-        </p>
-        <StateBadge d={d} />
-      </div>
-      <p className="text-lg">
-        {d.dosage}
-        {d.asNeeded
-          ? ` — quando precisar, tomou às ${brTime(d.time)}`
-          : ` — previsto ${brDate(d.date)} às ${brTime(d.time)}`}
-      </p>
-      {d.answeredAt ? (
-        <p className="text-base text-muted-foreground">Confirmado {answerText(d)}</p>
-      ) : null}
-      {changes.length ? (
-        <details className="text-base">
-          <summary className="cursor-pointer font-semibold">Alterações ({changes.length})</summary>
-          <ul className="mt-1 list-disc pl-6">
-            {changes.map((c) => (
-              <li key={c.id}>{changeText(c)}</li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      {d.future ? null : edit || d.state === "missed" || d.state === "pending" ? (
-        <AnswerButtons
-          d={d}
-          busy={busy}
-          onAnswer={(x, a) => {
-            onAnswer(x, a);
-            setEdit(false);
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setEdit(true)}
-          className="press flex min-h-12 items-center gap-2 rounded-xl border-2 px-3 text-lg font-bold [&_svg]:size-5"
-        >
-          <Pencil aria-hidden /> Corrigir
-        </button>
-      )}
-      {onDelete && recorded && !d.future ? (
-        <DeleteButton
-          what="este lançamento"
-          note={
-            d.asNeeded
-              ? "O registro sai do histórico."
-              : `A dose de ${brTime(d.time)} volta a ficar sem resposta.${d.state === "taken" ? " Os comprimidos voltam para o estoque." : ""}`
-          }
-          onDelete={() => onDelete(d)}
-        />
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="press flex min-h-14 w-full items-center gap-2 py-1 text-left"
+      >
+        <span className="w-14 shrink-0 text-lg font-bold tabular-nums">{shortTime(d.time)}</span>
+        <span className="min-w-0 flex-1 break-words leading-tight">
+          <span className="block text-lg font-bold leading-tight">{d.name}</span>
+          <span className="block text-base leading-tight">
+            {d.asNeeded ? "Quando precisar" : d.dosage}
+          </span>
+        </span>
+        <span role="img" aria-label={STATE_TEXT[d.state]} className="shrink-0 text-xl leading-none">
+          {STATE_ICON[d.state]}
+        </span>
+      </button>
+      {open ? (
+        <div className="space-y-2 pb-3">
+          <p className="text-base">
+            {STATE_TEXT[d.state]}
+            {d.answeredAt ? ` · respondido ${answerText(d)}` : ""}
+          </p>
+          <AnswerButtons d={d} busy={busy} onAnswer={onAnswer} />
+          {changes.length ? (
+            <details className="text-base">
+              <summary className="cursor-pointer font-semibold">
+                Alterações ({changes.length})
+              </summary>
+              <ul className="mt-1 list-disc pl-6">
+                {changes.map((c) => (
+                  <li key={c.id}>{changeText(c)}</li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          {recorded ? (
+            <DeleteButton
+              what="este lançamento"
+              note={
+                d.asNeeded
+                  ? "O registro sai do histórico."
+                  : `A dose de ${brTime(d.time)} volta a ficar sem resposta.${d.state === "taken" ? " Os comprimidos voltam para o estoque." : ""}`
+              }
+              onDelete={() => onDelete(d)}
+            />
+          ) : null}
+        </div>
       ) : null}
     </li>
   );
 }
 
+const PERIODS = [
+  { key: "1", label: "Hoje" },
+  { key: "7", label: "7 dias" },
+  { key: "15", label: "15 dias" },
+  { key: "30", label: "30 dias" },
+  { key: "60", label: "60 dias" },
+  { key: "90", label: "90 dias" },
+  { key: "datas", label: "Escolher datas" },
+];
+const ANSWERS: { key: string; label: string; states: DoseState[] }[] = [
+  { key: "tomei", label: "✅ Tomei", states: ["taken"] },
+  { key: "nao", label: "❌ Não tomei", states: ["skipped"] },
+  { key: "sem", label: "⚠️ Sem resposta", states: ["missed", "pending"] },
+];
+
+/** Três filtros à vista, um independente do outro, e um dia por linha (abre no toque). */
 function Historico() {
   const now = useNow();
   const today = dayKey(now);
-  const [f, setF] = useState<Filters>({
-    from: addDays(today, -6),
-    to: today,
-    medIds: [],
-    states: [],
-  });
-  const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
-  const { meds, doses, allMedications, logs, rows } = useMedsRange(f.from, f.to);
-  const changes = useDoseChanges(f.from);
+  const [med, setMed] = useState("*");
+  const [answer, setAnswer] = useState("*");
+  const [period, setPeriod] = useState("7");
+  const [dates, setDates] = useState({ from: addDays(today, -6), to: today });
+  const { from, to } =
+    period === "datas" ? dates : { from: addDays(today, 1 - Number(period)), to: today };
+  const [openDay, setOpenDay] = useState<string | null>(null);
+  const [openDose, setOpenDose] = useState<string | null>(null);
+  const { meds, doses, allMedications, logs, rows } = useMedsRange(from, to);
+  const changes = useDoseChanges(from);
   const flow = useAnswerFlow(logs);
   const apagarDose = useDoseDelete();
-  const list = useMemo(
+  const ofMed = useMemo(
     () =>
       filterDoses(
-        buildDoses(allMedications, logs, f.from, f.to, now).filter((d) => !d.future),
-        { medIds: f.medIds, states: f.states },
+        buildDoses(allMedications, logs, from, to, now).filter((d) => !d.future),
+        { medIds: med === "*" ? [] : [med] },
       ),
-    [allMedications, logs, f, now],
+    [allMedications, logs, from, to, med, now],
   );
-  const days = byDay(list);
+  const days = byDay(
+    filterDoses(ofMed, { states: ANSWERS.find((x) => x.key === answer)?.states ?? [] }),
+  );
   const [first, more] = useFirst(days, 7);
-  const total = summarize(list);
-  const isOpen = (k: string, i: number) => openDays[k] ?? (i === 0 && days.length === 1);
+  // O resumo não muda com o filtro de resposta: "tomou 5 de 5" enganaria.
+  const total = summarize(ofMed);
+  const count = [
+    total.skipped ? `${total.skipped} não tomou` : "",
+    total.missed ? `${total.missed} sem resposta` : "",
+    total.pending ? `${total.pending} de hoje para responder` : "",
+  ].filter(Boolean);
 
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
       <DataState
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
-        <div className="space-y-2">
-          <More
-            title="Período e filtros"
-            sub={`${brDate(f.from)} a ${brDate(f.to)}${f.medIds.length || f.states.length ? " · filtro ligado" : ""}`}
-          >
-            <FilterPanel
-              f={f}
-              set={setF}
-              meds={rows.map((r) => ({ id: r.id, name: r.name }))}
-              today={today}
-              days={[1, 7, 15, 30, 60, 90]}
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2 letrao:grid-cols-1">
+            <div className="col-span-full">
+              <Pick
+                label="Remédio"
+                all="Todos"
+                value={med}
+                options={rows.map((r) => ({ key: r.id, label: r.name }))}
+                onChange={setMed}
+              />
+            </div>
+            <Pick
+              label="Período"
+              value={period}
+              empty="7"
+              options={PERIODS}
+              onChange={(v) => {
+                if (v === "datas") setDates({ from, to });
+                setPeriod(v);
+              }}
             />
-          </More>
+            <Pick
+              label="Resposta"
+              all="Todas"
+              value={answer}
+              options={ANSWERS}
+              onChange={setAnswer}
+            />
+            {period === "datas" ? (
+              <>
+                <Field
+                  id="hist-from"
+                  type="date"
+                  label="De"
+                  value={from}
+                  max={to}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v) setDates({ from: v, to: v > to ? v : to });
+                  }}
+                />
+                <Field
+                  id="hist-to"
+                  type="date"
+                  label="Até"
+                  value={to}
+                  max={today}
+                  onChange={(e) => {
+                    const v = e.target.value > today ? today : e.target.value;
+                    if (v) setDates({ from: v < from ? v : from, to: v });
+                  }}
+                />
+              </>
+            ) : null}
+          </div>
+          {total.expected ? (
+            <section aria-label="Resumo" className="mod-tint space-y-2 rounded-2xl p-3">
+              <p className="text-xl font-bold">
+                Tomou {total.taken} de {total.expected} ({fmtPct(total.adherence)})
+              </p>
+              <div aria-hidden className="h-3 overflow-hidden rounded-full bg-card">
+                <div
+                  className="h-full rounded-full bg-success"
+                  style={{ width: `${(100 * total.taken) / total.expected}%` }}
+                />
+              </div>
+              {count.length ? <p className="text-base">{count.join(" · ")}</p> : null}
+            </section>
+          ) : null}
           {flow.msg ? (
             flow.msg.ok ? (
               <Success>{flow.msg.t}</Success>
@@ -2089,59 +2177,82 @@ function Historico() {
               <ErrorBox>{flow.msg.t}</ErrorBox>
             )
           ) : null}
-          <p className="text-lg font-bold">
-            {brDate(f.from)} a {brDate(f.to)}: tomou {total.taken} de {total.expected}
-            {total.expected ? ` (${fmtPct(total.adherence)})` : ""}.
-          </p>
           {days.length === 0 ? (
-            <p className="text-xl">Nenhuma dose neste período e filtros.</p>
-          ) : null}
-          {first.map((day, i) => {
-            const open = isOpen(day.date, i);
-            return (
-              <section key={day.date} className="rounded-2xl border-2 bg-card">
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  onClick={() => setOpenDays({ ...openDays, [day.date]: !open })}
-                  className="press flex w-full items-center gap-3 px-3 py-2 text-left"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-lg font-bold">{dayTitle(day.date, today)}</span>
-                    <DayCounts doses={day.doses} />
-                  </span>
-                  {open ? (
-                    <ChevronUp className="size-8 shrink-0" aria-hidden />
-                  ) : (
-                    <ChevronDown className="size-8 shrink-0" aria-hidden />
-                  )}
-                </button>
-                {open ? (
-                  <ul className="space-y-2 px-3 pb-3">
-                    {day.doses.map((d) => (
-                      <DoseCard
-                        key={d.key}
-                        d={d}
-                        busy={flow.isBusy(d.key)}
-                        changes={changes.data.filter(
-                          (c) => c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
-                        )}
-                        onAnswer={(x, a) => void flow.run([x], a, today)}
-                        onDelete={(x) =>
-                          apagarDose({
-                            medicationId: x.medId,
-                            scheduledFor: x.scheduledFor,
-                            prev: x.state,
-                            pills: x.pills,
-                          })
+            <p className="text-xl">Nada encontrado. Mude um dos filtros acima.</p>
+          ) : (
+            <ul className={ROWS} aria-label="Dias">
+              {first.map((day) => {
+                const n = (...s: DoseState[]) =>
+                  day.doses.filter((d) => s.includes(d.state)).length;
+                const left = n("missed", "pending");
+                const icon = left
+                  ? day.date === today
+                    ? "pending"
+                    : "missed"
+                  : n("skipped")
+                    ? "skipped"
+                    : "taken";
+                return (
+                  <DayRow
+                    key={day.date}
+                    at={parseDay(day.date)}
+                    title={dayTitle(day.date, today).split(",")[0]}
+                    sub={
+                      answer === "*"
+                        ? `Tomou ${n("taken")} de ${day.doses.length}`
+                        : `${day.doses.length} ${day.doses.length === 1 ? "dose" : "doses"}`
+                    }
+                    strong={day.date === today}
+                    mark={
+                      <span
+                        role="img"
+                        aria-label={
+                          left
+                            ? `${left} sem resposta`
+                            : icon === "taken"
+                              ? "Tomou tudo"
+                              : "Não tomou tudo"
                         }
-                      />
-                    ))}
-                  </ul>
-                ) : null}
-              </section>
-            );
-          })}
+                        className="text-xl leading-none"
+                      >
+                        {STATE_ICON[icon]}
+                      </span>
+                    }
+                    open={openDay === day.date}
+                    onToggle={() => setOpenDay(openDay === day.date ? null : day.date)}
+                  >
+                    <ul className="divide-y-2 border-t-2">
+                      {day.doses.map((d) => (
+                        <DoseLine
+                          key={d.key}
+                          d={d}
+                          busy={flow.isBusy(d.key)}
+                          open={openDose === d.key}
+                          onToggle={() => setOpenDose(openDose === d.key ? null : d.key)}
+                          changes={changes.data.filter(
+                            (c) =>
+                              c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
+                          )}
+                          onAnswer={(x, a) => {
+                            void flow.run([x], a, today);
+                            setOpenDose(null);
+                          }}
+                          onDelete={(x) =>
+                            apagarDose({
+                              medicationId: x.medId,
+                              scheduledFor: x.scheduledFor,
+                              prev: x.state,
+                              pills: x.pills,
+                            })
+                          }
+                        />
+                      ))}
+                    </ul>
+                  </DayRow>
+                );
+              })}
+            </ul>
+          )}
           {more}
         </div>
       </DataState>

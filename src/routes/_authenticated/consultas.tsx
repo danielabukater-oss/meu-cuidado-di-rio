@@ -25,6 +25,7 @@ import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/component
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
 import { More, useFirst } from "@/components/compact";
+import { DayRow, Pick, ROWS } from "@/components/day-rows";
 import { shortTime } from "@/lib/med-doses";
 import { DoctorPicker, useDoctors } from "@/components/doctors";
 import { specialtyLabel, withDoctor } from "@/lib/doctors";
@@ -488,101 +489,18 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
   );
 }
 
-/** Filtro de uma linha: abre a lista do próprio celular. Fica colorido quando está filtrando. */
-function Pick({
-  label,
-  all,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  all: string;
-  value: string;
-  options: { key: string; label: string }[];
-  onChange: (v: string) => void;
-}) {
-  return (
-    <label className="block min-w-0 text-base font-bold">
-      {label}
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`mt-1 min-h-14 w-full rounded-2xl border-2 px-2 text-lg font-bold ${value === "*" ? "bg-card" : "mod-tint mod-edge"}`}
-      >
-        <option value="*">{all}</option>
-        {options.map((o) => (
-          <option key={o.key} value={o.key}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-/** Consultas agrupadas num cartão só, separadas por um risco. */
-const ROWS = "divide-y-2 overflow-hidden rounded-2xl border-2 bg-card";
-
 /** Linha fechada de uma consulta: dia, médico, especialidade e um aviso à direita. */
 function ApptRow({
   a,
-  strong = false,
-  warn = false,
-  line,
-  mark,
-  open,
-  onToggle,
-  children,
-}: {
-  a: Appt;
-  strong?: boolean;
-  warn?: boolean;
-  /** Terceira linha (hora, ou o que falta fazer). */
-  line?: ReactNode;
-  /** Sinal à direita (feita, não fui). */
-  mark?: ReactNode;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  const at = new Date(a.starts_at);
+  ...rest
+}: { a: Appt } & Omit<Parameters<typeof DayRow>[0], "at" | "title" | "sub">) {
   return (
-    <li className={warn ? "bg-yellow-50" : ""}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="press flex min-h-20 w-full items-center gap-[10px] px-[10px] py-3 text-left"
-      >
-        <span
-          className={`flex w-14 shrink-0 flex-col items-center rounded-xl py-1 leading-none ${strong ? "mod-solid" : "mod-tint"}`}
-        >
-          <span className="text-2xl font-bold leading-tight tabular-nums">
-            {pad2(at.getDate())}
-          </span>
-          <span className="pb-1 text-sm font-bold">
-            {at.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}
-          </span>
-        </span>
-        <span className="min-w-0 flex-1 break-words leading-tight">
-          <span className="block text-lg font-bold leading-tight">{a.doctor}</span>
-          {a.specialty ? (
-            <span className="block text-base leading-tight">{specialtyLabel(a.specialty)}</span>
-          ) : null}
-          {line ? <span className="mt-0.5 block">{line}</span> : null}
-        </span>
-        <span className="flex shrink-0 flex-col items-center gap-1">
-          {mark}
-          {open ? (
-            <ChevronUp className="size-6" aria-hidden />
-          ) : (
-            <ChevronDown className="size-6" aria-hidden />
-          )}
-        </span>
-      </button>
-      {open ? <div className="space-y-2 px-3 pb-3 text-lg">{children}</div> : null}
-    </li>
+    <DayRow
+      at={new Date(a.starts_at)}
+      title={a.doctor}
+      sub={a.specialty ? specialtyLabel(a.specialty) : null}
+      {...rest}
+    />
   );
 }
 

@@ -271,7 +271,7 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
               />
               <fieldset className="space-y-2">
                 <legend className="text-lg font-bold">Parentesco</legend>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2 letrao:grid-cols-2">
                   {RELATIONS.filter(
                     (r) => allRel || mainRel.includes(r.value) || r.value === relation,
                   ).map((r) => (
@@ -280,7 +280,7 @@ export function FamilyContacts({ voz }: { voz?: boolean }) {
                       type="button"
                       aria-pressed={relation === r.value}
                       onClick={() => setRelation(relation === r.value ? "" : r.value)}
-                      className={`press min-h-12 rounded-xl border-2 px-1 text-base font-bold ${relation === r.value ? "mod-solid mod-edge" : "bg-card"}`}
+                      className={`press min-h-12 rounded-xl border-2 px-1 text-base font-bold letrao:text-[0.85rem] ${relation === r.value ? "mod-solid mod-edge" : "bg-card"}`}
                     >
                       {r.label}
                     </button>

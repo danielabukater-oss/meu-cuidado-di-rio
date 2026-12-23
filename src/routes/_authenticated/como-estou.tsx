@@ -452,7 +452,7 @@ function SymptomForm({
         <h2 className="text-xl font-bold">
           O que você sente? <span className="text-base font-normal">Pode tocar em mais de um.</span>
         </h2>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2 letrao:grid-cols-2">
           {symChips.map((k) => {
             const e = SYMPTOMS.find((s) => s.k === k)?.e;
             const on = d.syms.includes(k);
@@ -1365,7 +1365,7 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
             {VITAL_FORM.map((f) => (
               <button
                 key={f.k}
-                className="press min-h-14 rounded-2xl border-2 bg-card text-xl font-bold"
+                className="press min-h-14 rounded-2xl border-2 bg-card text-xl font-bold letrao:text-base"
                 onClick={() => {
                   setKind(f);
                   setVal(String(f.start));

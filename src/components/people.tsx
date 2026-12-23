@@ -135,7 +135,7 @@ function PersonForm({
       />
       <fieldset className="space-y-2">
         <legend className="text-lg font-bold">Quem é para você?</legend>
-        <div className="grid grid-cols-5 gap-1.5">
+        <div className="grid grid-cols-5 gap-1.5 letrao:grid-cols-3">
           {RELATIONS.map((r) => (
             <button
               key={r}

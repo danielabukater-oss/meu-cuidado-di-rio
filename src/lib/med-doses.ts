@@ -89,7 +89,7 @@ export function stateOf(
   return scheduledFor.slice(0, 10) < today ? "missed" : "pending";
 }
 
-const parseDay = (k: string) => {
+export const parseDay = (k: string) => {
   const [y, m, d] = k.split("-").map(Number);
   return new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1, 12);
 };

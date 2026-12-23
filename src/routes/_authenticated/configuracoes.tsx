@@ -225,7 +225,10 @@ function Perfil() {
         </ModuleTabs>
       }
     >
-      <nav aria-label="Partes do perfil" className="mb-5 grid grid-cols-5 gap-1.5">
+      <nav
+        aria-label="Partes do perfil"
+        className="mb-5 grid grid-cols-5 gap-1.5 letrao:grid-cols-3"
+      >
         {(
           [
             ["dados", "Meus dados", UserRound],

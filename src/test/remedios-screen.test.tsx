@@ -225,9 +225,12 @@ describe("Remédios — outras abas", () => {
     cleanup();
 
     await open("/remedios?v=historico");
-    await screen.findByText(/tomou 1 de/, {}, { timeout: 5000 });
-    fireEvent.click(screen.getByRole("button", { name: /^Hoje/ }));
-    expect(screen.getAllByText("Tomado").length).toBeGreaterThan(0);
+    await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
+    // Filtros à vista e independentes.
+    for (const l of ["Remédio", "Período", "Resposta"])
+      expect(screen.getByLabelText(l)).toBeTruthy();
+    expect(screen.getAllByRole("img", { name: "Tomado" }).length).toBeGreaterThan(0);
     cleanup();
 
     await open("/remedios?v=relatorio");
@@ -257,10 +260,12 @@ describe("Remédios — Histórico: apagar lançamento", () => {
     ];
     db["medications"]![0]!["stock"] = 29;
     await open("/remedios?v=historico");
-    await screen.findByText(/tomou 1 de/, {}, { timeout: 5000 });
-    fireEvent.click(screen.getByRole("button", { name: /^Hoje/ }));
+    await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
+    // Tudo fechado: "Apagar" só aparece ao tocar na dose que tem resposta gravada.
+    expect(screen.queryByRole("button", { name: /^Apagar$/ })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: /Tomado$/ })[0]!);
     const apagar = screen.getAllByRole("button", { name: /^Apagar$/ });
-    // Só a dose que tem resposta gravada tem "Apagar".
     expect(apagar).toHaveLength(1);
     await act(async () => {
       fireEvent.click(apagar[0]!);

@@ -668,7 +668,7 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
       </fieldset>
       <fieldset className="space-y-2">
         <legend className="text-xl font-bold">2. Que dia?</legend>
-        <div role="group" aria-label="Dia" className="grid grid-cols-4 gap-2">
+        <div role="group" aria-label="Dia" className="grid grid-cols-4 gap-2 letrao:grid-cols-2">
           {days.slice(0, 3).map((d) => (
             <button
               key={d.key}
@@ -958,7 +958,7 @@ function ComoFoiForm({
         <>
           <fieldset className="space-y-2">
             <legend className="text-xl font-bold">Quanto tempo?</legend>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2 letrao:grid-cols-2">
               {MINUTES.map((m) => (
                 <button
                   key={m}
@@ -988,7 +988,7 @@ function ComoFoiForm({
           </fieldset>
           <fieldset className="space-y-2">
             <legend className="text-xl font-bold">Foi puxado?</legend>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2 letrao:grid-cols-2">
               {(["leve", "moderada", "forte"] as const).map((i) => (
                 <button
                   key={i}
@@ -1075,7 +1075,11 @@ function Historico() {
         <PeriodBar days={days} onChange={setDays} />
         <div className="space-y-1">
           <p className="text-lg font-bold">Mostrar</p>
-          <div role="group" aria-label="O que mostrar" className="grid grid-cols-3 gap-2">
+          <div
+            role="group"
+            aria-label="O que mostrar"
+            className="grid grid-cols-3 gap-2 letrao:grid-cols-1"
+          >
             {(
               [
                 ["tudo", "Tudo"],

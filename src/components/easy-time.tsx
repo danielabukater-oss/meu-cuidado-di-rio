@@ -47,7 +47,7 @@ export function EasyTime({
             className={`${chip(period === k)} flex items-center justify-center gap-1 px-0.5 !text-base`}
             onClick={() => setPeriod(k)}
           >
-            <Icon className="size-5 shrink-0" aria-hidden /> {t}
+            <Icon className="size-5 shrink-0 letrao:hidden" aria-hidden /> {t}
           </button>
         ))}
       </div>

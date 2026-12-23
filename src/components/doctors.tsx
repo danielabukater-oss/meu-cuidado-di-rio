@@ -161,7 +161,7 @@ export function DoctorPicker({
                 {on ? (
                   <Check className="size-7 shrink-0" aria-hidden />
                 ) : (
-                  <Stethoscope className="size-7 shrink-0" aria-hidden />
+                  <Stethoscope className="size-7 shrink-0 letrao:hidden" aria-hidden />
                 )}
                 <span className="min-w-0">
                   <span className="block text-lg font-bold leading-tight">{d.name}</span>

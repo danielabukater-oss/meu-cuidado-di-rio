@@ -10,6 +10,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* Letra grande (A+ e A++): menos botões por linha. */
+@custom-variant letrao (html:is([data-font="A+"], [data-font="A++"]) &);
 
 /*
  * Design system definition.
