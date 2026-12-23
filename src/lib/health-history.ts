@@ -225,47 +225,212 @@ export function historyLines(
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-/** Principais pontos do período filtrado. */
-export function historySummary(
-  sym: Pick<SymRow, "symptom" | "intensity" | "logged_at">[],
-  vit: Pick<VitalReading, "tipo" | "valor" | "valor2" | "unidade" | "medido_em">[],
+type SumSym = Pick<SymRow, "symptom" | "intensity" | "logged_at"> &
+  Partial<Pick<SymRow, "body_region" | "factors">>;
+type SumVit = Pick<VitalReading, "tipo" | "valor" | "valor2" | "unidade" | "medido_em">;
+
+/** Um sintoma ou uma medição no resumo. */
+export type SummaryItem = {
+  key: string;
+  name: string;
+  /** O mais importante, em destaque: última medição ou quantas vezes sentiu. */
+  main: string;
+  eval: string;
+  tone: Tone | null;
+  /** Detalhes em pares ("Média", "140/89"). Vazio no resumo geral. */
+  facts: { label: string; value: string }[];
+};
+export type SummaryBlock = {
+  cat: "sentir" | "medir";
+  title: string;
+  /** Linha de totais do bloco. */
+  total: string;
+  items: SummaryItem[];
+  /** Itens que não couberam no resumo geral. */
+  more: number;
+};
+export type Summary = {
+  title: string;
+  /** "Últimos 30 dias · 12 dias com anotação". */
+  period: string;
+  /** O que merece atenção, só do que está filtrado. */
+  attention: string[];
+  blocks: SummaryBlock[];
+};
+
+const WELL_KEY = "Estou bem";
+const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+const byTime = <T>(rows: T[], at: (r: T) => string) =>
+  rows.slice().sort((a, b) => new Date(at(a)).getTime() - new Date(at(b)).getTime());
+/** O que mais se repete, se aparece pelo menos `min` vezes. */
+function top(xs: (string | null | undefined)[], min = 1): string {
+  const c = new Map<string, number>();
+  for (const x of xs) if (x) c.set(x, (c.get(x) ?? 0) + 1);
+  const best = [...c.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= min ? best[0] : "";
+}
+
+function symItem(k: string, all: SumSym[], full: boolean): SummaryItem {
+  const rs = byTime(
+    all.filter((r) => r.symptom === k),
+    (r) => r.logged_at,
+  );
+  const last = rs[rs.length - 1]!;
+  const days = new Set(rs.map((r) => localDay(r.logged_at))).size;
+  const withInt = rs.filter((r) => r.intensity != null);
+  const ints = withInt.map((r) => r.intensity ?? 0);
+  const max = ints.length ? Math.max(...ints) : null;
+  const facts: SummaryItem["facts"] = [];
+  if (full) {
+    facts.push({ label: "Última vez", value: dm(last.logged_at) });
+    if (days !== rs.length) facts.push({ label: "Em", value: plural(days, "dia", "dias") });
+    if (ints.length > 1) {
+      facts.push({ label: "Força média", value: `${fmt(mean(ints))} de 5` });
+      facts.push({ label: "Evolução", value: `${ints[0]} → ${ints[ints.length - 1]}` });
+    }
+    // "Dor nas costas" já diz o lugar: só mostra a parte do corpo quando acrescenta.
+    const where = top(rs.map((r) => r.body_region));
+    if (where && !k.toLowerCase().includes(where.toLowerCase().slice(0, 5)))
+      facts.push({ label: "Onde", value: where });
+    const why = top(
+      rs.flatMap((r) => r.factors ?? []),
+      2,
+    );
+    if (why) facts.push({ label: "Anotado junto", value: why });
+  }
+  return {
+    key: k,
+    name: k,
+    main: plural(rs.length, "vez", "vezes"),
+    eval: max == null ? "" : `mais forte ${max} de 5 (${intensityLabel(max)})`,
+    tone: max == null ? (k === WELL_KEY ? "ok" : null) : assessEntry({ max, symptoms: [k] }).tone,
+    facts,
+  };
+}
+
+function vitItem(
+  k: VitalKind,
+  all: SumVit[],
+  full: boolean,
+  heightCm?: number | null,
+): SummaryItem & { bad: number; count: number } {
+  const rs = byTime(
+    all.filter((r) => r.tipo === k),
+    (r) => r.medido_em,
+  );
+  const last = rs[rs.length - 1]!;
+  const a = assessVital(last, heightCm);
+  const two = k === "pressao" && rs.every((r) => r.valor2 != null);
+  const dec = k === "peso" || k === "temperatura" ? 1 : 0;
+  const show = (r: SumVit) =>
+    two ? `${fmt(r.valor, 0)}/${fmt(r.valor2 ?? 0, 0)}` : fmt(r.valor, dec);
+  const bad = rs.filter((r) => assessVital(r, heightCm).tone === "bad").length;
+  const facts: SummaryItem["facts"] = [];
+  if (full) {
+    facts.push({ label: "Última em", value: dm(last.medido_em) });
+    if (rs.length > 1) {
+      facts.push({ label: "Medições", value: String(rs.length) });
+      const media = { ...last, valor: mean(rs.map((r) => r.valor)) };
+      facts.push({
+        label: "Média",
+        value: show(two ? { ...media, valor2: mean(rs.map((r) => r.valor2 ?? 0)) } : media),
+      });
+      const o = rs.slice().sort((x, y) => x.valor - y.valor);
+      facts.push({ label: "Menor", value: show(o[0]!) });
+      facts.push({ label: "Maior", value: show(o[o.length - 1]!) });
+      facts.push({ label: "Evolução", value: `${show(rs[0]!)} → ${show(last)}` });
+    }
+    if (bad) facts.push({ label: "Fora do normal", value: `${bad} de ${rs.length}` });
+  }
+  return {
+    key: k,
+    name: VITAL_NAMES[k],
+    main: a.value,
+    eval: a.eval,
+    tone: a.tone,
+    facts,
+    bad,
+    count: rs.length,
+  };
+}
+
+const RANK: Record<Tone, number> = { bad: 0, warn: 1, ok: 2 };
+const rank = (t: Tone | null) => (t ? RANK[t] : 3);
+
+/**
+ * Resumo do que está filtrado. "Tudo": consolidado, com o principal dos sintomas e das medições.
+ * "Se sentindo" ou "Medições": só aquele grupo, com os detalhes de cada item.
+ * Recebe as linhas já filtradas; não mistura os grupos mesmo que venham dados a mais.
+ */
+export function buildSummary(
+  symRows: SumSym[],
+  vitRows: SumVit[],
+  f: HistFilter,
   periodDays: number,
   heightCm?: number | null,
-): string[] {
+): Summary | null {
+  const sym = f.cat === "medir" ? [] : symRows;
+  const vit = f.cat === "sentir" ? [] : vitRows;
+  if (!sym.length && !vit.length) return null;
+  const full = f.cat !== "tudo";
+  const MAX = 3; // itens de sintomas no resumo geral
   const days = new Set([
     ...sym.map((r) => localDay(r.logged_at)),
     ...vit.map((r) => localDay(r.medido_em)),
-  ]);
-  if (!days.size) return [];
-  const out = [`${plural(days.size, "dia", "dias")} com anotação nos últimos ${periodDays} dias.`];
-  for (const k of symptomKeys(sym)) {
-    const rs = sym.filter((r) => r.symptom === k);
-    const d = new Set(rs.map((r) => localDay(r.logged_at))).size;
-    const ints = rs.map((r) => r.intensity).filter((x): x is number => x != null);
-    out.push(
-      `${k}: ${plural(rs.length, "vez", "vezes")} em ${plural(d, "dia", "dias")}` +
-        (ints.length ? `, mais forte ${Math.max(...ints)}/5.` : "."),
-    );
+  ]).size;
+  const blocks: SummaryBlock[] = [];
+  const attention: string[] = [];
+
+  if (sym.length) {
+    const well = sym.filter((r) => r.symptom === WELL_KEY);
+    const real = sym.filter((r) => r.symptom !== WELL_KEY);
+    const keys = symptomKeys(real);
+    const items = keys.map((k) => symItem(k, real, full));
+    // No geral: primeiro o mais forte; no detalhado: primeiro o que mais se repete.
+    if (!full) items.sort((a, b) => rank(a.tone) - rank(b.tone));
+    const shown = full ? items : items.slice(0, MAX);
+    if (well.length && full) shown.push(symItem(WELL_KEY, well, true));
+    const wellDays = new Set(well.map((r) => localDay(r.logged_at))).size;
+    blocks.push({
+      cat: "sentir",
+      title: "Como se sentiu",
+      total: [
+        keys.length ? plural(keys.length, "sintoma", "sintomas") : "nenhum sintoma",
+        wellDays ? `${plural(wellDays, "dia", "dias")} bem` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      items: shown,
+      more: items.length - Math.min(items.length, full ? items.length : MAX),
+    });
+    for (const k of keys) {
+      const strong = real.filter((r) => r.symptom === k && (r.intensity ?? 0) >= 4);
+      if (strong.length) attention.push(`${k} forte ${plural(strong.length, "vez", "vezes")}`);
+    }
   }
-  for (const k of vitalKeys(vit)) {
-    const rs = vit
-      .filter((r) => r.tipo === k)
-      .slice()
-      .sort((a, b) => a.medido_em.localeCompare(b.medido_em));
-    const two = k === "pressao" && rs.every((r) => r.valor2 != null);
-    const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-    const media = two
-      ? `${fmt(avg(rs.map((r) => r.valor)), 0)}/${fmt(avg(rs.map((r) => r.valor2 ?? 0)), 0)}`
-      : fmt(avg(rs.map((r) => r.valor)));
-    const last = assessVital(rs[rs.length - 1]!, heightCm);
-    const bad = rs.filter((r) => assessVital(r, heightCm).tone === "bad").length;
-    out.push(
-      `${VITAL_NAMES[k]}: ${plural(rs.length, "medição", "medições")}, média ${media}` +
-        `; última ${last.value}${last.eval ? ` (${last.eval})` : ""}` +
-        (bad ? `; ${bad} fora do normal.` : "."),
-    );
+  if (vit.length) {
+    const items = vitalKeys(vit).map((k) => vitItem(k, vit, full, heightCm));
+    blocks.push({
+      cat: "medir",
+      title: "Medições",
+      total: `${plural(vit.length, "medição", "medições")}${full ? "" : " · mostrando a última de cada"}`,
+      items: items.map(({ bad: _b, count: _c, ...i }) => i),
+      more: 0,
+    });
+    for (const i of items)
+      if (i.bad) attention.push(`${i.name} fora do normal em ${i.bad} de ${i.count}`);
   }
-  return out;
+  return {
+    title:
+      f.cat === "tudo"
+        ? "Resumo geral"
+        : f.cat === "sentir"
+          ? "Resumo dos sintomas"
+          : "Resumo das medições",
+    period: `Últimos ${periodDays} dias · ${plural(days, "dia", "dias")} com anotação`,
+    attention,
+    blocks,
+  };
 }
 
 /** Pontos de uma medição para o gráfico de linha (do mais antigo ao mais novo). */

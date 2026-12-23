@@ -132,6 +132,12 @@ const click = async (el: HTMLElement) => {
   });
 };
 
+/** Item no cartão de resumo da Evolução (não nas linhas de baixo). */
+const inSummary = (name: string) => {
+  const card = screen.queryByRole("region", { name: /^Resumo/ });
+  return card ? within(card).queryByText(name) : null;
+};
+
 describe("Como estou — Se sentindo", () => {
   it("vários sintomas e lugares, Outro, intensidade por par e um registro só", async () => {
     await open("/como-estou");
@@ -230,7 +236,7 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
     ).toEqual(["7 dias", "15 dias", "30 dias", "60 dias", "90 dias"]);
-    expect(screen.getByText(/Tontura: 1 vez em 1 dia/)).toBeTruthy();
+    expect(inSummary("Tontura")).toBeTruthy();
     expect(screen.getByText("3/5, moderada")).toBeTruthy();
     // Filtro: grupo → itens (abre ao escolher o grupo).
     await click(
@@ -243,7 +249,7 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
         name: /Tontura/,
       }),
     );
-    expect(screen.queryByText(/Dor de cabeça: 1 vez/)).toBeNull();
+    expect(inSummary("Dor de cabeça")).toBeNull();
     await click(screen.getByRole("button", { name: /Quais sintomas\?/ }));
     expect(screen.queryByRole("group", { name: "Quais sintomas" })).toBeNull();
     await click(
@@ -416,15 +422,15 @@ describe("Várias pessoas na conta", () => {
     localStorage.setItem("cuidar-pessoas-on", "1");
     localStorage.setItem("cuidar-pessoa", String(joao["id"]));
     await open("/como-estou?v=historico");
-    await screen.findByText(/Febre: 1 vez/, {}, { timeout: 5000 });
-    expect(screen.queryByText(/Tontura: 1 vez/)).toBeNull();
+    await waitFor(() => expect(inSummary("Febre")).toBeTruthy(), { timeout: 5000 });
+    expect(inSummary("Tontura")).toBeNull();
     expect(screen.getByText(/Cuidando de: João/)).toBeTruthy();
     cleanup();
 
     localStorage.removeItem("cuidar-pessoa");
     await open("/como-estou?v=historico");
-    await screen.findByText(/Tontura: 1 vez/, {}, { timeout: 5000 });
-    expect(screen.queryByText(/Febre: 1 vez/)).toBeNull();
+    await waitFor(() => expect(inSummary("Tontura")).toBeTruthy(), { timeout: 5000 });
+    expect(inSummary("Febre")).toBeNull();
     localStorage.clear();
   }, 40000);
 });

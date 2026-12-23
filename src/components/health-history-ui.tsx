@@ -1,12 +1,21 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import {
+  Activity,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  HeartPulse,
+  TriangleAlert,
+} from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import {
   PERIOD_DAYS,
   filterText,
+  TONE_DOT,
   parseHeight,
   type HistCat,
   type HistFilter,
+  type Summary,
 } from "@/lib/health-history";
 
 const chip = (on: boolean) =>
@@ -70,7 +79,7 @@ export function HistFilterBar({
             key={c.k}
             type="button"
             aria-pressed={f.cat === c.k}
-            className={chip(f.cat === c.k)}
+            className={`${chip(f.cat === c.k)} px-1 leading-tight`}
             onClick={() => {
               onChange({ cat: c.k, keys: [] });
               setOpen(true);
@@ -219,6 +228,98 @@ export function VitalLine({
           </LineChart>
         </ResponsiveContainer>
       </div>
+    </section>
+  );
+}
+
+/** Resumo do período, só do que está filtrado. No geral, cada bloco abre o detalhado. */
+export function SummaryCard({
+  s,
+  note,
+  onOpen,
+}: {
+  s: Summary;
+  note: string;
+  /** Resumo geral: ver só os sintomas ou só as medições. */
+  onOpen?: ((cat: "sentir" | "medir") => void) | undefined;
+}) {
+  return (
+    <section
+      aria-label={s.title}
+      aria-live="polite"
+      className="mod-tint space-y-3 rounded-2xl border-2 mod-edge p-3"
+    >
+      <div>
+        <h2 className="text-2xl font-bold">{s.title}</h2>
+        <p className="text-base">{s.period}</p>
+      </div>
+      {s.attention.length ? (
+        <div className="rounded-xl border-2 border-destructive bg-card p-3">
+          <p className="flex items-center gap-2 text-lg font-bold">
+            <TriangleAlert className="size-6 shrink-0 text-destructive" aria-hidden /> Atenção
+          </p>
+          <ul className="mt-1 list-disc pl-6 text-lg">
+            {s.attention.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {s.blocks.map((b) => {
+        const Icon = b.cat === "sentir" ? HeartPulse : Activity;
+        return (
+          <div key={b.cat} className="rounded-xl border-2 bg-card p-3">
+            {s.blocks.length > 1 || onOpen ? (
+              <h3 className="flex items-center gap-2 text-xl font-bold">
+                <Icon className="size-6 shrink-0" aria-hidden /> {b.title}
+              </h3>
+            ) : null}
+            <p className="text-base text-muted-foreground">{b.total}</p>
+            <ul className="divide-y-2">
+              {b.items.map((i) => (
+                <li key={i.key} className="py-2 last:pb-0">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 break-words text-lg font-bold">{i.name}</span>
+                    <span className="shrink-0 text-right text-lg font-bold">{i.main}</span>
+                  </div>
+                  {i.eval ? (
+                    <p className="flex items-center gap-1.5 text-base">
+                      {i.tone ? (
+                        <span
+                          aria-hidden
+                          className={`size-3 shrink-0 rounded-full ${TONE_DOT[i.tone]}`}
+                        />
+                      ) : null}
+                      {i.eval}
+                    </p>
+                  ) : null}
+                  {i.facts.length ? (
+                    <dl className="mt-1 space-y-0.5 text-base">
+                      {i.facts.map((x) => (
+                        <div key={x.label} className="flex justify-between gap-3">
+                          <dt className="text-muted-foreground">{x.label}</dt>
+                          <dd className="text-right font-bold">{x.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {onOpen ? (
+              <button
+                type="button"
+                onClick={() => onOpen(b.cat)}
+                className="press mt-2 flex min-h-12 w-full items-center justify-center gap-1 rounded-xl border-2 text-lg font-bold"
+              >
+                {b.cat === "sentir" ? "Ver só os sintomas" : "Ver só as medições"}
+                {b.more ? ` (mais ${b.more})` : ""} <ChevronRight className="size-6" aria-hidden />
+              </button>
+            ) : null}
+          </div>
+        );
+      })}
+      <p className="text-base">{note}</p>
     </section>
   );
 }

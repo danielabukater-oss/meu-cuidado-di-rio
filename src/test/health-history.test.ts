@@ -6,7 +6,7 @@ import {
   filterText,
   filterVit,
   historyLines,
-  historySummary,
+  buildSummary,
   inPeriod,
   normalizePressure,
   parseHeight,
@@ -127,15 +127,58 @@ describe("histórico de Como estou", () => {
     );
     expect(l[0]!.a.eval).toBe("IMC 28,7, acima do peso");
   });
-  it("resumo com os principais pontos", () => {
-    const s = historySummary(sym, vit, 30, 165);
-    expect(s[0]).toBe("4 dias com anotação nos últimos 30 dias.");
-    expect(s).toContain("Tontura: 2 vezes em 2 dias, mais forte 4/5.");
-    expect(s).toContain(
-      "Pressão: 2 medições, média 135/88; última 150/95 mmHg (pressão alta); 1 fora do normal.",
-    );
-    expect(s).toContain("Peso: 1 medição, média 78; última 78 kg (IMC 28,7, acima do peso).");
-    expect(historySummary([], [], 30)).toEqual([]);
+  it("resumo geral: consolidado, com os dois grupos e sem detalhes", () => {
+    const s = buildSummary(sym, vit, { cat: "tudo", keys: [] }, 30, 165)!;
+    expect(s.title).toBe("Resumo geral");
+    expect(s.period).toBe("Últimos 30 dias · 4 dias com anotação");
+    expect(s.blocks.map((b) => b.cat)).toEqual(["sentir", "medir"]);
+    expect(s.blocks.flatMap((b) => b.items.flatMap((i) => i.facts))).toEqual([]);
+    expect(s.blocks[0]!.items[0]).toMatchObject({
+      name: "Tontura",
+      main: "2 vezes",
+      eval: "mais forte 4 de 5 (forte)",
+      tone: "bad",
+    });
+    expect(s.attention).toEqual(["Tontura forte 1 vez", "Pressão fora do normal em 1 de 2"]);
+  });
+  it("resumo dos sintomas: nada de medições, nem no alerta nem nos dias", () => {
+    // Passa tudo de propósito: o resumo separa pelo filtro.
+    const s = buildSummary(sym, vit, { cat: "sentir", keys: [] }, 30, 165)!;
+    expect(s.title).toBe("Resumo dos sintomas");
+    expect(s.period).toContain("2 dias com anotação");
+    expect(s.blocks.map((b) => b.cat)).toEqual(["sentir"]);
+    expect(JSON.stringify(s)).not.toMatch(/Pressão|Peso|medi/);
+    expect(s.blocks[0]!.items[0]!.facts).toEqual([
+      { label: "Última vez", value: "05/12" },
+      { label: "Força média", value: "3,5 de 5" },
+      { label: "Evolução", value: "3 → 4" },
+    ]);
+  });
+  it("resumo das medições: nada de sintomas", () => {
+    const s = buildSummary(sym, vit, { cat: "medir", keys: [] }, 30, 165)!;
+    expect(s.title).toBe("Resumo das medições");
+    expect(s.blocks.map((b) => b.cat)).toEqual(["medir"]);
+    expect(JSON.stringify(s)).not.toMatch(/Tontura|cabeça/);
+    expect(s.blocks[0]!.items[0]).toMatchObject({
+      name: "Pressão",
+      main: "150/95 mmHg",
+      facts: [
+        { label: "Última em", value: "05/12" },
+        { label: "Medições", value: "2" },
+        { label: "Média", value: "135/88" },
+        { label: "Menor", value: "120/80" },
+        { label: "Maior", value: "150/95" },
+        { label: "Evolução", value: "120/80 → 150/95" },
+        { label: "Fora do normal", value: "1 de 2" },
+      ],
+    });
+  });
+  it("um item só e período vazio", () => {
+    const f = { cat: "medir" as const, keys: ["peso"] };
+    const s = buildSummary(filterSym(sym, f), filterVit(vit, f), f, 30, 165)!;
+    expect(s.blocks[0]!.items.map((i) => i.name)).toEqual(["Peso"]);
+    expect(buildSummary([], [], { cat: "tudo", keys: [] }, 30)).toBeNull();
+    expect(buildSummary(sym, [], { cat: "medir", keys: [] }, 30)).toBeNull();
     expect(vitalSeries(vit, "pressao").map((p) => p.label)).toEqual(["03/12", "05/12"]);
   });
 });

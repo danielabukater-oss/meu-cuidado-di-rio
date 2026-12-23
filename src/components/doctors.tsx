@@ -50,7 +50,19 @@ export function DoctorPicker({
       />
     );
   return (
-    <section aria-label="Médicos cadastrados" className="mb-5 space-y-2">
+    <section aria-label="Médicos cadastrados" className="mb-5 space-y-3">
+      {/* Logo abaixo do "Pedir por voz". */}
+      <BigButton
+        type="button"
+        variant="secondary"
+        className="min-h-16 text-xl"
+        onClick={() => {
+          setMsg(null);
+          setForm("novo");
+        }}
+      >
+        <Plus aria-hidden /> Cadastrar médico
+      </BigButton>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xl font-bold">Com qual médico?</h2>
         {list.length ? (
@@ -93,16 +105,6 @@ export function DoctorPicker({
           );
         })}
       </ul>
-      <button
-        type="button"
-        onClick={() => {
-          setMsg(null);
-          setForm("novo");
-        }}
-        className="press flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-3 text-lg font-bold"
-      >
-        <Plus className="size-6" aria-hidden /> Cadastrar médico
-      </button>
     </section>
   );
 }

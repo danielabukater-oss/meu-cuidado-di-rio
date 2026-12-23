@@ -50,7 +50,7 @@ import {
   filterSym,
   filterVit,
   historyLines,
-  historySummary,
+  buildSummary,
   inPeriod,
   periodStart,
   TONE_DOT,
@@ -61,7 +61,13 @@ import {
   type HistFilter,
   normalizePressure,
 } from "@/lib/health-history";
-import { HeightAsk, HistFilterBar, PeriodBar, VitalLine } from "@/components/health-history-ui";
+import {
+  HeightAsk,
+  HistFilterBar,
+  PeriodBar,
+  SummaryCard,
+  VitalLine,
+} from "@/components/health-history-ui";
 import { ALERT, FACTORS, REGIONS, SYMPTOMS, SYM_NAMES } from "@/lib/symptom-options";
 import { AGO, hhmm, resolveWhen, whenFromDate, whenText, type When } from "@/lib/symptom-when";
 import {
@@ -876,7 +882,7 @@ function Historico() {
   const vitChips = vitalKeys(allVit).map((k) => ({ key: k, label: VITAL_NAMES[k] }));
   const fSym = filterSym(allSym, f);
   const fVit = filterVit(allVit, f);
-  const summary = historySummary(fSym, fVit, days, height);
+  const summary = buildSummary(fSym, fVit, f, days, height);
   const lines = historyLines(groupEntries(fSym), fVit, height);
   const oneVital = f.cat === "medir" && f.keys.length === 1 ? (f.keys[0] as VitalKind) : null;
   const unitOf = (k: VitalKind) => VITAL_FORM.find((x) => x.k === k)?.unit ?? "";
@@ -907,16 +913,12 @@ function Historico() {
         <div className="space-y-4">
           {msg ? <Success>{msg}</Success> : null}
 
-          {summary.length ? (
-            <section className="mod-tint rounded-2xl border-2 mod-edge p-4">
-              <h2 className="text-xl font-bold">Resumo — principais pontos</h2>
-              <ul className="mt-1 list-disc space-y-1 pl-6 text-lg">
-                {summary.map((t) => (
-                  <li key={t}>{t}</li>
-                ))}
-              </ul>
-              <p className="mt-2 text-base">{NOT_DIAGNOSIS}</p>
-            </section>
+          {summary ? (
+            <SummaryCard
+              s={summary}
+              note={NOT_DIAGNOSIS}
+              onOpen={f.cat === "tudo" ? (cat) => setF({ cat, keys: [] }) : undefined}
+            />
           ) : null}
 
           {needHeight ? <HeightAsk onSave={(cm) => void health.saveHeight(cm)} /> : null}
