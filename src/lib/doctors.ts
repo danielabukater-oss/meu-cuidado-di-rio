@@ -1,5 +1,6 @@
 // Médicos cadastrados: aparecem para escolher na hora de agendar. Funções puras.
 import { doctorKey, type Appt } from "@/lib/appointments";
+import { parseSpecialty } from "@/lib/voice-fill";
 import type { Values } from "@/lib/voice-review";
 
 export type Doctor = {
@@ -38,6 +39,31 @@ export function doctorOptions(saved: Doctor[], appts: Appt[]): DoctorOption[] {
   }
   return [...m.values()].sort((a, b) =>
     doctorKey(a.name).localeCompare(doctorKey(b.name), "pt-BR"),
+  );
+}
+
+export type DoctorGroup = { key: string; label: string; doctors: DoctorOption[] };
+
+/** "cardiologia" e "Cardiologista" são o mesmo grupo. Nome composto fica como foi escrito. */
+function specialtyLabel(s: string | null): string {
+  const t = (s ?? "").trim();
+  if (!t) return "";
+  const known = /\s/.test(t) && !/^cl[ií]nic[oa]\s+geral$/i.test(t) ? undefined : parseSpecialty(t);
+  return known ?? t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** Médicos por especialidade, em ordem alfabética; quem não tem especialidade fica no fim. */
+export function groupDoctors(list: DoctorOption[]): DoctorGroup[] {
+  const m = new Map<string, DoctorGroup>();
+  for (const d of list) {
+    const label = specialtyLabel(d.specialty);
+    const key = doctorKey(label);
+    const g = m.get(key) ?? { key, label: label || "Sem especialidade", doctors: [] };
+    g.doctors.push(d);
+    m.set(key, g);
+  }
+  return [...m.values()].sort(
+    (a, b) => Number(!a.key) - Number(!b.key) || a.label.localeCompare(b.label, "pt-BR"),
   );
 }
 

@@ -5,7 +5,7 @@ import { BigButton, ErrorBox, Field, Success } from "@/components/big-ui";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import { useList, useSave } from "@/lib/db";
 import { doctorKey, type Appt } from "@/lib/appointments";
-import { doctorOptions, type Doctor, type DoctorOption } from "@/lib/doctors";
+import { doctorOptions, groupDoctors, type Doctor, type DoctorOption } from "@/lib/doctors";
 import { logEvent } from "@/lib/logger";
 import { useVoiceHere } from "@/lib/voice-here";
 import { cleanText, doctorText, fillAppointment, parseSpecialty } from "@/lib/voice-fill";
@@ -35,7 +35,14 @@ export function DoctorPicker({
   const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [changing, setChanging] = useState(!value);
-  const [first, more] = useFirst(list, 4);
+  // Agrupados por especialidade; o filtro é opcional (null = todas).
+  const [spec, setSpec] = useState<string | null>(null);
+  const groups = groupDoctors(list);
+  const picked = groups.find((g) => g.key === spec);
+  const [first, more] = useFirst(
+    (picked ? [picked] : groups).flatMap((g) => g.doctors.map((d) => ({ d, g }))),
+    4,
+  );
   const k = doctorKey(value);
   if (form)
     return (
@@ -111,11 +118,33 @@ export function DoctorPicker({
       </div>
       {msg ? <Success>{msg}</Success> : null}
       {editing ? <p className="text-lg">Toque no médico que quer corrigir.</p> : null}
+      {groups.length > 1 ? (
+        // Uma linha só: abre a lista do próprio celular.
+        <label className="flex min-h-14 items-center gap-2 rounded-2xl border-2 bg-card pl-3 text-base font-bold">
+          Especialidade
+          <select
+            value={picked?.key ?? "*"}
+            onChange={(e) => setSpec(e.target.value === "*" ? null : e.target.value)}
+            className="min-h-12 min-w-0 flex-1 rounded-2xl bg-card px-2 text-lg font-bold"
+          >
+            <option value="*">Todas ({list.length})</option>
+            {groups.map((g) => (
+              <option key={g.key} value={g.key}>
+                {g.label} ({g.doctors.length})
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <ul className="grid gap-2">
-        {first.map((d) => {
+        {first.map(({ d, g }, i) => {
           const on = !!k && doctorKey(d.name) === k;
           return (
             <li key={d.id || d.name}>
+              {/* Título só na troca de grupo. */}
+              {groups.length > 1 && !picked && first[i - 1]?.g !== g ? (
+                <h3 className="mb-1 mt-1 text-lg font-bold">{g.label}</h3>
+              ) : null}
               <button
                 type="button"
                 aria-pressed={on}
@@ -135,7 +164,9 @@ export function DoctorPicker({
                 )}
                 <span className="min-w-0">
                   <span className="block text-lg font-bold leading-tight">{d.name}</span>
-                  {d.specialty ? <span className="block text-base">{d.specialty}</span> : null}
+                  {groups.length === 1 && d.specialty ? (
+                    <span className="block text-base">{d.specialty}</span>
+                  ) : null}
                 </span>
               </button>
             </li>
@@ -146,6 +177,15 @@ export function DoctorPicker({
     </section>
   );
 }
+
+const COMMON_SPECIALTIES = [
+  "Cardiologista",
+  "Clínico geral",
+  "Geriatra",
+  "Oftalmologista",
+  "Dentista",
+  "Ortopedista",
+];
 
 function DoctorForm({
   d,
@@ -205,6 +245,12 @@ function DoctorForm({
     }
   };
 
+  const specialties = [
+    ...new Set([
+      ...groupDoctors(list).flatMap((g) => (g.key ? [g.label] : [])),
+      ...COMMON_SPECIALTIES,
+    ]),
+  ].slice(0, 6);
   const steps: WizardStep[] = [
     {
       id: "doctor",
@@ -291,6 +337,23 @@ function DoctorForm({
         value={specialty}
         onChange={(e) => setSpecialty(e.target.value)}
       />
+      {/* Tocar em vez de digitar, e sempre escrito igual (para agrupar certo). */}
+      <div role="group" aria-label="Escolher a especialidade" className="flex flex-wrap gap-2">
+        {specialties.map((x) => {
+          const on = doctorKey(specialty) === doctorKey(x);
+          return (
+            <button
+              key={x}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setSpecialty(on ? "" : x)}
+              className={`press min-h-12 rounded-full border-2 px-3 text-base font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`}
+            >
+              {x}
+            </button>
+          );
+        })}
+      </div>
       <More
         title="Endereço e telefone"
         sub={[place, phone].filter(Boolean).join(" · ") || "Se quiser"}
