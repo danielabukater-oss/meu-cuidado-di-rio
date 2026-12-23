@@ -304,3 +304,10 @@ export function dosesByMed(doses: DoseEntry[]): MedDay[] {
   }
   return [...m.values()];
 }
+
+/** "08:00" → "8h"; "14:30" → "14h30". */
+export const shortTime = (t: string) =>
+  t
+    .replace(/^0(?=\d)/, "")
+    .replace(":00", "h")
+    .replace(":", "h");

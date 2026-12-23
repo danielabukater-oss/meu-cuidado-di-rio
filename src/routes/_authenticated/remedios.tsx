@@ -97,6 +97,7 @@ import {
   dosesByMed,
   filterDoses,
   fmtPct,
+  shortTime,
   slotsOf,
   summarize,
   type DoseEntry,
@@ -1008,13 +1009,6 @@ function alarmSpec(r: MedRow, now = new Date()): AlarmSpec | null {
     uid: `med-${r.id}`,
   };
 }
-
-/** "08:00" → "8h"; "14:30" → "14h30". */
-const shortTime = (t: string) =>
-  t
-    .replace(/^0(?=\d)/, "")
-    .replace(":00", "h")
-    .replace(":", "h");
 
 /** Horários para as etiquetas da lista ("8h"). */
 const hours = (r: MedRow): string[] => {
