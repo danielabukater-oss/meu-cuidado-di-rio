@@ -133,7 +133,12 @@
   --input: oklch(0 0 0);
 }
 
+/* Tudo no app (letras, ícones, botões) é medido em rem: mudar aqui muda tudo junto. */
 html { font-size: 18px; }
+html[data-font="A--"] { font-size: 14px; }
+html[data-font="A-"] { font-size: 16px; }
+/* Campo com letra menor que 16px faz o iPhone dar zoom sozinho ao tocar. */
+html[data-font^="A-"] :is(input, select, textarea) { font-size: 16px; }
 html[data-font="A+"] { font-size: 21px; }
 html[data-font="A++"] { font-size: 24px; }
 

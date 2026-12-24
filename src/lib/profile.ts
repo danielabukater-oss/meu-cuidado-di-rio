@@ -84,3 +84,12 @@ export function greeting(d = new Date()): string {
   if (h >= 12 && h < 18) return "Boa tarde";
   return "Boa noite";
 }
+
+/** Tamanhos de tela (html[data-font] em styles.css). `show` = tamanho da letra no botão, fixo. */
+export const FONT_SIZES = [
+  { key: "A--", label: "Muito pequeno", show: "15px" },
+  { key: "A-", label: "Pequeno", show: "19px" },
+  { key: "A", label: "Normal", show: "24px" },
+  { key: "A+", label: "Grande", show: "30px" },
+  { key: "A++", label: "Muito grande", show: "36px" },
+] as const;

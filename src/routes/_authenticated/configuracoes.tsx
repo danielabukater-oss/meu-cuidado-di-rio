@@ -25,7 +25,7 @@ import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { HealthSync } from "@/components/health-sync";
 import { InstallButton } from "@/components/install-button";
 import { UpdateButton } from "@/components/update-button";
-import { profileQuery, saveProfile } from "@/lib/profile";
+import { FONT_SIZES, profileQuery, saveProfile } from "@/lib/profile";
 import { useHealthProfile, bloodLongLabel, type HealthProfile } from "@/lib/health-profile";
 import { BodyMeasures } from "@/components/body-measures";
 import { FamilyContacts } from "@/components/family-contacts";
@@ -440,16 +440,26 @@ function Perfil() {
           <>
             {/* Leitura */}
             <Section title="Leitura" icon={<Type aria-hidden />}>
-              <p className="text-lg">Tamanho da letra</p>
-              <div className="grid grid-cols-3 gap-3">
-                {(["A", "A+", "A++"] as const).map((s, i) => (
+              <p className="text-lg">
+                Tamanho das letras e dos ícones:{" "}
+                <b>{(FONT_SIZES.find((x) => x.key === p.font_scale) ?? FONT_SIZES[2]).label}</b>
+              </p>
+              <div
+                role="group"
+                aria-label="Tamanho das letras e dos ícones"
+                className="grid grid-cols-5 gap-2"
+              >
+                {FONT_SIZES.map((x) => (
                   <button
-                    key={s}
-                    aria-pressed={p.font_scale === s}
-                    onClick={() => void updateProfile({ font_scale: s })}
-                    className={`press min-h-16 rounded-2xl border-2 font-bold ${["text-xl", "text-2xl", "text-3xl"][i]} ${p.font_scale === s ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"}`}
+                    key={x.key}
+                    type="button"
+                    aria-label={x.label}
+                    aria-pressed={p.font_scale === x.key}
+                    onClick={() => void updateProfile({ font_scale: x.key })}
+                    className={`press flex h-16 items-center justify-center rounded-2xl border-2 font-bold leading-none ${p.font_scale === x.key ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"}`}
+                    style={{ fontSize: x.show }}
                   >
-                    {s}
+                    A
                   </button>
                 ))}
               </div>
