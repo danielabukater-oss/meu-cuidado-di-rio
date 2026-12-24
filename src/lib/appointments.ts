@@ -38,6 +38,8 @@ export type AfterVisit = {
   returnIn?: string;
   /** Dia do retorno (AAAA-MM-DD), calculado ou escolhido. */
   returnDate?: string;
+  /** Consulta de retorno que este registro pôs na agenda. */
+  returnId?: string;
   /** Quando a anotação foi feita (ISO). */
   at: string;
 };
@@ -47,6 +49,8 @@ export type ApptNotes = {
   obs: string;
   /** Atalhos marcados ("Levar exames", "Ir em jejum"...). */
   tags: string[];
+  /** Tipo já na marcação: o retorno aparece como "Retorno" na agenda. */
+  kind?: VisitKind;
   after?: AfterVisit;
 };
 
@@ -77,6 +81,7 @@ export function parseNotes(notes: string | null | undefined): ApptNotes {
       return {
         obs: typeof j.obs === "string" ? j.obs : "",
         tags: Array.isArray(j.tags) ? j.tags.filter((t): t is string => typeof t === "string") : [],
+        ...(j.kind === "retorno" || j.kind === "primeira" ? { kind: j.kind } : {}),
         ...(j.after && typeof j.after === "object" ? { after: j.after } : {}),
       };
     } catch {
@@ -89,8 +94,14 @@ export function parseNotes(notes: string | null | undefined): ApptNotes {
 /** Grava na coluna notes. Vazio vira null. */
 export function serializeNotes(n: ApptNotes): string | null {
   const obs = n.obs.trim();
-  if (!obs && !n.tags.length && !n.after) return null;
-  return JSON.stringify({ v: 1, obs, tags: n.tags, ...(n.after ? { after: n.after } : {}) });
+  if (!obs && !n.tags.length && !n.after && !n.kind) return null;
+  return JSON.stringify({
+    v: 1,
+    obs,
+    tags: n.tags,
+    ...(n.kind ? { kind: n.kind } : {}),
+    ...(n.after ? { after: n.after } : {}),
+  });
 }
 
 /** Texto curto da observação para mostrar e para o relatório. */
@@ -118,6 +129,32 @@ export function returnDateFrom(startsAt: string, label: string): string | undefi
   }
   return dayKeyOf(d);
 }
+
+/** Consultório não abre no fim de semana: sábado e domingo viram a segunda seguinte. */
+export function onWeekday(day: string): string {
+  const d = new Date(`${day}T12:00`);
+  const w = d.getDay();
+  if (w === 6) d.setDate(d.getDate() + 2);
+  if (w === 0) d.setDate(d.getDate() + 1);
+  return dayKeyOf(d);
+}
+
+/** Tipo da consulta: o do registro vale mais que o da marcação. */
+export const kindOf = (a: Pick<Appt, "notes">): VisitKind | undefined => {
+  const n = parseNotes(a.notes);
+  return n.after?.kind ?? n.kind;
+};
+
+/** Botão de resposta pronta: põe ou tira o item do texto ("Sangue, Urina"). */
+export function toggleItem(text: string, item: string): string {
+  const parts = text
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return (parts.includes(item) ? parts.filter((x) => x !== item) : [...parts, item]).join(", ");
+}
+export const hasItem = (text: string, item: string) =>
+  text.split(",").some((x) => x.trim() === item);
 
 /** Mesmo médico, mesmo que escrito diferente ("Dra. Ana", "dra ana"). */
 export function doctorKey(name: string): string {

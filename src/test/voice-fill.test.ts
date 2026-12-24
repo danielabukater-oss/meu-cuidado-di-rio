@@ -255,3 +255,32 @@ describe("contato e atividade", () => {
     expect(r["act"]).toBeTruthy();
   });
 });
+
+describe("registrar consulta: retorno falado junto", () => {
+  const ret = [{ value: "3 meses", label: "3 meses", aliases: ["tres meses"] }];
+  it("dia e hora do retorno não se misturam com o dia da consulta", () => {
+    const r = fillVisit(
+      "fui ontem no cardiologista doutor Paulo ele disse para diminuir o sal retorno dia vinte de março às dez horas",
+      NOW,
+      ret,
+    );
+    expect(r).toMatchObject({
+      date: "2026-12-22",
+      done: true,
+      said: "Diminuir o sal",
+      retDate: "2027-03-20",
+      retTime: ["10:00"],
+    });
+  });
+  it("só o prazo: não inventa horário", () => {
+    const r = fillVisit("fui hoje no doutor Paulo, voltar em três meses", NOW, ret);
+    expect(r).toMatchObject({ date: "2026-12-23", ret: "3 meses" });
+    expect(r["retTime"]).toBeUndefined();
+    expect(r["retDate"]).toBeUndefined();
+  });
+  it("foi um retorno = tipo, não uma nova consulta", () => {
+    const r = fillVisit("ontem foi um retorno com a doutora Ana", NOW, ret);
+    expect(r).toMatchObject({ kind: "retorno", date: "2026-12-22" });
+    expect(r["retDate"]).toBeUndefined();
+  });
+});

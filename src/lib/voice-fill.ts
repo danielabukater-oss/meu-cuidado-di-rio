@@ -458,6 +458,17 @@ export function parseSpokenMoney(text: string): number | undefined {
   return m ? Number(m[1]) + (m[2] ? Number(m[2]) / 100 : 0) : undefined;
 }
 
+/** Onde começa a parte do retorno na frase já normalizada; -1 se não tem ("foi um retorno" não conta). */
+function returnCut(t: string): number {
+  for (const m of t.matchAll(/\b(?:voltar|volto|retorno|retornar)\b/g)) {
+    const before = t.slice(0, m.index);
+    if (/\b(?:foi|era|fui)(?: (?:um|1|o|no|de|na|consulta de))* $/.test(before)) continue;
+    if (/\b(?:dia|em|as|amanha|segunda|terca|quarta|quinta|sexta|sabado)\b/.test(t.slice(m.index)))
+      return m.index;
+  }
+  return -1;
+}
+
 export function fillVisit(text: string, now: Date, returns: Option[]): Filled {
   const out: Filled = {};
   const t = digitize(text);
@@ -466,14 +477,17 @@ export function fillVisit(text: string, now: Date, returns: Option[]): Filled {
   if (spec) out["specialty"] = spec;
   if (doctor) out["doctor"] = doctor;
   else if (spec) out["doctor"] = spec;
-  const date = parsePastDate(text, now, true);
+  // "...e retorno dia 20 de março às 10 horas": o dia e a hora depois de "retorno" são do retorno.
+  const cut = returnCut(t);
+  const tail = cut < 0 ? "" : t.slice(cut);
+  const date = parsePastDate(cut < 0 ? text : t.slice(0, cut), now, true);
   if (date) out["date"] = date;
   if (/\b(nao fui|faltei|nao foi realizada|nao teve|desmarc|cancelaram|nao passei)/.test(t))
     out["done"] = false;
   else if (/\b(fui|passei|consultei|foi realizada|voltei|disse|falou|mandou|pediu)\b/.test(t))
     out["done"] = true;
   if (/\bprimeira (consulta|vez)\b/.test(t)) out["kind"] = "primeira";
-  else if (/\b(foi|era|no) (um |o )?retorno\b/.test(t)) out["kind"] = "retorno";
+  else if (/\b(foi|era|no) (um |1 |o )?retorno\b/.test(t)) out["kind"] = "retorno";
   const pay =
     t.match(/\b(?:paguei|custou|foi|valor(?: de)?|cobrou) (\d+(?:\.\d+)?)(?: reais)/) ??
     t.match(/\b(?:paguei|custou|cobrou) (\d+(?:\.\d+)?)\b/);
@@ -486,13 +500,22 @@ export function fillVisit(text: string, now: Date, returns: Option[]): Filled {
     const r = parseChoice(back[1] ?? "", returns);
     if (r) out["ret"] = r;
   }
+  if (tail) {
+    const day = out["ret"] ? undefined : parseDate(tail, now, true);
+    if (day) out["retDate"] = day;
+    const time = timeOf(tail);
+    if (time && (day || out["ret"])) out["retTime"] = [time];
+  }
   const said = text.match(
     /\b(?:ele|ela|m[ée]dic[oa]|doutora?|dra?\.?|[A-ZÀ-Ú][a-zà-ú]+)?\s*\b(?:disse|falou|mandou|pediu|recomendou|orientou)(?: que| (?:pra|para)(?: mim| eu)?)?\s+(.+)$/i,
   );
   if (said?.[1])
     out["said"] = cap(
       said[1]
-        .replace(/[\s,]+(?:e )?(?:eu )?(?:paguei|custou|para voltar|voltar em|retorno em).*$/i, "")
+        .replace(
+          /[\s,]+(?:e )?(?:eu )?(?:paguei|custou|para voltar|voltar (?:em|dia|n[ao])|(?:j[áa] )?(?:marquei|marcou|marcamos|marcar) (?:o |um )?retorno|(?:o )?retorno (?:em|dia|n[ao]|para|amanh|segunda|ter[çc]a|quarta|quinta|sexta)).*$/i,
+          "",
+        )
         .trim(),
     );
   return out;

@@ -19,6 +19,11 @@ import {
   History,
   ChevronDown,
   ChevronUp,
+  FlaskConical,
+  MessageSquareText,
+  Pill,
+  Stethoscope,
+  Wallet,
 } from "lucide-react";
 import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
@@ -63,8 +68,12 @@ import {
   findSameVisit,
   fmtMoney,
   gaps,
+  hasItem,
   history,
+  isRegistered,
+  kindOf,
   notesText,
+  onWeekday,
   paidText,
   parseMoney,
   parseNotes,
@@ -72,6 +81,7 @@ import {
   serializeNotes,
   spanText,
   suggestions,
+  toggleItem,
   upcoming,
   visitStatus,
   type AfterVisit,
@@ -104,6 +114,7 @@ export const Route = createFileRoute("/_authenticated/consultas")({
     specialty: z.string().optional(),
     place: z.string().optional(),
     date: z.string().optional(),
+    kind: z.enum(["primeira", "retorno"]).optional(),
   }),
   head: () => ({ meta: [{ title: "Minhas consultas — Cuidar+" }] }),
   component: Consultas,
@@ -133,6 +144,7 @@ const prefillOf = (a: Appt, date?: string) => ({
   ...(a.specialty ? { specialty: a.specialty } : {}),
   ...(a.place ? { place: a.place } : {}),
   ...(date && date >= dayKeyOf(new Date()) ? { date } : {}),
+  ...(date ? { kind: "retorno" as const } : {}),
 });
 
 function Consultas() {
@@ -145,7 +157,13 @@ function Consultas() {
         medico={s.v === "medico"}
         medicoVoz={s.v === "medico" && !!s.voz}
         editId={s.id}
-        prefill={{ doctor: s.doctor, specialty: s.specialty, place: s.place, date: s.date }}
+        prefill={{
+          doctor: s.doctor,
+          specialty: s.specialty,
+          place: s.place,
+          date: s.date,
+          kind: s.kind,
+        }}
       />
     );
   if (s.v === "resumo" && s.id) return <Resumo id={s.id} />;
@@ -295,7 +313,7 @@ function RegistrarTab({ all, voz, now }: { all: Appt[]; voz: boolean; now: Date 
   const [mode, setMode] = useState<null | "form" | "voz">(voz ? "voz" : null);
   useVoiceHere(mode ? null : { to: "/consultas", v: "registrar", open: () => setMode("voz") });
   const [openNext, setOpenNext] = useState(false);
-  const [openPend, setOpenPend] = useState(true);
+  const [openPend, setOpenPend] = useState(false);
   const pend = history(all, now)
     .filter((a) => visitStatus(a, now) === "pendente")
     .reverse();
@@ -457,7 +475,14 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
                   {af?.next ? <p>Próximos passos: {af.next}</p> : null}
                   {af?.exams ? <p>Exames: {af.exams}</p> : null}
                   {af?.meds ? <p>Remédios: {af.meds}</p> : null}
-                  {af?.returnDate ? <p>Retorno: por volta de {fmtShort(af.returnDate)}</p> : null}
+                  {af?.returnDate ? (
+                    <p>
+                      {all.some((x) => x.id === af.returnId)
+                        ? "Retorno marcado: "
+                        : "Retorno: por volta de "}
+                      {fmtShort(af.returnDate)}
+                    </p>
+                  ) : null}
                   {af && paidText(af) !== "—" ? <p>Valor: {paidText(af)}</p> : null}
                   {af?.notes ? <p>Observação: {af.notes}</p> : null}
                   <div className="grid gap-2">
@@ -498,7 +523,11 @@ function ApptRow({
     <DayRow
       at={new Date(a.starts_at)}
       title={a.doctor}
-      sub={a.specialty ? specialtyLabel(a.specialty) : null}
+      sub={
+        [kindOf(a) === "retorno" ? "Retorno" : "", a.specialty ? specialtyLabel(a.specialty) : ""]
+          .filter(Boolean)
+          .join(" · ") || null
+      }
       {...rest}
     />
   );
@@ -510,6 +539,25 @@ const whenText = (d: Date, now: Date) => {
   const n = Math.round((day(d) - day(now)) / 86400000);
   return n <= 0 ? "Hoje" : n === 1 ? "Amanhã" : `Em ${n} dias`;
 };
+
+/** Põe a consulta na agenda do celular, com aviso 1 dia e 2 horas antes. */
+function reminder(a: Appt) {
+  const obs = notesText(parseNotes(a.notes));
+  downloadIcs(
+    "consulta",
+    buildIcs([
+      {
+        uid: `consulta-${a.id}`,
+        title: `${kindOf(a) === "retorno" ? "Retorno" : "Consulta"}: ${a.doctor}`,
+        ...(a.place ? { location: a.place } : {}),
+        ...(obs ? { description: obs } : {}),
+        start: new Date(a.starts_at),
+        durationMin: 60,
+        alarmsMin: [1440, 120],
+      },
+    ]),
+  );
+}
 
 /** Uma linha por consulta (dia, hora, médico); todas fechadas, abre só a que a pessoa tocar. */
 function ApptCard({
@@ -584,26 +632,7 @@ function ApptCard({
             <NotebookPen aria-hidden /> Registrar como foi
           </Link>
         ) : null}
-        <BigButton
-          variant="outline"
-          aria-label="Lembrete no celular"
-          onClick={() =>
-            downloadIcs(
-              "consulta",
-              buildIcs([
-                {
-                  uid: `consulta-${a.id}`,
-                  title: `Consulta: ${a.doctor}`,
-                  ...(a.place ? { location: a.place } : {}),
-                  ...(obs ? { description: obs } : {}),
-                  start: new Date(a.starts_at),
-                  durationMin: 60,
-                  alarmsMin: [1440, 120],
-                },
-              ]),
-            )
-          }
-        >
+        <BigButton variant="outline" aria-label="Lembrete no celular" onClick={() => reminder(a)}>
           <CalendarPlus aria-hidden /> Lembrete
         </BigButton>
         <Link to="/consultas" search={{ v: "resumo", id: a.id }} className={bigBtn("secondary")}>
@@ -721,34 +750,63 @@ function Registrar({ id, voz }: { id: string; voz: boolean }) {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
+// Respostas prontas do registro: um toque no lugar de digitar.
+const SAID = [
+  "Está tudo bem",
+  "Continuar o tratamento",
+  "Diminuir o sal",
+  "Diminuir o açúcar",
+  "Beber mais água",
+  "Caminhar",
+  "Descansar",
+  "Emagrecer",
+];
+const EXAMS = ["Sangue", "Urina", "Raio-X", "Ultrassom", "Coração", "Ressonância", "Tomografia"];
+const MED_CHANGES = ["Nada mudou", "Remédio novo", "Mudou a dose", "Parou um remédio"];
+
 function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz: boolean }) {
-  const { save, remove } = useSave("appointments");
+  const { upsert, remove } = useSave("appointments");
+  const { saved: doctors } = useDoctors(all);
   const nav = Route.useNavigate();
   const n = parseNotes(a?.notes);
   const af = n.after;
   const [doctor, setDoctor] = useState(a?.doctor ?? "");
   const [specialty, setSpecialty] = useState(a?.specialty ?? "");
-  const [date, setDate] = useState(a ? dayKeyOf(new Date(a.starts_at)) : dayKeyOf(new Date()));
-  const [kind, setKind] = useState<VisitKind | undefined>(af?.kind);
-  const [done, setDone] = useState<boolean | undefined>(af?.done ?? (a ? undefined : true));
+  const [day, setDay] = useState(a ? dayKeyOf(new Date(a.starts_at)) : dayKeyOf(new Date()));
+  const [kind, setKind] = useState<VisitKind | undefined>(af?.kind ?? n.kind);
+  const [done, setDone] = useState<boolean | undefined>(
+    af?.done ?? (a && new Date(a.starts_at) > new Date() ? undefined : true),
+  );
   const [said, setSaid] = useState(af?.said ?? "");
   const [next, setNext] = useState(af?.next ?? "");
   const [exams, setExams] = useState(af?.exams ?? "");
   const [meds, setMeds] = useState(af?.meds ?? "");
+  // Retorno já posto na agenda por este registro: editar aqui muda o mesmo compromisso.
+  const linked = af?.returnId ? all.find((x) => x.id === af.returnId) : undefined;
+  const linkedAt = linked ? new Date(linked.starts_at) : null;
   const [returnIn, setReturnIn] = useState(af?.returnIn ?? "");
-  const [returnDate, setReturnDate] = useState(af?.returnDate ?? "");
+  const [returnDate, setReturnDate] = useState(
+    linkedAt ? dayKeyOf(linkedAt) : (af?.returnDate ?? ""),
+  );
+  const [returnTime, setReturnTime] = useState(
+    linkedAt ? `${pad2(linkedAt.getHours())}:${pad2(linkedAt.getMinutes())}` : "",
+  );
+  // Os números são criados aqui: tentar salvar de novo nunca duplica.
+  const [ids] = useState(() => ({ visit: crypto.randomUUID(), ret: crypto.randomUUID() }));
+  const [part, setPart] = useState<string | null>(null);
+  const [otherDay, setOtherDay] = useState(false);
   const [price, setPrice] = useState(
     af?.price != null ? af.price.toFixed(2).replace(".", ",") : "",
   );
   const [paid, setPaid] = useState<boolean | undefined>(af?.paid);
   const [obs, setObs] = useState(af?.notes ?? "");
   const [err, setErr] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ date?: string; appt: Appt } | null>(null);
+  const [saved, setSaved] = useState<{ date?: string; appt: Appt; ret?: Appt } | null>(null);
   const [wizard, setWizard] = useState(voz);
   useVoiceHere({ to: "/consultas", v: "registrar", open: () => setWizard(true) });
 
   /** Dia e hora: mantém a hora da consulta marcada; consulta nova = agora (hoje) ou 9h. */
-  const startsAt = () => {
+  const startsAt = (date = day) => {
     if (a) {
       const d0 = new Date(a.starts_at);
       if (dayKeyOf(d0) === date) return a.starts_at;
@@ -758,12 +816,27 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
     if (date === dayKeyOf(now)) return new Date(now.getTime() - 60000).toISOString();
     return new Date(`${date}T09:00`).toISOString();
   };
+  const date = day;
   const autoKind = doctor.trim() && date ? defaultKind(all, doctor, startsAt(), a?.id) : undefined;
   const k = kind ?? autoKind;
 
   const pickReturn = (label: string) => {
+    if (returnIn === label && returnDate) {
+      // Tocar de novo desmarca.
+      setReturnIn("");
+      setReturnDate("");
+      return;
+    }
+    applyReturn(label, day);
+  };
+  const applyReturn = (label: string, from: string) => {
+    const d = returnDateFrom(startsAt(from), label);
     setReturnIn(label);
-    setReturnDate(returnDateFrom(startsAt(), label) ?? "");
+    setReturnDate(d ? onWeekday(d) : "");
+  };
+  const setDate = (v: string) => {
+    setDay(v);
+    if (v && returnIn) applyReturn(returnIn, v);
   };
 
   /** Mostra o erro na tela e devolve para o assistente de voz falar. */
@@ -804,28 +877,47 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
     put("paid", paid);
     put("notes", obs.trim());
     const starts = target && !a ? target.starts_at : startsAt();
-    setErr(null);
-    try {
-      await save.mutateAsync({
-        ...(target ? { id: target.id } : {}),
+    const visitId = target?.id ?? ids.visit;
+    // Com dia e hora, o retorno entra na agenda junto com o registro (os dois ou nenhum).
+    let ret: Appt | undefined;
+    if (done && returnDate && returnTime && !(linked && isRegistered(linked))) {
+      const at = new Date(`${returnDate}T${returnTime}`);
+      if (at <= new Date()) return fail("O dia do retorno já passou. Escolha outro dia.");
+      const clash = linked ?? findSameVisit(all, d, returnDate, visitId);
+      if (returnDate === dayKeyOf(new Date(starts)))
+        return fail("O retorno não pode ser no mesmo dia da consulta.");
+      ret = {
+        id: clash?.id ?? ids.ret,
         doctor: d,
         specialty: specialty.trim() || null,
-        starts_at: starts,
-        notes: serializeNotes({ ...base, after }),
-      });
-      void logEvent("info", "Ação: consulta registrada", {
-        extra: { realizada: done, novo: !target },
-      });
+        place:
+          clash?.place ??
+          target?.place ??
+          doctors.find((x) => doctorKey(x.name) === doctorKey(d))?.place ??
+          null,
+        starts_at: at.toISOString(),
+        questions: clash?.questions ?? [],
+        notes: serializeNotes({ ...parseNotes(clash?.notes), kind: "retorno" }),
+      };
+      put("returnId", ret.id);
+    }
+    setErr(null);
+    try {
       const appt: Appt = {
-        id: target?.id ?? "",
+        id: visitId,
         doctor: d,
         specialty: specialty.trim() || null,
         place: target?.place ?? null,
         starts_at: starts,
         questions: target?.questions ?? [],
-        notes: null,
+        notes: serializeNotes({ ...base, after }),
       };
-      if (done && returnDate) setSaved({ date: returnDate, appt });
+      await upsert.mutateAsync({ onConflict: "id", rows: ret ? [appt, ret] : [appt] });
+      void logEvent("info", "Ação: consulta registrada", {
+        extra: { realizada: done, novo: !target, retorno: !!ret },
+      });
+      if (ret) setSaved({ appt, ret });
+      else if (done && returnDate && !linked) setSaved({ date: returnDate, appt });
       else if (!done) setSaved({ appt });
       else void nav({ search: { tab: "historico" } });
     } catch {
@@ -942,6 +1034,28 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
       options: returns,
     },
     {
+      id: "retDate",
+      label: "Dia do retorno",
+      words: ["data do retorno"],
+      kind: "text",
+      optional: true,
+      ask: "Que dia é o retorno?",
+      when: went,
+      parse: (t) => parseDate(t),
+      show: (v) => fmtDay(String(v)),
+    },
+    {
+      id: "retTime",
+      label: "Horário do retorno",
+      words: ["hora do retorno"],
+      kind: "times",
+      single: true,
+      optional: true,
+      ...(returnTime ? { initial: [returnTime] } : {}),
+      ask: "Que horas é o retorno?",
+      when: went,
+    },
+    {
       id: "price",
       label: "Valor",
       words: ["preco"],
@@ -970,7 +1084,12 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
     if (id === "kind") setKind(v ? (String(v) === "retorno" ? "retorno" : "primeira") : undefined);
     if (id === "said") setSaid(String(v));
     if (id === "next") setNext(String(v));
-    if (id === "ret") pickReturn(String(v));
+    if (id === "ret" && v) applyReturn(String(v), day);
+    if (id === "retDate" && v) {
+      setReturnIn("");
+      setReturnDate(String(v));
+    }
+    if (id === "retTime") setReturnTime((Array.isArray(v) ? String(v[0] ?? "") : "") || "");
     if (id === "price") setPrice(typeof v === "number" ? v.toFixed(2).replace(".", ",") : "");
     if (id === "paid") setPaid(typeof v === "boolean" ? v : undefined);
   };
@@ -1003,11 +1122,252 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
     </fieldset>
   );
 
+  const today = dayKeyOf(new Date());
+  const yesterday = dayKeyOf(new Date(Date.now() - 86400000));
+  const other = otherDay || (date !== today && date !== yesterday);
+  const days = [
+    { label: "Hoje", key: today },
+    { label: "Ontem", key: yesterday },
+  ]
+    .map((x) => ({
+      label: x.label,
+      on: !other && date === x.key,
+      pick: () => {
+        setOtherDay(false);
+        setDate(x.key);
+      },
+    }))
+    .concat([{ label: "Outro dia", on: other, pick: () => setOtherDay(true) }]);
+  const dateField = (
+    <Field
+      id="reg-date"
+      type="date"
+      label="Dia da consulta"
+      value={date}
+      onChange={(e) => setDate(e.target.value)}
+    />
+  );
+  /** Respostas prontas (um toque) e, embaixo, espaço para escrever. */
+  const quick = (
+    label: string,
+    options: string[],
+    value: string,
+    set: (v: string) => void,
+    hint: string,
+  ) => (
+    <>
+      <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <button
+            type="button"
+            key={o}
+            aria-pressed={hasItem(value, o)}
+            className={`press min-h-12 rounded-xl border-2 px-3 text-base font-bold ${hasItem(value, o) ? "mod-solid mod-edge" : "bg-card"}`}
+            onClick={() => set(toggleItem(value, o))}
+          >
+            {o}
+          </button>
+        ))}
+      </div>
+      <textarea
+        aria-label={label}
+        placeholder={hint}
+        className={area}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      />
+    </>
+  );
+  const timeText = returnTime ? ` às ${shortTime(returnTime)}` : "";
+  const parts: {
+    id: string;
+    title: string;
+    icon: ReactNode;
+    sub: string;
+    body: ReactNode;
+    /** Aparece mesmo quando a consulta não aconteceu. */
+    always?: boolean;
+  }[] = [
+    {
+      id: "said",
+      title: "O que o médico disse",
+      icon: <MessageSquareText />,
+      sub: [said, next].filter(Boolean).join(" · "),
+      body: (
+        <>
+          {quick("O que o médico disse", SAID, said, setSaid, "Ou escreva aqui")}
+          {next ? (
+            <label className="block space-y-2 text-lg font-bold">
+              Próximos passos
+              <textarea className={area} value={next} onChange={(e) => setNext(e.target.value)} />
+            </label>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: "ret",
+      title: "Marcar o retorno",
+      icon: <CalendarPlus />,
+      sub: returnDate ? `${returnDate.slice(8)}/${returnDate.slice(5, 7)}${timeText}` : "",
+      body: (
+        <>
+          <p className="text-lg font-bold">Voltar em quanto tempo?</p>
+          <div className="grid grid-cols-3 gap-2 letrao:grid-cols-2">
+            {RETURN_OPTIONS.map((r) => (
+              <button
+                type="button"
+                key={r.label}
+                aria-pressed={returnIn === r.label}
+                className={`${chip(returnIn === r.label)} !min-h-12 !px-1 !text-base`}
+                onClick={() => pickReturn(r.label)}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          <Field
+            id="returnDate"
+            type="date"
+            label="Dia do retorno"
+            value={returnDate}
+            onChange={(e) => {
+              setReturnDate(e.target.value);
+              setReturnIn("");
+            }}
+          />
+          {returnDate ? (
+            <>
+              <EasyTime label="Horário do retorno" value={returnTime} onChange={setReturnTime} />
+              <p className="mod-tint rounded-xl p-2 text-base">
+                <b className="block first-letter:uppercase">
+                  {fmtDay(returnDate)}
+                  {timeText}
+                </b>
+                {returnTime
+                  ? "Ao salvar, o retorno já entra na agenda."
+                  : "Escolha o horário para pôr na agenda. Ainda não sabe? Salve assim e o app lembra você de marcar."}
+              </p>
+            </>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: "exams",
+      title: "Exames pedidos",
+      icon: <FlaskConical />,
+      sub: exams,
+      body: quick("Exames pedidos", EXAMS, exams, setExams, "Outro exame"),
+    },
+    {
+      id: "meds",
+      title: "Mudança de remédio",
+      icon: <Pill />,
+      sub: meds,
+      body: quick("Mudança de remédio", MED_CHANGES, meds, setMeds, "Qual remédio? O que mudou?"),
+    },
+    {
+      id: "price",
+      title: "Valor e pagamento",
+      icon: <Wallet />,
+      sub: [price && `R$ ${price}`, paid === true ? "Pago" : paid === false ? "Não pago" : ""]
+        .filter(Boolean)
+        .join(" · "),
+      always: true,
+      body: (
+        <>
+          <Field
+            id="reg-price"
+            label="Valor da consulta"
+            inputMode="decimal"
+            placeholder="Ex.: 150,00"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+          {yesNo("Foi paga?", paid, setPaid)}
+        </>
+      ),
+    },
+    {
+      id: "obs",
+      title: "Observações",
+      icon: <Pencil />,
+      sub: obs,
+      always: true,
+      body: (
+        <textarea
+          aria-label="Observações"
+          placeholder="Escreva aqui"
+          className={area}
+          value={obs}
+          onChange={(e) => setObs(e.target.value)}
+        />
+      ),
+    },
+    {
+      id: "who",
+      title: a ? "Médico, dia e tipo" : "Médico e tipo",
+      icon: <Stethoscope />,
+      sub: [doctor, k ? KIND_TEXT[k] : ""].filter(Boolean).join(" · "),
+      always: true,
+      body: (
+        <>
+          <Field
+            id="reg-doctor"
+            label="Médico"
+            value={doctor}
+            onChange={(e) => setDoctor(e.target.value)}
+            autoComplete="off"
+          />
+          <Field
+            id="reg-specialty"
+            label="Especialidade"
+            value={specialty}
+            onChange={(e) => setSpecialty(e.target.value)}
+            autoComplete="off"
+          />
+          {a ? dateField : null}
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-bold">Tipo</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(["primeira", "retorno"] as const).map((x) => (
+                <button
+                  type="button"
+                  key={x}
+                  aria-pressed={k === x}
+                  className={chip(k === x)}
+                  onClick={() => setKind(x)}
+                >
+                  {KIND_TEXT[x]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      ),
+    },
+  ];
+
   if (saved)
     return (
       <div className="space-y-4">
-        <Success>Registro salvo!</Success>
-        {saved.date ? (
+        <Success>{saved.ret ? "Registro salvo e retorno marcado!" : "Registro salvo!"}</Success>
+        {saved.ret ? (
+          <>
+            <p className="text-xl">
+              Retorno com <b>{saved.ret.doctor}</b>
+              <br />
+              <b className="inline-block first-letter:uppercase">{fmt(saved.ret.starts_at)}</b>
+            </p>
+            <BigButton onClick={() => saved.ret && reminder(saved.ret)}>
+              <CalendarPlus aria-hidden /> Pôr lembrete no celular
+            </BigButton>
+            <Link to="/consultas" search={{ tab: "proximas" }} className={bigBtn("secondary")}>
+              <CalendarDays aria-hidden /> Ver as próximas
+            </Link>
+          </>
+        ) : saved.date ? (
           <>
             <p className="text-xl">
               O retorno é por volta de <b>{fmtShort(saved.date)}</b>. Quer marcar agora?
@@ -1044,7 +1404,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
       {wizard ? (
         <VoiceWizard
           title="Registrar consulta"
-          example="fui ontem no cardiologista doutor Paulo, ele disse para diminuir o sal, voltar em três meses."
+          example="fui ontem no cardiologista doutor Paulo, ele disse para diminuir o sal, retorno dia vinte de março às dez horas."
           steps={steps}
           extract={(t) => fillVisit(t, new Date(), returns)}
           onValue={onValue}
@@ -1071,119 +1431,66 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
         className={wizard ? "hidden" : "space-y-3 [[data-only]~&]:hidden"}
         noValidate
       >
-        <Field
-          id="reg-date"
-          type="date"
-          label="Data"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
-        {yesNo(
-          "Foi realizada?",
-          done,
-          setDone,
-          a ? "Enquanto não responder, a consulta fica pendente." : undefined,
-        )}
-        <label className="block space-y-2 text-lg font-bold">
-          Orientações do médico
-          <textarea className={area} value={said} onChange={(e) => setSaid(e.target.value)} />
-        </label>
-        <fieldset className="space-y-2">
-          <legend className="text-lg font-bold">Quando voltar</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {RETURN_OPTIONS.map((r) => (
-              <button
-                type="button"
-                key={r.label}
-                aria-pressed={returnIn === r.label}
-                className={chip(returnIn === r.label)}
-                onClick={() => pickReturn(r.label)}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-          {returnDate ? (
-            <p className="text-lg">
-              Retorno: <b>{fmtShort(returnDate)}</b>
-            </p>
-          ) : null}
-        </fieldset>
-        <More
-          sub={
-            [next, exams, meds, price && `R$ ${price}`, obs].filter(Boolean).join(" · ") ||
-            "Exames, remédios, valor, observações"
-          }
-        >
-          <Field
-            id="reg-doctor"
-            label="Médico"
-            value={doctor}
-            onChange={(e) => setDoctor(e.target.value)}
-            autoComplete="off"
-          />
-          <Field
-            id="reg-specialty"
-            label="Especialidade"
-            value={specialty}
-            onChange={(e) => setSpecialty(e.target.value)}
-            autoComplete="off"
-          />
+        {a ? null : (
           <fieldset className="space-y-2">
-            <legend className="text-lg font-bold">Tipo</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(["primeira", "retorno"] as const).map((x) => (
+            <legend className="text-lg font-bold">Que dia foi?</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {days.map((x) => (
                 <button
                   type="button"
-                  key={x}
-                  aria-pressed={k === x}
-                  className={chip(k === x)}
-                  onClick={() => setKind(x)}
+                  key={x.label}
+                  aria-pressed={x.on}
+                  className={`${chip(x.on)} !px-1 !text-base`}
+                  onClick={x.pick}
                 >
-                  {KIND_TEXT[x]}
+                  {x.label}
                 </button>
               ))}
             </div>
+            {days[2]?.on ? dateField : null}
           </fieldset>
-          <label className="block space-y-2 text-lg font-bold">
-            Recomendações e próximos passos
-            <textarea className={area} value={next} onChange={(e) => setNext(e.target.value)} />
-          </label>
-          <label className="block space-y-2 text-lg font-bold">
-            Exames pedidos
-            <textarea className={area} value={exams} onChange={(e) => setExams(e.target.value)} />
-          </label>
-          <label className="block space-y-2 text-lg font-bold">
-            Mudança de remédio
-            <textarea className={area} value={meds} onChange={(e) => setMeds(e.target.value)} />
-          </label>
-          <Field
-            id="returnDate"
-            type="date"
-            label="Ou escolha o dia"
-            value={returnDate}
-            onChange={(e) => {
-              setReturnDate(e.target.value);
-              setReturnIn("");
-            }}
-          />
-          <Field
-            id="reg-price"
-            label="Valor da consulta (opcional)"
-            inputMode="decimal"
-            placeholder="Ex.: 150,00"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-          />
-          {yesNo("Foi paga?", paid, setPaid)}
-          <label className="block space-y-2 text-lg font-bold">
-            Observações
-            <textarea className={area} value={obs} onChange={(e) => setObs(e.target.value)} />
-          </label>
-        </More>
+        )}
+        {yesNo("A consulta aconteceu?", done, setDone)}
+        {/* Cada parte fica fechada e abre no toque; abrir uma fecha a outra. */}
+        <div className="space-y-2">
+          <h2 className="text-lg font-bold">
+            {done === false ? "Mais detalhes" : "Como foi? Toque no que quiser contar"}
+          </h2>
+          <ul className={ROWS}>
+            {parts
+              .filter((p) => done !== false || p.always)
+              .map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    aria-expanded={part === p.id}
+                    onClick={() => setPart(part === p.id ? null : p.id)}
+                    className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+                  >
+                    <span
+                      className={`flex size-11 shrink-0 items-center justify-center rounded-xl [&_svg]:size-6 ${p.sub ? "mod-solid" : "mod-tint"}`}
+                      aria-hidden
+                    >
+                      {p.icon}
+                    </span>
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block text-lg font-bold leading-tight">{p.title}</span>
+                      {p.sub ? <span className="block truncate text-base">{p.sub}</span> : null}
+                    </span>
+                    {part === p.id ? (
+                      <ChevronUp className="size-6 shrink-0" aria-hidden />
+                    ) : (
+                      <ChevronDown className="size-6 shrink-0" aria-hidden />
+                    )}
+                  </button>
+                  {part === p.id ? <div className="space-y-3 px-3 pb-4">{p.body}</div> : null}
+                </li>
+              ))}
+          </ul>
+        </div>
         {err ? <ErrorBox>{err}</ErrorBox> : null}
-        <BigButton type="submit" loading={save.isPending}>
-          Salvar registro
+        <BigButton type="submit" loading={upsert.isPending}>
+          {done && returnDate && returnTime ? "Salvar e marcar o retorno" : "Salvar registro"}
         </BigButton>
         {a ? (
           <BigButton type="button" variant="outline" onClick={() => void apagar()}>
@@ -1252,6 +1559,7 @@ function Nova({
     specialty?: string | undefined;
     place?: string | undefined;
     date?: string | undefined;
+    kind?: VisitKind | undefined;
   };
 }) {
   const list = useList<Appt>("appointments", {});
@@ -1297,6 +1605,7 @@ function NovaForm({
     specialty?: string | undefined;
     place?: string | undefined;
     date?: string | undefined;
+    kind?: VisitKind | undefined;
   };
 }) {
   const { save } = useSave("appointments");
@@ -1314,6 +1623,7 @@ function NovaForm({
   const [qs, setQs] = useState<string[]>(r?.questions ?? []);
   const [tags, setTags] = useState<string[]>(n0.tags);
   const [obs, setObs] = useState(n0.obs);
+  const [kind, setKind] = useState<VisitKind | undefined>(n0.kind ?? prefill.kind);
   const [err, setErr] = useState<string | null>(null);
   const [wizard, setWizard] = useState(voz);
   const doctors = useDoctors(all);
@@ -1344,7 +1654,12 @@ function NovaForm({
         place: place.trim() || null,
         starts_at: new Date(`${date}T${time}`).toISOString(),
         questions: qs,
-        notes: serializeNotes({ ...n0, obs, tags }),
+        notes: serializeNotes({
+          obs,
+          tags,
+          ...(kind ? { kind } : {}),
+          ...(n0.after ? { after: n0.after } : {}),
+        }),
       });
       // Médico novo entra no cadastro sozinho: na próxima vez é só tocar no nome.
       if (doctors.q.isSuccess && !doctors.saved.some((x) => doctorKey(x.name) === doctorKey(d)))
@@ -1515,6 +1830,22 @@ function NovaForm({
               .join(" · ") || "Endereço, lembretes e perguntas"
           }
         >
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-bold">É consulta ou retorno?</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {([undefined, "retorno"] as const).map((x) => (
+                <button
+                  type="button"
+                  key={x ?? "consulta"}
+                  aria-pressed={(kind === "retorno") === (x === "retorno")}
+                  className={chip((kind === "retorno") === (x === "retorno"))}
+                  onClick={() => setKind(x)}
+                >
+                  {x ? "Retorno" : "Consulta"}
+                </button>
+              ))}
+            </div>
+          </fieldset>
           <Field
             id="doctor"
             name="doctor"

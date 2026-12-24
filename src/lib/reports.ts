@@ -431,7 +431,7 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
       n.after?.meds ?? "",
       n.after?.returnDate ? fmtDate(n.after.returnDate) : (n.after?.returnIn ?? ""),
       a.questions.join(" | "),
-      n.after?.kind ? KIND_TEXT[n.after.kind] : "",
+      (n.after?.kind ?? n.kind) ? KIND_TEXT[(n.after?.kind ?? n.kind)!] : "",
       STATUS_TEXT[visitStatus(a, now)],
       paidText(n.after) === "—" ? "" : paidText(n.after),
       n.after?.next ?? "",

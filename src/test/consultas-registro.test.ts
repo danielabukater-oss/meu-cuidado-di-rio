@@ -1,3 +1,4 @@
+import { kindOf, onWeekday, toggleItem } from "@/lib/appointments";
 import { describe, expect, it } from "vitest";
 import {
   defaultKind,
@@ -108,5 +109,23 @@ describe("data falada no passado", () => {
     expect(parsePastDate("dia 3", NOW)).toBe("2026-12-03");
     expect(parsePastDate("20 de dezembro", NOW)).toBe("2025-12-20");
     expect(parsePastDate("blá", NOW)).toBeUndefined();
+  });
+});
+
+describe("retorno na agenda", () => {
+  it("guarda o tipo na marcação e o registro vale mais", () => {
+    const notes = serializeNotes({ obs: "", tags: [], kind: "retorno" });
+    expect(kindOf({ notes })).toBe("retorno");
+    expect(kindOf({ notes: null })).toBeUndefined();
+  });
+  it("fim de semana vira segunda", () => {
+    expect(onWeekday("2027-03-20")).toBe("2027-03-22");
+    expect(onWeekday("2027-03-21")).toBe("2027-03-22");
+    expect(onWeekday("2027-03-23")).toBe("2027-03-23");
+  });
+  it("resposta pronta entra e sai do texto", () => {
+    expect(toggleItem("", "Sangue")).toBe("Sangue");
+    expect(toggleItem("Sangue, joelho", "Urina")).toBe("Sangue, joelho, Urina");
+    expect(toggleItem("Sangue, Urina", "Sangue")).toBe("Urina");
   });
 });

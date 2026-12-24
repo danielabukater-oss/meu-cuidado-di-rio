@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { CalendarDays, CheckCheck, ChevronRight, Footprints, Pill, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useNow } from "@/components/med-ui";
+import { kindOf } from "@/lib/appointments";
 import { actOf, type Activity } from "@/lib/activities";
 import { useList } from "@/lib/db";
 import { brTime } from "@/lib/med-doses";
@@ -21,11 +22,12 @@ export function TodayCard({ visible }: { visible: ModId[] }) {
     limit: 10,
     filters: [{ col: "starts_at", op: "gte" as const, val: from }],
   };
-  const appts = useList<{ id: string; starts_at: string; doctor: string | null }>(
-    "appointments",
-    opts,
-    visible.includes("consultas"),
-  );
+  const appts = useList<{
+    id: string;
+    starts_at: string;
+    doctor: string | null;
+    notes: string | null;
+  }>("appointments", opts, visible.includes("consultas"));
   const acts = useList<Activity>("activities", opts, visible.includes("atividades"));
   const upcoming = <T extends { starts_at: string }>(l?: T[]) =>
     l?.find((x) => new Date(x.starts_at) >= now);
@@ -41,7 +43,7 @@ export function TodayCard({ visible }: { visible: ModId[] }) {
         <Link to="/consultas" className="press mod-consultas block border-t-2 first:border-t-0">
           <Line
             icon={<CalendarDays aria-hidden />}
-            title="Consulta"
+            title={kindOf(appt) === "retorno" ? "Retorno" : "Consulta"}
             text={[whenLabel(appt.starts_at, now), appt.doctor].filter(Boolean).join(" · ")}
           />
         </Link>
