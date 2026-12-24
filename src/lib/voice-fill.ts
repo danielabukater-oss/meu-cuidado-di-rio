@@ -580,10 +580,62 @@ export const VITAL_RANGE = Object.fromEntries(VITALS.map(([k, , r]) => [k, r]));
 const VITAL_WORDS =
   "pressao glicemia glicose batimento batimentos saturacao oxigenio temperatura".split(" ");
 
+const W_DAY = "domingo|segunda|terca|quarta|quinta|sexta|sabado";
+const W_MONTH =
+  "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
+const W_PART = "manha|tarde|noite|madrugada";
+const WHEN_AGO =
+  /\b(?:ha|faz) (?:uns |umas |mais ou menos )?(?:\d{1,3} (?:minutos?|horas?|dias?|semanas?)|meia hora)(?: atras)?\b|\b\d{1,3} (?:minutos?|horas?|dias?|semanas?) atras\b/;
+const WHEN_DAY = new RegExp(
+  `\\b(?:hoje|anteontem|ontem|semana passada)\\b|\\b(?:n[ao] )?dia \\d{1,2}(?: d[eo] (?:${W_MONTH}|\\d{1,2}\\b))?(?: de \\d{4})?|\\b\\d{1,2} de (?:${W_MONTH})\\b|\\b(?:n[ao] )?(?:${W_DAY})(?: feira)?(?: passad[ao])?\\b`,
+);
+const WHEN_TIME = new RegExp(
+  `\\b(?:as|a) \\d{1,2}(?: horas?)?(?: e (?:\\d{1,2}|meia))?(?: horas?)?(?: (?:da|de) (?:${W_PART}))?\\b|\\bao? meio dia\\b`,
+);
+const WHEN_PART = new RegExp(`\\b(?:(?:de|da|a|na|pela) )?(${W_PART})\\b`);
+
+/**
+ * Quando mediu: "ontem às oito da manhã", "há duas horas", "dia vinte à noite".
+ * Devolve também a frase sem essa parte, para a hora não virar medição. Nunca no futuro.
+ */
+export function measuredAt(text: string, now: Date): { at?: string; rest: string } {
+  let rest = digitize(text);
+  const take = (re: RegExp) => {
+    const m = rest.match(re)?.[0];
+    if (m) rest = rest.replace(m, " ; ");
+    return m;
+  };
+  const key = (d: Date) =>
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const ago = take(WHEN_AGO);
+  const mins = ago?.match(/(\d+) (min|hora)/);
+  if (ago && (mins || /meia hora/.test(ago))) {
+    const n = mins ? Number(mins[1]) * (mins[2] === "hora" ? 60 : 1) : 30;
+    return { at: key(new Date(now.getTime() - n * 60000)), rest };
+  }
+  const dayText = ago ?? take(WHEN_DAY);
+  const timeText = take(WHEN_TIME);
+  const part = take(WHEN_PART)?.match(new RegExp(W_PART))?.[0];
+  if (!dayText && !timeText && !part) return { rest };
+  const day = dayText ? parsePastDate(dayText, now, true) : undefined;
+  const base = day ? new Date(`${day}T12:00`) : new Date(now);
+  const t = timeText ? scanTimes(timeText, { single: true })[0] : undefined;
+  let h = t?.hour ?? { manha: 8, tarde: 15, noite: 20, madrugada: 3 }[part ?? ""] ?? now.getHours();
+  const m = t ? t.minute : part ? 0 : now.getMinutes();
+  // "Ontem à noite, às dez" = 22h.
+  if (t && h < 12 && (part === "noite" || part === "tarde")) h += 12;
+  const at = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m);
+  // "Às dez da noite", dito de manhã, foi ontem.
+  if (at > now && !day) at.setDate(at.getDate() - 1);
+  return { at: key(at > now ? now : at), rest };
+}
+
 /** Uma ou várias medições na mesma frase: "pressão doze por oito e glicose cento e dez". */
-export function fillVitals(text: string): Filled {
+export function fillVitals(text: string, now: Date = new Date()): Filled {
   const out: Filled = {};
-  const t = correctWords(collapseFixes(digitize(text)), VITAL_WORDS);
+  const when = measuredAt(text, now);
+  if (when.at) out["quando"] = when.at;
+  const t = correctWords(collapseFixes(when.rest), VITAL_WORDS);
   const p = parsePressure(t);
   if (p && (/\bpressao\b/.test(t) || / (por|x) |\//.test(t)))
     out["pressao"] = `${p[0]} por ${p[1]}`;

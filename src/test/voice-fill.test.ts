@@ -284,3 +284,28 @@ describe("registrar consulta: retorno falado junto", () => {
     expect(r["retDate"]).toBeUndefined();
   });
 });
+
+describe("medição no passado", () => {
+  const cases: [string, Record<string, unknown>][] = [
+    [
+      "ontem às oito da manhã a pressão deu doze por oito",
+      { pressao: "12 por 8", quando: "2026-12-22T08:00" },
+    ],
+    ["glicemia cento e dez ontem à noite", { glicemia: 110, quando: "2026-12-22T20:00" }],
+    [
+      "há duas horas a temperatura estava trinta e oito",
+      { temperatura: 38, quando: "2026-12-23T08:00" },
+    ],
+    [
+      "dia vinte de dezembro às sete e meia glicose noventa e cinco",
+      { glicemia: 95, quando: "2026-12-20T07:30" },
+    ],
+    ["temperatura trinta e sete às dez da noite", { temperatura: 37, quando: "2026-12-22T22:00" }],
+    [
+      "segunda à tarde pressão quinze por nove e batimentos setenta",
+      { pressao: "15 por 9", batimentos: 70, quando: "2026-12-21T15:00" },
+    ],
+    ["pressão doze por oito", { pressao: "12 por 8" }],
+  ];
+  it.each(cases)("%s", (t, want) => expect(fillVitals(t, NOW)).toEqual(want));
+});

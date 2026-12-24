@@ -20,6 +20,19 @@ export type When =
 const pad = (n: number) => String(n).padStart(2, "0");
 export const hhmm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
+/** Para quem não lembra a hora certa. */
+export const DAY_PARTS = [
+  { time: "08:00", label: "De manhã" },
+  { time: "15:00", label: "À tarde" },
+  { time: "20:00", label: "À noite" },
+] as const;
+
+/** Resumo de uma linha: "Agora", "Há 1 hora" ou o dia e a hora. */
+export function whenSummary(w: When, now: Date): string {
+  const ago = w.mode === "ago" ? AGO.find((a) => a.min === w.min) : undefined;
+  return ago?.label ?? whenText(resolveWhen(w, now));
+}
+
 /** Dia escolhido em YYYY-MM-DD. */
 export function dayOf(w: Extract<When, { mode: "day" }>, now: Date): string {
   const today = dayKey(now);

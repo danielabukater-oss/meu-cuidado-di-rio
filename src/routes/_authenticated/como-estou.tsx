@@ -23,7 +23,7 @@ import { DataState } from "@/components/data-state";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import { useFirst } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
-import { fillSymptoms, fillVitals, parseStrength, VITAL_RANGE } from "@/lib/voice-fill";
+import { fillSymptoms, fillVitals, measuredAt, parseStrength, VITAL_RANGE } from "@/lib/voice-fill";
 import { parseMeasure, parsePressure } from "@/lib/voice-tools";
 import { isMissing, useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
@@ -70,7 +70,16 @@ import {
   VitalLine,
 } from "@/components/health-history-ui";
 import { ALERT, FACTORS, REGIONS, SYMPTOMS, SYM_NAMES } from "@/lib/symptom-options";
-import { AGO, hhmm, resolveWhen, whenFromDate, whenText, type When } from "@/lib/symptom-when";
+import {
+  AGO,
+  DAY_PARTS,
+  hhmm,
+  resolveWhen,
+  whenFromDate,
+  whenSummary,
+  whenText,
+  type When,
+} from "@/lib/symptom-when";
 import {
   isNativeApp,
   mergeReadings,
@@ -778,7 +787,7 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
               key={w.min}
               type="button"
               aria-pressed={on}
-              className={smallChip(on)}
+              className={`${smallChip(on)} !min-h-12 !px-1 !text-base`}
               onClick={() => onChange({ mode: "ago", min: w.min })}
             >
               {w.label}
@@ -790,7 +799,7 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
         <button
           type="button"
           aria-pressed={dayMode?.day === "hoje"}
-          className={smallChip(dayMode?.day === "hoje")}
+          className={`${smallChip(dayMode?.day === "hoje")} !text-base`}
           onClick={() => setDay("hoje")}
         >
           Hoje
@@ -798,7 +807,7 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
         <button
           type="button"
           aria-pressed={dayMode?.day === "ontem"}
-          className={smallChip(dayMode?.day === "ontem")}
+          className={`${smallChip(dayMode?.day === "ontem")} !text-base`}
           onClick={() => setDay("ontem")}
         >
           Ontem
@@ -806,12 +815,27 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
         <button
           type="button"
           aria-pressed={!!custom}
-          className={smallChip(!!custom)}
+          className={`${smallChip(!!custom)} !px-1 !text-base`}
           onClick={() => setDay(custom ? dayMode.day : addDays(today, -2))}
         >
           Outro dia
         </button>
       </div>
+      {dayMode ? (
+        <div role="group" aria-label="Parte do dia" className="grid grid-cols-3 gap-2">
+          {DAY_PARTS.map((x) => (
+            <button
+              key={x.time}
+              type="button"
+              aria-pressed={dayMode.time === x.time}
+              className={`${smallChip(dayMode.time === x.time)} !px-1 !text-base`}
+              onClick={() => onChange({ ...dayMode, time: x.time })}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {dayMode ? (
         <div className="grid grid-cols-2 gap-2">
           {custom ? (
@@ -827,7 +851,7 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
             </label>
           ) : null}
           <label className={`text-lg font-bold ${custom ? "" : "col-span-2"}`}>
-            Hora
+            Hora certa
             <input
               type="time"
               className={inputCls}
@@ -1229,6 +1253,8 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
   const [kind, setKind] = useState<(typeof VITAL_FORM)[number] | null>(null);
   const [val, setVal] = useState("");
   const [val2, setVal2] = useState("");
+  // Agora ou no passado (a pessoa esqueceu de anotar). Volta para "agora" a cada medição.
+  const [when, setWhen] = useState<When>({ mode: "ago", min: 0 });
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
 
   const salvar = async () => {
@@ -1246,12 +1272,14 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
         });
       [valor, valor2] = p;
     }
+    const at = resolveWhen(when, new Date());
+    const past = when.mode === "day" || when.min > 0 ? ` ${whenText(at)}.` : "";
     const r: VitalReading = {
       tipo: kind.k,
       valor,
       ...(valor2 ? { valor2 } : {}),
       unidade: kind.unit,
-      medido_em: new Date().toISOString(),
+      medido_em: at.toISOString(),
       origem: "manual",
     };
     try {
@@ -1260,7 +1288,7 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
       void logEvent("info", "Ação: medição registrada");
       setMsg({
         ok: true,
-        t: valor2 ? `Pressão ${valor}/${valor2} anotada!` : "Medição anotada!",
+        t: `${valor2 ? `Pressão ${valor}/${valor2} anotada!` : "Medição anotada!"}${past}`,
       });
       setKind(null);
       setVal("");
@@ -1270,12 +1298,12 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
     }
   };
   // Voz: uma ou várias medições na mesma frase.
-  const steps: WizardStep[] = VITAL_FORM.map((f) => ({
+  const steps: WizardStep[] = VITAL_FORM.map((f): WizardStep => ({
     id: f.k,
     label: VITAL_LABEL[f.k],
     words: VITAL_WORDS[f.k] ?? [],
     kind: f.k === "pressao" ? "text" : "number",
-    optional: (v) => Object.values(v).some((x) => x !== ""),
+    optional: (v) => VITAL_FORM.some((x) => v[x.k] !== undefined && v[x.k] !== ""),
     ask:
       f.k === "pressao"
         ? "Quanto deu a pressão? Por exemplo: doze por oito."
@@ -1295,9 +1323,22 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
       f.k === "pressao"
         ? (readPressure(String(v))?.join(" por ") ?? String(v))
         : `${String(v).replace(".", ",")} ${f.unit}`,
-  }));
+  })).concat([
+    {
+      id: "quando",
+      label: "Quando",
+      words: ["data", "dia", "hora", "horario"],
+      kind: "text",
+      optional: true,
+      assume: () => "agora",
+      ask: "Quando você mediu? Por exemplo: agora, ou ontem às oito da manhã.",
+      parse: (t) => (/\bagora\b/i.test(t) ? "agora" : measuredAt(t, new Date()).at),
+      show: (v) => (v === "agora" ? "Agora" : whenText(new Date(String(v)))),
+    },
+  ]);
   const saveSpoken = async (): Promise<string | undefined> => {
-    const at = new Date().toISOString();
+    const said = String(spoken.current["quando"] ?? "");
+    const at = (said && said !== "agora" ? new Date(said) : new Date()).toISOString();
     const rows: VitalReading[] = VITAL_FORM.flatMap((f) => {
       const v = spoken.current[f.k];
       if (v === undefined || v === "") return [];
@@ -1350,9 +1391,9 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
       {wizard ? (
         <VoiceWizard
           title="Minhas medições"
-          example="pressão doze por oito e glicose cento e dez."
+          example="pressão doze por oito, ontem às oito da manhã."
           steps={steps}
-          extract={fillVitals}
+          extract={(t) => fillVitals(t, new Date())}
           onValue={(id, v) => (spoken.current[id] = v)}
           onFinish={saveSpoken}
           onClose={() => setWizard(false)}
@@ -1368,6 +1409,8 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
                 className="press min-h-14 rounded-2xl border-2 bg-card text-xl font-bold letrao:text-base"
                 onClick={() => {
                   setKind(f);
+                  setMsg(null);
+                  setWhen({ mode: "ago", min: 0 });
                   setVal(String(f.start));
                   setVal2(f.start2 ? String(f.start2) : "");
                 }}
@@ -1415,6 +1458,12 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
               small={kind.step}
             />
           )}
+          <Fold
+            title="Quando mediu?"
+            summary={`${whenSummary(when, new Date())}${when.mode === "ago" && !when.min ? " · toque se foi antes" : ""}`}
+          >
+            <WhenPicker when={when} onChange={setWhen} at={resolveWhen(when, new Date())} />
+          </Fold>
           <BigButton variant="secondary" loading={save.isPending} onClick={() => void salvar()}>
             <Check aria-hidden /> Salvar
           </BigButton>
