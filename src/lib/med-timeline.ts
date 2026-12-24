@@ -20,7 +20,10 @@ export type Timeline = {
 };
 
 /** Até 31 dias, um pedaço por dia; até uns 6 meses, por semana; mais que isso, por mês. */
-export function timeline(doses: DoseEntry[], from: string, to: string): Timeline {
+export function periodSpans(
+  from: string,
+  to: string,
+): { step: 1 | 7 | 30; spans: { from: string; to: string }[] } {
   const days: string[] = [];
   for (let d = from; d <= to && days.length < 3700; d = addDays(d, 1)) days.push(d);
   const step = days.length <= 31 ? 1 : days.length <= 184 ? 7 : 30;
@@ -28,6 +31,11 @@ export function timeline(doses: DoseEntry[], from: string, to: string): Timeline
   const spans: { from: string; to: string }[] = [];
   for (let end = days.length; end > 0; end -= step)
     spans.unshift({ from: days[Math.max(0, end - step)]!, to: days[end - 1]! });
+  return { step, spans };
+}
+
+export function timeline(doses: DoseEntry[], from: string, to: string): Timeline {
+  const { step, spans } = periodSpans(from, to);
 
   const byMed = new Map<string, DoseEntry[]>();
   for (const d of doses) {

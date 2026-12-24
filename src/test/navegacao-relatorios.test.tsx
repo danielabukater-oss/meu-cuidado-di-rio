@@ -191,7 +191,7 @@ describe("Relatórios", () => {
     await screen.findByRole("button", { name: /Compartilhar pelo WhatsApp/ }, { timeout: 5000 });
     expect(screen.getByRole("link", { name: "Remédios", current: "page" })).toBeTruthy();
     const periodo = await level2("Período do relatório");
-    expect(texts(periodo)).toEqual(["7 dias", "30 dias", "Outro período"]);
+    expect(texts(periodo)).toEqual(["7 dias", "30 dias", "90 dias", "Outras datas"]);
     expect(within(periodo).getByRole("link", { current: "page" }).textContent).toBe("30 dias");
     // Período escolhido na aba: sem a caixa Período repetida embaixo.
     expect(screen.queryByRole("button", { name: /^Período/ })).toBeNull();

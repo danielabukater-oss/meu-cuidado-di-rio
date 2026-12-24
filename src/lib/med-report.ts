@@ -13,6 +13,7 @@ import {
   type DoseEntry,
   type DoseState,
 } from "@/lib/med-doses";
+import { BLANK_NOTE, MED_LEGEND, medMonth, monthTitle, monthsBetween } from "@/lib/month-grid";
 import { buildPdf, buildXlsx, type PdfBlock } from "@/lib/report-files";
 
 export type MedReportInput = {
@@ -56,15 +57,13 @@ export function summaryLines(doses: DoseEntry[]): string[] {
     `Doses previstas até agora: ${s.expected}`,
     `Tomadas: ${s.taken}`,
     `Não tomadas (a pessoa informou): ${s.skipped}`,
-    `Não respondidas (sem confirmação): ${s.missed}`,
+    `Sem registro (ninguém respondeu): ${s.missed}`,
     `Adesão (tomadas ÷ previstas): ${fmtPct(s.adherence)}`,
     ...(s.late ? [`Respostas dadas depois do dia (tardias): ${s.late}`] : []),
     ...(s.pending ? [`Ainda pendentes hoje (fora do cálculo): ${s.pending}`] : []),
     ...(asNeeded ? [`Remédios "só quando precisar" tomados: ${asNeeded}`] : []),
   ];
 }
-
-const DAILY_HEAD = ["Data", "Medicamento", "Dose", "Horário previsto", "Situação", "Confirmação"];
 
 export function medReportPdf(i: MedReportInput): Uint8Array {
   const now = i.now ?? new Date();
@@ -79,40 +78,45 @@ export function medReportPdf(i: MedReportInput): Uint8Array {
     ...summaryLines(doses).map((t) => ({ kind: "text" as const, text: `• ${t}` })),
     {
       kind: "text",
-      text: 'Obs.: "Não respondido" quer dizer que ninguém confirmou a dose; não é o mesmo que "Não tomado". Doses futuras não entram no cálculo.',
+      text: 'Obs.: "Sem registro" quer dizer que ninguém confirmou a dose; não é o mesmo que "Não tomado". Doses futuras não entram no cálculo.',
     },
-    { kind: "heading", text: "3. Detalhamento diário" },
   ];
-  const days = byDay(doses, true);
-  if (!days.length)
+  const months = monthsBetween(i.from, i.to);
+  const line = (x: ReturnType<typeof summarize>) => [
+    x.expected,
+    x.taken,
+    x.skipped,
+    x.missed,
+    fmtPct(x.adherence),
+  ];
+  const HEAD = ["Previstas", "Tomadas", "Não tomadas", "Sem registro", "Adesão"];
+  blocks.push({ kind: "heading", text: "3. Mês a mês" });
+  if (!doses.length)
     blocks.push({ kind: "text", text: "Nenhuma dose no período e filtros escolhidos." });
-  for (const d of days) {
-    const s = d.summary;
-    blocks.push({
-      kind: "text",
-      text: `${weekday(d.date)}, ${brDate(d.date)} — tomadas ${s.taken} · não tomadas ${s.skipped} · não respondidas ${s.missed}`,
-    });
-    blocks.push({
-      kind: "table",
-      head: DAILY_HEAD,
-      widths: [1.2, 2, 1, 1.6, 1.6, 2.2],
-      rows: d.doses.map((x) => [
-        brDate(x.date),
-        x.asNeeded ? `${x.name} (se precisar)` : x.name,
-        x.dosage,
-        x.asNeeded ? "—" : brTime(x.time),
-        STATE_TEXT[x.state],
-        answerText(x),
-      ]),
-    });
+  else {
+    blocks.push(
+      {
+        kind: "table",
+        head: ["Mês", ...HEAD],
+        widths: [1.9, 1, 1, 1.2, 1.3, 1],
+        rows: months.map((ym) => [
+          monthTitle(ym),
+          ...line(summarize(doses.filter((d) => d.date.startsWith(ym)))),
+        ]),
+      },
+      { kind: "legend", items: MED_LEGEND },
+      { kind: "text", text: BLANK_NOTE },
+    );
+    for (const ym of months)
+      blocks.push({ kind: "subheading", text: monthTitle(ym) }, medMonth(doses, ym, i.from, i.to));
   }
   const meds = byMed(doses.filter((d) => !d.asNeeded));
   blocks.push(
     { kind: "heading", text: "4. Resumo por medicamento" },
     {
       kind: "table",
-      head: ["Medicamento", "Previstas", "Tomadas", "Não tomadas", "Não respondidas", "Adesão"],
-      widths: [2.6, 1, 1, 1.2, 1.4, 1],
+      head: ["Medicamento", ...HEAD],
+      widths: [2.6, 1, 1, 1.2, 1.3, 1],
       rows: meds.map((m) => [
         `${m.name} ${m.dosage}`,
         m.expected,
@@ -123,6 +127,35 @@ export function medReportPdf(i: MedReportInput): Uint8Array {
       ]),
     },
   );
+  // Só o que falhou: o que foi tomado já está no calendário (e a lista inteira, no Excel).
+  const failed = doses.filter((d) => d.state === "skipped" || d.state === "missed");
+  blocks.push(
+    { kind: "heading", text: "5. Doses não tomadas ou sem registro" },
+    { kind: "text", text: "A lista completa, com a hora de cada resposta, está no arquivo Excel." },
+  );
+  if (!failed.length) blocks.push({ kind: "text", text: "Nenhuma. Todas foram tomadas." });
+  for (const ym of months) {
+    const l = failed.filter((d) => d.date.startsWith(ym));
+    if (!l.length) continue;
+    blocks.push(
+      { kind: "subheading", text: `${monthTitle(ym)} (${l.length})` },
+      {
+        kind: "table",
+        head: ["Dia", "Horário", "Medicamento", "Dose", "Situação"],
+        widths: [1.3, 0.9, 2.2, 1.1, 1.5],
+        rows: l
+          .slice()
+          .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))
+          .map((d) => [
+            `${weekday(d.date)}, ${brDate(d.date).slice(0, 5)}`,
+            brTime(d.time),
+            d.name,
+            d.dosage,
+            d.state === "skipped" ? "Não tomou" : "Sem registro",
+          ]),
+      },
+    );
+  }
   return buildPdf(
     {
       title: "Relatório de uso de medicamentos",

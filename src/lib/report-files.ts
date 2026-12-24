@@ -212,8 +212,25 @@ export function buildXlsx(sheets: Sheet[]): Uint8Array {
 
 // ---------- PDF ----------
 
+/** Quadradinho do calendário. Cor com sinal, para também servir impresso em preto e branco. */
+export type GridCell = {
+  c: "green" | "yellow" | "red" | "blue" | "gray" | "white" | "open";
+  mark?: "check" | "minus" | "x" | "up" | "down";
+  text?: string;
+};
+
 export type PdfBlock =
   | { kind: "heading"; text: string }
+  | { kind: "subheading"; text: string }
+  | { kind: "legend"; items: [GridCell, string][] }
+  /** Calendário de um mês: uma linha por item, uma coluna por dia (null = fora do período). */
+  | {
+      kind: "grid";
+      days: { n: number; week: string }[];
+      /** Título da última coluna. */
+      right: string;
+      rows: { label: string; right: string; cells: (GridCell | null)[] }[];
+    }
   | { kind: "text"; text: string }
   | {
       kind: "table";
@@ -306,6 +323,72 @@ export function buildPdf(doc: PdfDoc, now = new Date()): Uint8Array {
   const rect = (x: number, ry: number, w: number, h: number, gray: number) =>
     ops.push(`${gray} g ${x.toFixed(1)} ${ry.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f 0 g`);
 
+  const RGB: Record<GridCell["c"], string> = {
+    green: "0.05 0.45 0.31",
+    yellow: "0.99 0.83 0.2",
+    red: "0.76 0.13 0.13",
+    blue: "0.35 0.42 0.53",
+    gray: "0.9 0.92 0.94",
+    white: "1 1 1",
+    open: "1 1 1",
+  };
+  const cell = (k: GridCell, x: number, ry: number, w: number, h: number) => {
+    const n = (v: number) => v.toFixed(1);
+    ops.push(`${RGB[k.c]} rg ${n(x)} ${n(ry)} ${n(w)} ${n(h)} re f`);
+    if (k.c === "white" || k.c === "open")
+      ops.push(
+        `q 0.4 G 0.7 w ${k.c === "open" ? "[2 1.5] 0 d " : ""}${n(x + 0.4)} ${n(ry + 0.4)} ${n(w - 0.8)} ${n(h - 0.8)} re S Q`,
+      );
+    const dark = k.c === "yellow" || k.c === "white";
+    const cx = x + w / 2;
+    const cy = ry + h / 2;
+    const r = Math.min(w, h) * 0.28;
+    const line = (pts: [number, number][]) =>
+      ops.push(
+        `q ${dark ? "0 G" : "1 G"} 1.4 w 1 J 1 j ${pts.map(([a, b], i) => `${n(cx + a * r)} ${n(cy + b * r)} ${i ? "l" : "m"}`).join(" ")} S Q`,
+      );
+    if (k.mark === "check")
+      line([
+        [-1, 0],
+        [-0.3, -0.8],
+        [1, 0.9],
+      ]);
+    if (k.mark === "minus")
+      line([
+        [-1, 0],
+        [1, 0],
+      ]);
+    if (k.mark === "x") {
+      line([
+        [-0.8, -0.8],
+        [0.8, 0.8],
+      ]);
+      line([
+        [-0.8, 0.8],
+        [0.8, -0.8],
+      ]);
+    }
+    if (k.mark === "up" || k.mark === "down") {
+      const s = k.mark === "up" ? 1 : -1;
+      line([
+        [0, -s],
+        [0, s],
+      ]);
+      line([
+        [-0.8, 0.2 * s],
+        [0, s],
+        [0.8, 0.2 * s],
+      ]);
+    }
+    if (k.text) {
+      const size = Math.min(8.5, h * 0.7);
+      ops.push(
+        `BT ${dark ? "0 g" : "1 g"} /F2 ${size.toFixed(1)} Tf ${n(cx - textWidth(k.text, size) / 2)} ${n(cy - size * 0.35)} Td ${pdfString(k.text)} Tj ET`,
+      );
+    }
+    ops.push("0 g");
+  };
+
   newPage();
   for (const l of wrap(doc.title, 20, CW)) {
     y -= 22;
@@ -321,9 +404,21 @@ export function buildPdf(doc: PdfDoc, now = new Date()): Uint8Array {
   rect(M, y, CW, 1.2, 0.6);
   y -= 8;
 
-  for (const b of doc.blocks) {
+  /** Espaço que o começo do bloco precisa: o título nunca fica sozinho no fim da página. */
+  const need = (i: number): number => {
+    const b = doc.blocks[i];
+    if (!b) return 0;
+    if (b.kind === "heading") return 28 + need(i + 1);
+    if (b.kind === "subheading") return 22 + need(i + 1);
+    if (b.kind === "table")
+      return 24 + Math.max(2, b.rows.length <= 12 ? b.rows.length : 3) * 16 + 8;
+    if (b.kind === "grid") return 24 + Math.max(1, Math.min(b.rows.length, 6)) * 16;
+    if (b.kind === "bars") return 30 + Math.min(b.items.length, 10) * 18;
+    return 18;
+  };
+  for (const [bi, b] of doc.blocks.entries()) {
     if (b.kind === "heading") {
-      ensure(40);
+      ensure(need(bi));
       y -= 24;
       text(b.text, M, 15, true);
       y -= 4;
@@ -333,6 +428,65 @@ export function buildPdf(doc: PdfDoc, now = new Date()): Uint8Array {
         y -= 16;
         text(l, M, 12);
       }
+    } else if (b.kind === "subheading") {
+      ensure(need(bi));
+      y -= 20;
+      text(b.text, M, 12.5, true);
+      y -= 2;
+    } else if (b.kind === "legend") {
+      let x = M;
+      ensure(20);
+      y -= 18;
+      for (const [k, t] of b.items) {
+        const w = 18 + textWidth(t, 10) + 12;
+        if (x > M && x + w > M + CW) {
+          x = M;
+          ensure(18);
+          y -= 16;
+        }
+        cell(k, x, y - 2.5, 12, 12);
+        text(t, x + 16, 10);
+        x += w;
+      }
+      y -= 4;
+    } else if (b.kind === "grid") {
+      const labelW = 112;
+      const rightW = 46;
+      const dw = (CW - labelW - rightW) / 31;
+      const rowH = 16;
+      const head = () => {
+        y -= 11;
+        b.days.forEach((d, i) => {
+          const x = M + labelW + i * dw;
+          text(d.week, x + (dw - textWidth(d.week, 7)) / 2, 7, false, true);
+        });
+        y -= 9;
+        b.days.forEach((d, i) => {
+          const s = String(d.n);
+          text(s, M + labelW + i * dw + (dw - textWidth(s, 7.5)) / 2, 7.5, true);
+        });
+        text(b.right, M + labelW + 31 * dw + 4, 8.5, true);
+        y -= 3;
+      };
+      ensure(need(bi));
+      head();
+      if (!b.rows.length) {
+        y -= 14;
+        text("Nenhum registro neste mês.", M, 10.5, false, true);
+      }
+      for (const r of b.rows) {
+        if (y - rowH < M + 20) {
+          newPage();
+          head();
+        }
+        y -= rowH;
+        text(cut(r.label, 9.5, labelW - 6), M, 9.5, true);
+        r.cells.forEach((k, i) => {
+          if (k) cell(k, M + labelW + i * dw + 0.5, y - 3.5, dw - 1, rowH - 3);
+        });
+        text(cut(r.right, 9, rightW - 2), M + labelW + 31 * dw + 4, 9);
+      }
+      y -= 8;
     } else if (b.kind === "table") {
       const n = Math.max(1, b.head.length);
       const ws = b.widths?.length === n ? b.widths : Array.from({ length: n }, () => 1);
@@ -353,6 +507,8 @@ export function buildPdf(doc: PdfDoc, now = new Date()): Uint8Array {
           ),
         );
       };
+      // Tabela pequena não quebra no meio da página.
+      ensure(need(bi));
       y -= 4;
       row(b.head, true, true);
       if (!b.rows.length) row(["Nenhum registro no período."], false, false);

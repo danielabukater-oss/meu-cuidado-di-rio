@@ -356,11 +356,13 @@ export function symptomReport(
     {
       title: "Intensidade média por dia",
       time: true,
+      screenOnly: true,
       items: daily.map((d) => ({ label: d.label, value: d.avg })),
     },
     {
       title: "Intensidade máxima por dia",
       time: true,
+      screenOnly: true,
       items: daily.map((d) => ({ label: d.label, value: d.max })),
     },
     {

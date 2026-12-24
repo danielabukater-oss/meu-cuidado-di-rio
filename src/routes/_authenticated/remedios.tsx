@@ -29,7 +29,7 @@ import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
 import { DayRow, ROWS } from "@/components/day-rows";
-import { PeriodBar } from "@/components/health-history-ui";
+import { usePeriod } from "@/components/period-picker";
 import { MedTimeline } from "@/components/med-timeline";
 import { timeline } from "@/lib/med-timeline";
 import { StateBadge, useNow } from "@/components/med-ui";
@@ -2063,10 +2063,8 @@ function Historico() {
   // Vazio = todos os remédios.
   const [picked, setPicked] = useState<string[]>([]);
   const [answer, setAnswer] = useState("*");
-  // 0 = datas escolhidas pela pessoa.
-  const [period, setPeriod] = useState(7);
-  const [dates, setDates] = useState({ from: addDays(today, -6), to: today });
-  const { from, to } = period === 0 ? dates : { from: addDays(today, 1 - period), to: today };
+  const range = usePeriod(today, 7);
+  const { from, to } = range;
   const [openDay, setOpenDay] = useState<string | null>(null);
   const [openDose, setOpenDose] = useState<string | null>(null);
   const { meds, doses, allMedications, logs, rows } = useMedsRange(from, to);
@@ -2103,45 +2101,7 @@ function Historico() {
       >
         <div className="space-y-4">
           <section aria-label="O que ver" className="space-y-3 rounded-2xl border-2 bg-card p-3">
-            <PeriodBar days={period} onChange={setPeriod} />
-            <button
-              type="button"
-              aria-pressed={period === 0}
-              onClick={() => {
-                if (period === 0) return setPeriod(7);
-                setDates({ from, to });
-                setPeriod(0);
-              }}
-              className={`${histChip(period === 0)} w-full`}
-            >
-              <CalendarRange className="size-6 shrink-0" aria-hidden /> Escolher datas
-            </button>
-            {period === 0 ? (
-              <div className="grid grid-cols-2 gap-2 letrao:grid-cols-1 [&_input]:px-2 [&_input]:text-base">
-                <Field
-                  id="hist-from"
-                  type="date"
-                  label="De"
-                  value={from}
-                  max={to}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (v) setDates({ from: v, to: v > to ? v : to });
-                  }}
-                />
-                <Field
-                  id="hist-to"
-                  type="date"
-                  label="Até"
-                  value={to}
-                  max={today}
-                  onChange={(e) => {
-                    const v = e.target.value > today ? today : e.target.value;
-                    if (v) setDates({ from: v < from ? v : from, to: v });
-                  }}
-                />
-              </div>
-            ) : null}
+            {range.node}
             <div className="space-y-1">
               <p className="text-base font-bold">Quais remédios? Pode marcar vários</p>
               <div role="group" aria-label="Quais remédios" className="flex flex-wrap gap-2">

@@ -134,8 +134,8 @@ const click = async (el: HTMLElement) => {
 
 /** Item no cartão de resumo da Evolução (não nas linhas de baixo). */
 const inSummary = (name: string) => {
-  const card = screen.queryByRole("region", { name: /^Resumo/ });
-  return card ? within(card).queryByText(name) : null;
+  const cards = screen.queryAllByRole("region", { name: /^(Como se sentiu|Medições)$/ });
+  return cards.map((c) => within(c).queryByText(name)).find(Boolean) ?? null;
 };
 
 describe("Como estou — Se sentindo", () => {

@@ -16,12 +16,14 @@ import {
   ChevronUp,
   Pencil,
   X,
+  CalendarRange,
+  TriangleAlert,
 } from "lucide-react";
 import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
-import { useFirst } from "@/components/compact";
+import { More, useFirst } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import { fillSymptoms, fillVitals, measuredAt, parseStrength, VITAL_RANGE } from "@/lib/voice-fill";
 import { parseMeasure, parsePressure } from "@/lib/voice-tools";
@@ -53,7 +55,6 @@ import {
   historyLines,
   buildSummary,
   inPeriod,
-  periodStart,
   TONE_DOT,
   symptomKeys,
   vitalKeys,
@@ -62,13 +63,10 @@ import {
   type HistFilter,
   normalizePressure,
 } from "@/lib/health-history";
-import {
-  HeightAsk,
-  HistFilterBar,
-  PeriodBar,
-  SummaryCard,
-  VitalLine,
-} from "@/components/health-history-ui";
+import { HeightAsk, HistFilterBar, VitalLine } from "@/components/health-history-ui";
+import { HealthTimeline } from "@/components/health-timeline";
+import { usePeriod } from "@/components/period-picker";
+import { healthTimeline } from "@/lib/health-timeline";
 import { ALERT, FACTORS, REGIONS, SYMPTOMS, SYM_NAMES } from "@/lib/symptom-options";
 import {
   AGO,
@@ -872,12 +870,12 @@ function WhenPicker({ when, onChange, at }: { when: When; onChange: (w: When) =>
 
 function Historico() {
   const today = dayKey(new Date());
-  const [days, setDays] = useState(30);
+  const range = usePeriod(today, 30);
+  const { from, to } = range;
   const [f, setF] = useState<HistFilter>({ cat: "tudo", keys: [] });
   const [openKey, setOpenKey] = useState<string | null>(null);
   const health = useHealthProfile();
   const height = health.height;
-  const from = periodStart(today, days);
   // Um dia de folga (fuso); o corte certo é feito pelo dia local.
   const gte = `${addDays(from, -1)}T00:00`;
   const sym = useList<SymptomRow>("symptom_logs", {
@@ -896,22 +894,31 @@ function Historico() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const allSym = useMemo(
-    () => inPeriod(normalizeRows(sym.data ?? []), from, today, (r) => r.logged_at),
-    [sym.data, from, today],
+    () => inPeriod(normalizeRows(sym.data ?? []), from, to, (r) => r.logged_at),
+    [sym.data, from, to],
   );
   const allVit = useMemo(
-    () => inPeriod(vit.data ?? [], from, today, (r) => r.medido_em),
-    [vit.data, from, today],
+    () => inPeriod(vit.data ?? [], from, to, (r) => r.medido_em),
+    [vit.data, from, to],
   );
   const vitErr = vit.error && isMissing(vit.error) ? null : vit.error;
   const symChips = symptomKeys(allSym).map((k) => ({ key: k, label: k }));
   const vitChips = vitalKeys(allVit).map((k) => ({ key: k, label: VITAL_NAMES[k] }));
   const fSym = filterSym(allSym, f);
   const fVit = filterVit(allVit, f);
-  const summary = buildSummary(fSym, fVit, f, days, height);
+  // Cada grupo com todos os detalhes: eles só aparecem ao tocar na faixa.
+  const parts = (f.cat === "tudo" ? (["sentir", "medir"] as const) : [f.cat]).flatMap((cat) => {
+    const x = buildSummary(fSym, fVit, { cat, keys: f.keys }, range.days, height);
+    return x ? [x] : [];
+  });
+  const attention = parts.flatMap((x) => x.attention);
+  const noted = new Set([
+    ...fSym.map((r) => dayKey(new Date(r.logged_at))),
+    ...fVit.map((r) => dayKey(new Date(r.medido_em))),
+  ]).size;
+  const chart = healthTimeline(fSym, fVit, from, to, height);
   const lines = historyLines(groupEntries(fSym), fVit, height);
   const [first, more] = useFirst(lines, 4);
-  const oneVital = f.cat === "medir" && f.keys.length === 1 ? (f.keys[0] as VitalKind) : null;
   const unitOf = (k: VitalKind) => VITAL_FORM.find((x) => x.k === k)?.unit ?? "";
   // Só em Medições, para não alongar o resumo geral.
   const needHeight = !height && f.cat === "medir" && fVit.some((r) => r.tipo === "peso");
@@ -931,7 +938,7 @@ function Historico() {
   return (
     <div className="space-y-4">
       <section className="space-y-3 rounded-2xl border-2 bg-card p-3">
-        <PeriodBar days={days} onChange={setDays} />
+        {range.node}
         <HistFilterBar f={f} onChange={setF} symptoms={symChips} vitals={vitChips} />
       </section>
 
@@ -941,26 +948,56 @@ function Historico() {
         <div className="space-y-4">
           {msg ? <Success>{msg}</Success> : null}
 
-          {summary ? (
-            <SummaryCard
-              s={summary}
-              note={NOT_DIAGNOSIS}
-              onOpen={f.cat === "tudo" ? (cat) => setF({ cat, keys: [] }) : undefined}
-            />
+          {parts.length ? (
+            <section
+              aria-label="Resumo"
+              aria-live="polite"
+              className="mod-tint space-y-2 rounded-2xl p-3"
+            >
+              <p className="text-xl font-bold">
+                Anotou em {noted} {noted === 1 ? "dia" : "dias"}
+              </p>
+              {attention.length ? (
+                <p className="flex gap-2 text-base">
+                  <TriangleAlert
+                    className="mt-0.5 size-5 shrink-0 text-destructive"
+                    aria-label="Atenção"
+                  />
+                  <span>{attention.slice(0, 4).join(" · ")}</span>
+                </p>
+              ) : null}
+            </section>
           ) : null}
+
+          {parts.flatMap((x) =>
+            x.blocks.map((b) => (
+              <HealthTimeline
+                key={b.cat}
+                block={b}
+                rows={chart.rows}
+                step={chart.step}
+                detail={(k) =>
+                  b.cat === "medir" ? (
+                    <VitalLine
+                      title={VITAL_NAMES[k as VitalKind]}
+                      unit={unitOf(k as VitalKind)}
+                      data={vitalSeries(fVit, k as VitalKind)}
+                    />
+                  ) : null
+                }
+              />
+            )),
+          )}
+          {parts.length ? <p className="text-base">{NOT_DIAGNOSIS}</p> : null}
 
           {needHeight ? <HeightAsk onSave={(cm) => void health.saveHeight(cm)} /> : null}
 
-          {oneVital ? (
-            <VitalLine
-              title={VITAL_NAMES[oneVital]}
-              unit={unitOf(oneVital)}
-              data={vitalSeries(fVit, oneVital)}
-            />
-          ) : null}
-
           {lines.length ? (
-            <>
+            <More
+              title="Ver dia a dia"
+              sub="Para ler, corrigir ou apagar"
+              icon={<CalendarRange className="size-7 shrink-0" aria-hidden />}
+            >
               <ul className="space-y-2" aria-label="Registros do mais novo ao mais antigo">
                 {first.map((l) => {
                   const open = openKey === l.key;
@@ -1060,7 +1097,7 @@ function Historico() {
                 })}
               </ul>
               {more}
-            </>
+            </More>
           ) : (
             <p className="text-xl">Nenhuma anotação neste período.</p>
           )}

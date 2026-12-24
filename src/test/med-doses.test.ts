@@ -171,12 +171,14 @@ describe("relatório para o médico", () => {
     expect(pdf.startsWith("%PDF-1.4")).toBe(true);
     expect(pdf).toContain("Paciente: Maria Silva");
     expect(pdf).toContain("Resumo por medicamento");
-    expect(pdf).toContain("Hor\\341rio previsto");
+    // Mês a mês, com o que não foi tomado separado do que ficou sem registro.
+    expect(pdf).toContain("M\\352s a m\\352s");
+    expect(pdf).toContain("Sem registro \\(ningu\\351m respondeu\\)");
     const xlsx = medReportXlsx(input);
     expect(xlsx[0]).toBe(0x50); // ZIP
     const txt = medReportText(input);
     expect(txt).toContain("Não tomadas (a pessoa informou): 1");
-    expect(txt).toContain("Não respondidas (sem confirmação): 1");
+    expect(txt).toContain("Sem registro (ninguém respondeu): 1");
     expect(txt).toContain("Adesão (tomadas ÷ previstas): 33,3%");
   });
 });

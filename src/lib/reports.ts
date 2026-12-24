@@ -23,7 +23,17 @@ import {
   visitStatus,
   type Appt,
 } from "@/lib/appointments";
-import { buildPdf, buildXlsx, type PdfBlock, type Sheet } from "@/lib/report-files";
+import {
+  BLANK_NOTE,
+  HEALTH_LEGEND,
+  HEALTH_NOTE,
+  healthMonth,
+  monthTitle,
+  monthsBetween,
+  vitalMonths,
+} from "@/lib/month-grid";
+import type { VitalReading } from "@/lib/native-health";
+import { buildPdf, buildXlsx, type Cell, type PdfBlock, type Sheet } from "@/lib/report-files";
 import { ACTS, actOf, actStatus, actSummary, parseActPlace } from "@/lib/activities";
 
 export type AreaKey = "remedios" | "como" | "consultas" | "atividades" | "familia";
@@ -48,6 +58,8 @@ export type Chart = {
   /** true = linha do tempo (dia/semana/mês); senão, comparação entre itens. */
   time?: boolean;
   unit?: string;
+  /** Só na tela: no PDF, o calendário do mês já mostra isso. */
+  screenOnly?: boolean;
   items: { label: string; value: number }[];
 };
 
@@ -60,6 +72,7 @@ export type Report = {
   charts: Chart[];
   sheets: Sheet[];
   /** Blocos extras do PDF (tabelas), depois do resumo e dos gráficos. */
+  months?: PdfBlock[];
   tables: { heading: string; head: string[]; rows: (string | number | null)[][] }[];
 };
 
@@ -118,10 +131,13 @@ function bucketize(
     b.sum += p.value;
     b.n += 1;
   }
-  return buckets.map((b) => ({
-    label: b.label,
-    value: mode === "avg" ? (b.n ? Math.round((b.sum / b.n) * 10) / 10 : 0) : b.sum,
-  }));
+  // Média de dia sem medição não é zero: fica fora do gráfico.
+  return buckets
+    .filter((b) => mode === "sum" || b.n)
+    .map((b) => ({
+      label: b.label,
+      value: mode === "avg" ? (b.n ? Math.round((b.sum / b.n) * 10) / 10 : 0) : b.sum,
+    }));
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -299,6 +315,7 @@ export function healthReport(
     {
       title: "Sintomas anotados",
       time: true,
+      screenOnly: true,
       items: bucketize(
         real.map((s) => ({ at: new Date(s.logged_at), value: 1 })),
         days,
@@ -322,13 +339,14 @@ export function healthReport(
     vitalSummary.push(
       k === "pressao" && avg2.length
         ? `${name}: média ${Math.round(avg)}/${Math.round(avg2.reduce((a, v) => a + (v.valor2 ?? 0), 0) / avg2.length)} ${unit} (${list.length} medições).`
-        : `${name}: média ${Math.round(avg * 10) / 10} ${unit} (${list.length} medições).`,
+        : `${name}: média ${String(Math.round(avg * 10) / 10).replace(".", ",")} ${unit} (${list.length} medições).`,
     );
     if (k === "pressao" || k === "glicemia")
       charts.push({
         title: `${name} (média${k === "pressao" ? " da máxima" : ""})`,
         unit: ` ${unit}`,
         time: true,
+        screenOnly: true,
         items: bucketize(
           list.map((v) => ({ at: new Date(v.medido_em), value: v.valor })),
           days,
@@ -359,8 +377,30 @@ export function healthReport(
       v.valor2 != null ? `${v.valor}/${v.valor2}` : v.valor,
       v.unidade,
     ]);
+  const from = dKey(new Date(now.getTime() - (days - 1) * DAY));
+  const months = monthsBetween(from, dKey(now));
+  const byMonth = vitalMonths(vit as unknown as VitalReading[], months);
   return {
     area: "como",
+    months: [
+      { kind: "legend", items: HEALTH_LEGEND },
+      { kind: "text", text: `${HEALTH_NOTE} ${BLANK_NOTE}` },
+      ...months.flatMap((ym): PdfBlock[] => [
+        { kind: "subheading", text: monthTitle(ym) },
+        healthMonth(sym, vit as unknown as VitalReading[], ym, from, dKey(now)),
+      ]),
+      ...(byMonth.length
+        ? ([
+            { kind: "heading", text: "Medições por mês" },
+            {
+              kind: "table",
+              head: ["Mês", "Medição", "Quantas", "Média", "Menor", "Maior"],
+              widths: [1.6, 1.7, 0.9, 1, 1, 1],
+              rows: byMonth,
+            },
+          ] satisfies PdfBlock[])
+        : []),
+    ],
     title: "Relatório: como estou",
     period: periodText(days, now),
     summary: [
@@ -790,12 +830,26 @@ export function fileBase(r: Report, person: string | undefined, now = new Date()
     .join("-");
 }
 
+/** Listas por data ("23/12/2026" na 1ª coluna): separa por mês, na ordem em que já estão. */
+function splitMonths(rows: Cell[][]): { title: string; rows: Cell[][] }[] {
+  const out: { title: string; rows: Cell[][] }[] = [];
+  for (const row of rows) {
+    const m = /^\d{2}\/(\d{2})\/(\d{4})$/.exec(String(row[0] ?? ""));
+    const title = m ? monthTitle(`${m[2]}-${m[1]}`) : "";
+    const last = out[out.length - 1];
+    if (last?.title === title) last.rows.push(row);
+    else out.push({ title, rows: [row] });
+  }
+  return out.length ? out : [{ title: "", rows: [] }];
+}
+
 export function reportPdf(r: Report, person: string | undefined, now = new Date()): Uint8Array {
   const blocks: PdfBlock[] = [
     { kind: "heading", text: "Resumo" },
     ...r.summary.map((t) => ({ kind: "text" as const, text: `• ${t}` })),
+    ...(r.months?.length ? [{ kind: "heading" as const, text: "Mês a mês" }, ...r.months] : []),
     ...r.charts
-      .filter((c) => c.items.length)
+      .filter((c) => c.items.length && !c.screenOnly)
       .map((c) => ({
         kind: "bars" as const,
         title: c.title,
@@ -804,7 +858,12 @@ export function reportPdf(r: Report, person: string | undefined, now = new Date(
       })),
     ...r.tables.flatMap((t) => [
       { kind: "heading" as const, text: t.heading },
-      { kind: "table" as const, head: t.head, rows: t.rows },
+      ...splitMonths(t.rows).flatMap((m): PdfBlock[] => [
+        ...(m.title
+          ? [{ kind: "subheading" as const, text: `${m.title} (${m.rows.length})` }]
+          : []),
+        { kind: "table", head: t.head, rows: m.rows },
+      ]),
     ]),
   ];
   return buildPdf(
