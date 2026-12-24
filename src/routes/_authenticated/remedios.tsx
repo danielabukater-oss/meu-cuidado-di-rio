@@ -28,7 +28,10 @@ import { Loading, BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/
 import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
-import { DayRow, Pick, ROWS } from "@/components/day-rows";
+import { DayRow, ROWS } from "@/components/day-rows";
+import { PeriodBar } from "@/components/health-history-ui";
+import { MedTimeline } from "@/components/med-timeline";
+import { timeline } from "@/lib/med-timeline";
 import { StateBadge, useNow } from "@/components/med-ui";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import {
@@ -2045,49 +2048,46 @@ function DoseLine({
   );
 }
 
-const PERIODS = [
-  { key: "1", label: "Hoje" },
-  { key: "7", label: "7 dias" },
-  { key: "15", label: "15 dias" },
-  { key: "30", label: "30 dias" },
-  { key: "60", label: "60 dias" },
-  { key: "90", label: "90 dias" },
-  { key: "datas", label: "Escolher datas" },
-];
 const ANSWERS: { key: string; label: string; states: DoseState[] }[] = [
-  { key: "tomei", label: "✅ Tomei", states: ["taken"] },
-  { key: "nao", label: "❌ Não tomei", states: ["skipped"] },
-  { key: "sem", label: "⚠️ Sem resposta", states: ["missed", "pending"] },
+  { key: "*", label: "Tudo", states: [] },
+  { key: "nao", label: "Não tomei", states: ["skipped"] },
+  { key: "sem", label: "Sem resposta", states: ["missed", "pending"] },
 ];
+const histChip = (on: boolean) =>
+  `press flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border-2 px-3 text-lg font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card"}`;
 
-/** Três filtros à vista, um independente do outro, e um dia por linha (abre no toque). */
+/** Filtros no padrão da Evolução (dias, datas, vários remédios), gráfico no tempo e um dia por linha. */
 function Historico() {
   const now = useNow();
   const today = dayKey(now);
-  const [med, setMed] = useState("*");
+  // Vazio = todos os remédios.
+  const [picked, setPicked] = useState<string[]>([]);
   const [answer, setAnswer] = useState("*");
-  const [period, setPeriod] = useState("7");
+  // 0 = datas escolhidas pela pessoa.
+  const [period, setPeriod] = useState(7);
   const [dates, setDates] = useState({ from: addDays(today, -6), to: today });
-  const { from, to } =
-    period === "datas" ? dates : { from: addDays(today, 1 - Number(period)), to: today };
+  const { from, to } = period === 0 ? dates : { from: addDays(today, 1 - period), to: today };
   const [openDay, setOpenDay] = useState<string | null>(null);
   const [openDose, setOpenDose] = useState<string | null>(null);
   const { meds, doses, allMedications, logs, rows } = useMedsRange(from, to);
   const changes = useDoseChanges(from);
   const flow = useAnswerFlow(logs);
   const apagarDose = useDoseDelete();
-  const ofMed = useMemo(
-    () =>
-      filterDoses(
-        buildDoses(allMedications, logs, from, to, now).filter((d) => !d.future),
-        { medIds: med === "*" ? [] : [med] },
-      ),
-    [allMedications, logs, from, to, med, now],
+  const every = useMemo(
+    () => buildDoses(allMedications, logs, from, to, now).filter((d) => !d.future),
+    [allMedications, logs, from, to, now],
   );
+  // Remédio parado só aparece para escolher se tem dose neste período.
+  const options = rows.filter(
+    (m) => m.active || picked.includes(m.id) || every.some((d) => d.medId === m.id),
+  );
+  const ofMed = useMemo(() => filterDoses(every, { medIds: picked }), [every, picked]);
+  const chart = useMemo(() => timeline(ofMed, from, to), [ofMed, from, to]);
   const days = byDay(
     filterDoses(ofMed, { states: ANSWERS.find((x) => x.key === answer)?.states ?? [] }),
   );
-  const [first, more] = useFirst(days, 7);
+  const [first, more] = useFirst(days, 3);
+  const [shownMeds, moreMeds] = useFirst(options, 6);
   // O resumo não muda com o filtro de resposta: "tomou 5 de 5" enganaria.
   const total = summarize(ofMed);
   const count = [
@@ -2102,35 +2102,22 @@ function Historico() {
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 letrao:grid-cols-1">
-            <div className="col-span-full">
-              <Pick
-                label="Remédio"
-                all="Todos"
-                value={med}
-                options={rows.map((r) => ({ key: r.id, label: r.name }))}
-                onChange={setMed}
-              />
-            </div>
-            <Pick
-              label="Período"
-              value={period}
-              empty="7"
-              options={PERIODS}
-              onChange={(v) => {
-                if (v === "datas") setDates({ from, to });
-                setPeriod(v);
+          <section aria-label="O que ver" className="space-y-3 rounded-2xl border-2 bg-card p-3">
+            <PeriodBar days={period} onChange={setPeriod} />
+            <button
+              type="button"
+              aria-pressed={period === 0}
+              onClick={() => {
+                if (period === 0) return setPeriod(7);
+                setDates({ from, to });
+                setPeriod(0);
               }}
-            />
-            <Pick
-              label="Resposta"
-              all="Todas"
-              value={answer}
-              options={ANSWERS}
-              onChange={setAnswer}
-            />
-            {period === "datas" ? (
-              <>
+              className={`${histChip(period === 0)} w-full`}
+            >
+              <CalendarRange className="size-6 shrink-0" aria-hidden /> Escolher datas
+            </button>
+            {period === 0 ? (
+              <div className="grid grid-cols-2 gap-2 letrao:grid-cols-1 [&_input]:px-2 [&_input]:text-base">
                 <Field
                   id="hist-from"
                   type="date"
@@ -2153,9 +2140,43 @@ function Historico() {
                     if (v) setDates({ from: v < from ? v : from, to: v });
                   }}
                 />
-              </>
+              </div>
             ) : null}
-          </div>
+            <div className="space-y-1">
+              <p className="text-base font-bold">Quais remédios? Pode marcar vários</p>
+              <div role="group" aria-label="Quais remédios" className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={!picked.length}
+                  className={histChip(!picked.length)}
+                  onClick={() => setPicked([])}
+                >
+                  Todos
+                </button>
+                {shownMeds.map((m) => {
+                  const on = picked.includes(m.id);
+                  const twin = options.some((x) => x.id !== m.id && x.name === m.name);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      aria-pressed={on}
+                      className={histChip(on)}
+                      onClick={() =>
+                        setPicked(on ? picked.filter((x) => x !== m.id) : [...picked, m.id])
+                      }
+                    >
+                      {on ? <Check className="size-5 shrink-0" aria-hidden /> : null}
+                      <span className="min-w-0 break-words">
+                        {twin ? `${m.name} ${m.dosage}` : m.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {moreMeds}
+            </div>
+          </section>
           {total.expected ? (
             <section aria-label="Resumo" className="mod-tint space-y-2 rounded-2xl p-3">
               <p className="text-xl font-bold">
@@ -2177,83 +2198,111 @@ function Historico() {
               <ErrorBox>{flow.msg.t}</ErrorBox>
             )
           ) : null}
-          {days.length === 0 ? (
-            <p className="text-xl">Nada encontrado. Mude um dos filtros acima.</p>
-          ) : (
-            <ul className={ROWS} aria-label="Dias">
-              {first.map((day) => {
-                const n = (...s: DoseState[]) =>
-                  day.doses.filter((d) => s.includes(d.state)).length;
-                const left = n("missed", "pending");
-                const icon = left
-                  ? day.date === today
-                    ? "pending"
-                    : "missed"
-                  : n("skipped")
-                    ? "skipped"
-                    : "taken";
-                return (
-                  <DayRow
-                    key={day.date}
-                    at={parseDay(day.date)}
-                    title={dayTitle(day.date, today).split(",")[0]}
-                    sub={
-                      answer === "*"
-                        ? `Tomou ${n("taken")} de ${day.doses.length}`
-                        : `${day.doses.length} ${day.doses.length === 1 ? "dose" : "doses"}`
-                    }
-                    strong={day.date === today}
-                    mark={
-                      <span
-                        role="img"
-                        aria-label={
-                          left
-                            ? `${left} sem resposta`
-                            : icon === "taken"
-                              ? "Tomou tudo"
-                              : "Não tomou tudo"
-                        }
-                        className="text-xl leading-none"
-                      >
-                        {STATE_ICON[icon]}
-                      </span>
-                    }
-                    open={openDay === day.date}
-                    onToggle={() => setOpenDay(openDay === day.date ? null : day.date)}
+          <MedTimeline t={chart} />
+          {ofMed.length ? (
+            <More
+              title="Ver dia a dia"
+              sub="Para responder ou corrigir"
+              icon={<CalendarRange className="size-7 shrink-0" aria-hidden />}
+            >
+              <div
+                role="group"
+                aria-label="O que mostrar"
+                className="grid grid-cols-3 gap-2 letrao:grid-cols-1"
+              >
+                {ANSWERS.map((x) => (
+                  <button
+                    key={x.key}
+                    type="button"
+                    aria-pressed={answer === x.key}
+                    className={`${histChip(answer === x.key)} !px-1 !text-base`}
+                    onClick={() => setAnswer(x.key)}
                   >
-                    <ul className="divide-y-2 border-t-2">
-                      {day.doses.map((d) => (
-                        <DoseLine
-                          key={d.key}
-                          d={d}
-                          busy={flow.isBusy(d.key)}
-                          open={openDose === d.key}
-                          onToggle={() => setOpenDose(openDose === d.key ? null : d.key)}
-                          changes={changes.data.filter(
-                            (c) =>
-                              c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
-                          )}
-                          onAnswer={(x, a) => {
-                            void flow.run([x], a, today);
-                            setOpenDose(null);
-                          }}
-                          onDelete={(x) =>
-                            apagarDose({
-                              medicationId: x.medId,
-                              scheduledFor: x.scheduledFor,
-                              prev: x.state,
-                              pills: x.pills,
-                            })
-                          }
-                        />
-                      ))}
-                    </ul>
-                  </DayRow>
-                );
-              })}
-            </ul>
+                    {x.label}
+                  </button>
+                ))}
+              </div>
+              {days.length === 0 ? (
+                <p className="text-xl">Nenhum dia com essa resposta.</p>
+              ) : (
+                <ul className={ROWS} aria-label="Dias">
+                  {first.map((day) => {
+                    const n = (...s: DoseState[]) =>
+                      day.doses.filter((d) => s.includes(d.state)).length;
+                    const left = n("missed", "pending");
+                    const icon = left
+                      ? day.date === today
+                        ? "pending"
+                        : "missed"
+                      : n("skipped")
+                        ? "skipped"
+                        : "taken";
+                    return (
+                      <DayRow
+                        key={day.date}
+                        at={parseDay(day.date)}
+                        title={dayTitle(day.date, today).split(",")[0]}
+                        sub={
+                          answer === "*"
+                            ? `Tomou ${n("taken")} de ${day.doses.length}`
+                            : `${day.doses.length} ${day.doses.length === 1 ? "dose" : "doses"}`
+                        }
+                        strong={day.date === today}
+                        mark={
+                          <span
+                            role="img"
+                            aria-label={
+                              left
+                                ? `${left} sem resposta`
+                                : icon === "taken"
+                                  ? "Tomou tudo"
+                                  : "Não tomou tudo"
+                            }
+                            className="text-xl leading-none"
+                          >
+                            {STATE_ICON[icon]}
+                          </span>
+                        }
+                        open={openDay === day.date}
+                        onToggle={() => setOpenDay(openDay === day.date ? null : day.date)}
+                      >
+                        <ul className="divide-y-2 border-t-2">
+                          {day.doses.map((d) => (
+                            <DoseLine
+                              key={d.key}
+                              d={d}
+                              busy={flow.isBusy(d.key)}
+                              open={openDose === d.key}
+                              onToggle={() => setOpenDose(openDose === d.key ? null : d.key)}
+                              changes={changes.data.filter(
+                                (c) =>
+                                  c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
+                              )}
+                              onAnswer={(x, a) => {
+                                void flow.run([x], a, today);
+                                setOpenDose(null);
+                              }}
+                              onDelete={(x) =>
+                                apagarDose({
+                                  medicationId: x.medId,
+                                  scheduledFor: x.scheduledFor,
+                                  prev: x.state,
+                                  pills: x.pills,
+                                })
+                              }
+                            />
+                          ))}
+                        </ul>
+                      </DayRow>
+                    );
+                  })}
+                </ul>
+              )}
+              {more}
+            </More>
+          ) : (
+            <p className="text-xl">Nenhum remédio neste período. Mude uma das escolhas acima.</p>
           )}
-          {more}
         </div>
       </DataState>
     </Screen>

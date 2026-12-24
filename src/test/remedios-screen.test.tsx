@@ -228,8 +228,9 @@ describe("Remédios — outras abas", () => {
     await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
     // Filtros à vista e independentes.
-    for (const l of ["Remédio", "Período", "Resposta"])
-      expect(screen.getByLabelText(l)).toBeTruthy();
+    for (const l of ["Período", "Quais remédios", "O que mostrar"])
+      expect(screen.getByRole("group", { name: l })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Ao longo do tempo" })).toBeTruthy();
     expect(screen.getAllByRole("img", { name: "Tomado" }).length).toBeGreaterThan(0);
     cleanup();
 
