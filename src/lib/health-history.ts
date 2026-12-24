@@ -22,6 +22,11 @@ export const VITAL_NAMES: Record<VitalKind, string> = {
   peso: "Peso",
   passos: "Passos",
   sono: "Sono",
+  altura: "Altura",
+  gordura: "Gordura corporal",
+  distancia: "Distância",
+  calorias: "Calorias gastas",
+  atividade: "Atividade física",
 };
 
 const localDay = (iso: string) => dayKey(new Date(iso));

@@ -42,6 +42,10 @@ jobs:
           </resources>
           EOF
           npx cap sync android
+          cp android/app/src/main/AndroidManifest.xml /tmp/manifesto-original.xml
+          node scripts/android/permissoes.mjs
+          # Cada versão gerada tem um número maior que a anterior
+          sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"1.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
 
       - name: Compilar APK
         working-directory: android
@@ -52,3 +56,56 @@ jobs:
           name: cuidar-mais-android
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      # Segundo app, só para o teste: faz o papel de outro app de saúde do celular.
+      - name: Compilar o outro app de teste
+        run: |
+          mkdir -p teste && cp android/app/build/outputs/apk/debug/app-debug.apk teste/cuidar.apk
+          cp /tmp/manifesto-original.xml android/app/src/main/AndroidManifest.xml
+          sed -i 's/applicationId = "[^"]*"/applicationId = "br.teste.outroapp"/; s/applicationId "[^"]*"/applicationId "br.teste.outroapp"/' android/app/build.gradle
+          (cd android && ./gradlew assembleDebug --no-daemon)
+          cp android/app/build/outputs/apk/debug/app-debug.apk teste/outro.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apps-do-teste
+          path: teste
+          retention-days: 3
+
+  # Instala o app num Android de teste e troca medições de verdade com o Health Connect.
+  teste:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: apps-do-teste
+      - name: Preparar as regras de troca
+        run: |
+          bun install --frozen-lockfile
+          bun build scripts/android/troca.entry.ts --target=browser --format=iife --outfile=scripts/android/troca.js
+      - name: Permitir emulador rápido
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Trocar com o Health Connect
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/android/teste.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas-do-teste
+          path: tela-*.png
+          if-no-files-found: ignore

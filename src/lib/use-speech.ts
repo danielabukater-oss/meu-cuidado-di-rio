@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { hasNative, NativeRecognition, speakNative, stopSpeakNative } from "@/lib/native-app";
 import { SpeechSession, type Recognition } from "@/lib/speech-session";
 
 // Reconhecimento de voz grátis do navegador (Web Speech API, pt-BR).
@@ -8,6 +9,7 @@ import { SpeechSession, type Recognition } from "@/lib/speech-session";
 
 function getCtor(): (new () => Recognition) | undefined {
   if (typeof window === "undefined") return undefined;
+  if (hasNative("SpeechRecognition")) return NativeRecognition;
   const w = window as unknown as {
     SpeechRecognition?: new () => Recognition;
     webkitSpeechRecognition?: new () => Recognition;
@@ -103,6 +105,12 @@ let turn = 0;
  */
 export function speak(text: string, onEnd?: () => void) {
   const mine = ++turn;
+  if (hasNative("TextToSpeech")) {
+    void speakNative(text).then(() => {
+      if (mine === turn) onEnd?.();
+    });
+    return;
+  }
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     onEnd?.();
     return;
@@ -135,5 +143,6 @@ export function speak(text: string, onEnd?: () => void) {
 /** Para a fala em andamento (ao sair do assistente ou abrir o microfone). */
 export function stopSpeaking() {
   turn++;
+  if (hasNative("TextToSpeech")) return stopSpeakNative();
   if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
 }

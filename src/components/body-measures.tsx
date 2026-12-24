@@ -4,6 +4,7 @@ import { BigButton, ErrorBox, Success } from "@/components/big-ui";
 import { useList, useSave } from "@/lib/db";
 import { useHealthProfile } from "@/lib/health-profile";
 import { assessVital, bmi, parseHeight, TONE_DOT } from "@/lib/health-history";
+import { syncSoon } from "@/lib/health-link";
 import { logEvent } from "@/lib/logger";
 import type { VitalReading } from "@/lib/native-health";
 
@@ -52,6 +53,7 @@ export function BodyMeasures() {
           medido_em: new Date().toISOString(),
           origem: "manual",
         });
+      syncSoon();
       void logEvent("info", "Ação: peso/altura salvos no perfil");
       setMsg({ ok: true, t: "Salvo!" });
       setEditing(false);

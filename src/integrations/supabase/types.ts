@@ -554,6 +554,10 @@ export type Database = {
       }
       vital_signs: {
         Row: {
+          aparelho: string | null
+          detalhe: string | null
+          fim: string | null
+          fonte: string | null
           id: string
           id_externo: string | null
           medido_em: string
@@ -568,6 +572,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          aparelho?: string | null
+          detalhe?: string | null
+          fim?: string | null
+          fonte?: string | null
           id?: string
           id_externo?: string | null
           medido_em?: string
@@ -581,6 +589,10 @@ export type Database = {
           valor2?: number | null
         }
         Update: {
+          aparelho?: string | null
+          detalhe?: string | null
+          fim?: string | null
+          fonte?: string | null
           id?: string
           id_externo?: string | null
           medido_em?: string

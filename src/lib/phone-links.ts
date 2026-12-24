@@ -1,5 +1,7 @@
 // Integração gratuita com o celular: WhatsApp (wa.me), ligação (tel:) e calendário (.ics).
 
+import { hasNative, shareNative } from "@/lib/native-app";
+
 /** Deixa só dígitos e garante o código do Brasil (55). */
 export function toE164BR(phone: string): string {
   const d = phone.replace(/\D/g, "");
@@ -92,6 +94,10 @@ export function buildIcs(events: IcsEvent[], now = new Date()): string {
 
 /** Baixa/abre o .ics: no celular abre direto o app de calendário. */
 export function downloadIcs(filename: string, ics: string) {
+  if (hasNative("Share"))
+    return void shareNative(ics, filename.endsWith(".ics") ? filename : `${filename}.ics`).catch(
+      () => undefined,
+    );
   const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

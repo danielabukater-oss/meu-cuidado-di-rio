@@ -34,3 +34,4 @@ dist-ssr
 # Projetos nativos gerados pelo Capacitor no GitHub Actions
 /android
 /ios
+scripts/android/troca.js

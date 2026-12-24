@@ -1,4 +1,5 @@
 // Enviar ou baixar um arquivo gerado no celular (PDF ou Excel). Custo zero.
+import { hasNative, shareNative } from "@/lib/native-app";
 import { whatsappLink } from "@/lib/phone-links";
 
 export const MIME = {
@@ -7,6 +8,7 @@ export const MIME = {
 } as const;
 
 export function downloadBytes(bytes: Uint8Array, name: string, mime: string) {
+  if (hasNative("Share")) return void shareNative(bytes, name).catch(() => undefined);
   const blob = new Blob([bytes as BlobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -53,6 +55,7 @@ export async function shareToWhatsApp(
   mime: string,
   text: string,
 ): Promise<"shared" | "cancelled" | "fallback" | "tap"> {
+  if (hasNative("Share")) return shareNative(bytes, name);
   let file: File | null = null;
   try {
     file = new File([bytes as BlobPart], name, { type: mime });
@@ -87,6 +90,7 @@ export async function shareFile(
   subject: string,
   text: string,
 ): Promise<"shared" | "cancelled" | "fallback"> {
+  if (hasNative("Share")) return shareNative(bytes, name, subject);
   try {
     const file = new File([bytes as BlobPart], name, { type: mime });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };

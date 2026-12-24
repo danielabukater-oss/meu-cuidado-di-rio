@@ -1,41 +1,104 @@
 // Ponte com a saúde do celular: Apple Saúde (HealthKit) no iPhone e Health Connect no Android.
-// Só funciona dentro do app nativo (Capacitor). No navegador/PWA tudo responde "indisponível".
-// Sincroniza nos DOIS sentidos: lê medições do celular e grava as medições feitas no Cuidar+.
+// Só funciona dentro do app baixado (Capacitor). No navegador/PWA tudo responde "indisponível".
+// Aqui ficam os tipos e o acesso ao celular; as regras de troca estão em health-sync.ts.
 
 import { Capacitor } from "@capacitor/core";
-import type { HealthDataType, HealthSample } from "@capgo/capacitor-health";
+import type { HealthDataType, HealthPlugin } from "@capgo/capacitor-health";
 
 export type VitalKind =
-  "pressao" | "glicemia" | "batimentos" | "saturacao" | "temperatura" | "peso" | "passos" | "sono";
+  | "pressao"
+  | "glicemia"
+  | "batimentos"
+  | "saturacao"
+  | "temperatura"
+  | "peso"
+  | "altura"
+  | "gordura"
+  | "passos"
+  | "distancia"
+  | "calorias"
+  | "sono"
+  | "atividade";
 
-/** Formato único das medições no Cuidar+ (o mesmo da futura tabela de sinais vitais). */
+/** Formato único das medições no Cuidar+ (tabela vital_signs). */
 export type VitalReading = {
   tipo: VitalKind;
-  valor: number; // pressão: sistólica
-  valor2?: number; // pressão: diastólica
+  valor: number; // pressão: máxima; sono e atividade: minutos
+  valor2?: number; // pressão: mínima
   unidade: string;
-  medido_em: string; // ISO
+  medido_em: string; // ISO, a data e hora do registro original
   origem: "manual" | "apple_health" | "health_connect";
   id_externo?: string; // id no app de saúde, evita duplicar
+  /** App ou aparelho de onde veio: "Samsung Health", "Apple Watch de Ana". */
+  fonte?: string | null;
+  /** Tipo de aparelho, quando o celular informa: watch, phone, scale... */
+  aparelho?: string | null;
+  detalhe?: string | null;
+  fim?: string | null;
 };
 
-const MAP: Record<
+/**
+ * Como cada indicador é lido: "sample" = medição por medição; "day" = um resumo por dia (o relógio
+ * mede batimentos e passos o dia inteiro); "sleep" = uma noite; "workout" = um exercício.
+ * `write`: o Cuidar+ registra isso e o componente grava nos dois celulares.
+ */
+export const HEALTH_KINDS: Record<
   VitalKind,
-  { type: HealthDataType; unit: string; write: boolean; label: string }
+  {
+    type: HealthDataType;
+    unit: string;
+    write: boolean;
+    label: string;
+    mode: "sample" | "day" | "sleep" | "workout";
+  }
 > = {
-  pressao: { type: "bloodPressure", unit: "mmHg", write: true, label: "Pressão" },
-  glicemia: { type: "bloodGlucose", unit: "mg/dL", write: true, label: "Glicemia" },
-  batimentos: { type: "heartRate", unit: "bpm", write: true, label: "Batimentos" },
-  saturacao: { type: "oxygenSaturation", unit: "%", write: true, label: "Saturação" },
-  temperatura: { type: "bodyTemperature", unit: "°C", write: true, label: "Temperatura" },
-  peso: { type: "weight", unit: "kg", write: true, label: "Peso" },
-  passos: { type: "steps", unit: "passos", write: false, label: "Passos" },
-  sono: { type: "sleep", unit: "min", write: false, label: "Sono" },
+  pressao: { type: "bloodPressure", unit: "mmHg", write: true, label: "Pressão", mode: "sample" },
+  glicemia: { type: "bloodGlucose", unit: "mg/dL", write: true, label: "Glicemia", mode: "sample" },
+  batimentos: { type: "heartRate", unit: "bpm", write: true, label: "Batimentos", mode: "day" },
+  saturacao: {
+    type: "oxygenSaturation",
+    unit: "%",
+    write: true,
+    label: "Saturação",
+    mode: "sample",
+  },
+  temperatura: {
+    type: "bodyTemperature",
+    unit: "°C",
+    write: true,
+    label: "Temperatura",
+    mode: "sample",
+  },
+  peso: { type: "weight", unit: "kg", write: true, label: "Peso", mode: "sample" },
+  altura: { type: "height", unit: "cm", write: false, label: "Altura", mode: "sample" },
+  gordura: { type: "bodyFat", unit: "%", write: false, label: "Gordura corporal", mode: "sample" },
+  passos: { type: "steps", unit: "passos", write: false, label: "Passos", mode: "day" },
+  distancia: { type: "distance", unit: "km", write: false, label: "Distância", mode: "day" },
+  calorias: { type: "calories", unit: "kcal", write: false, label: "Calorias gastas", mode: "day" },
+  sono: { type: "sleep", unit: "min", write: false, label: "Sono", mode: "sleep" },
+  atividade: {
+    type: "workouts",
+    unit: "min",
+    write: false,
+    label: "Atividade física",
+    mode: "workout",
+  },
 };
+export const KINDS = Object.keys(HEALTH_KINDS) as VitalKind[];
+/** O que é trocado hoje: só as medições que o Cuidar+ já tem nas telas (decisão do Daniel, 24/12/2026). */
+export const ACTIVE_KINDS: VitalKind[] = [
+  "pressao",
+  "glicemia",
+  "batimentos",
+  "saturacao",
+  "temperatura",
+  "peso",
+  "passos",
+  "sono",
+];
 export const VITAL_LABEL = Object.fromEntries(
-  Object.entries(MAP).map(([k, v]) => [k, v.label]),
+  KINDS.map((k) => [k, HEALTH_KINDS[k].label]),
 ) as Record<VitalKind, string>;
-const KINDS = Object.keys(MAP) as VitalKind[];
 
 export function isNativeApp(): boolean {
   try {
@@ -44,28 +107,40 @@ export function isNativeApp(): boolean {
     return false;
   }
 }
-export function nativePlatform(): "ios" | "android" | "web" {
+export type Platform = "ios" | "android" | "web";
+export function nativePlatform(): Platform {
   return isNativeApp() ? (Capacitor.getPlatform() as "ios" | "android") : "web";
 }
-function origemAtual(): VitalReading["origem"] {
-  return nativePlatform() === "ios" ? "apple_health" : "health_connect";
-}
+export const originOf = (p: Platform): VitalReading["origem"] =>
+  p === "ios" ? "apple_health" : "health_connect";
+export const healthAppName = (p: Platform) => (p === "ios" ? "Apple Saúde" : "Health Connect");
 
-async function plugin() {
+export async function healthPlugin(): Promise<HealthPlugin> {
   const m = await import("@capgo/capacitor-health");
-  return m.Health;
+  // O plugin não pode ser devolvido direto por uma função async (parece uma promessa).
+  const H = m.Health;
+  return {
+    isAvailable: () => H.isAvailable(),
+    requestAuthorization: (o) => H.requestAuthorization(o),
+    checkAuthorization: (o) => H.checkAuthorization(o),
+    readSamples: (o) => H.readSamples(o),
+    saveSample: (o) => H.saveSample(o),
+    getPluginVersion: () => H.getPluginVersion(),
+    openHealthConnectSettings: () => H.openHealthConnectSettings(),
+    showPrivacyPolicy: () => H.showPrivacyPolicy(),
+    queryWorkouts: (o) => H.queryWorkouts(o),
+    queryAggregated: (o) => H.queryAggregated(o),
+  };
 }
 
-export type HealthStatus = {
-  available: boolean;
-  reason?: string;
-  platform: "ios" | "android" | "web";
-};
+export type HealthStatus = { available: boolean; reason?: string; platform: Platform };
 
 export async function healthStatus(): Promise<HealthStatus> {
   if (!isNativeApp()) return { available: false, platform: "web", reason: "web" };
+  // Apple Saúde congelada: exige conta paga da Apple. Para retomar, tirar esta linha.
+  if (nativePlatform() === "ios") return { available: false, platform: "ios", reason: "congelada" };
   try {
-    const r = await (await plugin()).isAvailable();
+    const r = await (await healthPlugin()).isAvailable();
     return {
       available: r.available,
       platform: nativePlatform(),
@@ -76,85 +151,11 @@ export async function healthStatus(): Promise<HealthStatus> {
   }
 }
 
-/** Pede permissão de leitura de tudo e de gravação dos sinais vitais. */
-export async function connectHealth(): Promise<{ ok: boolean; negados: VitalKind[] }> {
-  const H = await plugin();
-  const read = KINDS.map((k) => MAP[k].type);
-  const write = KINDS.filter((k) => MAP[k].write).map((k) => MAP[k].type);
-  const r = await H.requestAuthorization({ read, write });
-  const negados = KINDS.filter((k) => r.readDenied?.includes(MAP[k].type));
-  return { ok: (r.readAuthorized?.length ?? 0) > 0, negados };
-}
-
-/** Converte uma amostra do celular para o formato do Cuidar+. Pura, testável. */
-export function fromSample(
-  kind: VitalKind,
-  s: HealthSample,
-  origem: VitalReading["origem"],
-): VitalReading {
-  const base = {
-    tipo: kind,
-    unidade: MAP[kind].unit,
-    medido_em: s.startDate,
-    origem,
-    ...(s.platformId ? { id_externo: s.platformId } : {}),
-  };
-  if (kind === "pressao")
-    return {
-      ...base,
-      valor: s.systolic ?? s.value,
-      ...(s.diastolic != null ? { valor2: s.diastolic } : {}),
-    };
-  return { ...base, valor: Math.round(s.value * 10) / 10 };
-}
-
-/** Lê as medições do celular dos últimos N dias (mais recentes primeiro). */
-export async function readFromPhone(
-  days = 30,
-  kinds: VitalKind[] = KINDS,
-): Promise<VitalReading[]> {
-  const H = await plugin();
-  const startDate = new Date(Date.now() - days * 86400000).toISOString();
-  const origem = origemAtual();
-  const out: VitalReading[] = [];
-  for (const kind of kinds) {
-    try {
-      const { samples } = await H.readSamples({ dataType: MAP[kind].type, startDate, limit: 200 });
-      out.push(...samples.map((s) => fromSample(kind, s, origem)));
-    } catch {
-      /* sem permissão para esse tipo: segue com os outros */
-    }
-  }
-  return out.sort((a, b) => b.medido_em.localeCompare(a.medido_em));
-}
-
-/** Grava no app de saúde do celular uma medição feita no Cuidar+. */
-export async function writeToPhone(r: VitalReading): Promise<void> {
-  const m = MAP[r.tipo];
-  if (!m.write || r.origem !== "manual") return; // não devolve ao celular o que veio dele
-  const H = await plugin();
-  if (r.tipo === "pressao") {
-    await H.saveSample({
-      dataType: m.type,
-      value: r.valor,
-      systolic: r.valor,
-      diastolic: r.valor2 ?? 0,
-      startDate: r.medido_em,
-    });
-    return;
-  }
-  await H.saveSample({ dataType: m.type, value: r.valor, startDate: r.medido_em });
-}
-
-/** Junta medições sem duplicar (mesmo id externo, ou mesmo tipo + horário + valor). */
-export function mergeReadings(existing: VitalReading[], incoming: VitalReading[]): VitalReading[] {
-  const key = (r: VitalReading) =>
-    r.id_externo ?? `${r.tipo}|${r.medido_em}|${r.valor}|${r.valor2 ?? ""}`;
-  const seen = new Set(existing.map(key));
-  return [...existing, ...incoming.filter((r) => !seen.has(key(r)))];
-}
-
 export async function openHealthSettings() {
   if (nativePlatform() !== "android") return;
-  await (await plugin()).openHealthConnectSettings();
+  await (await healthPlugin()).openHealthConnectSettings();
 }
+
+/** Resumo de um dia inteiro (passos, batimentos do relógio, sono): não tem uma hora certa. */
+export const isDaySummary = (r: Pick<VitalReading, "id_externo">) =>
+  !!r.id_externo?.startsWith("dia:");

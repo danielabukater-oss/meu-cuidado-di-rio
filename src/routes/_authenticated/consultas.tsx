@@ -1925,7 +1925,7 @@ function Resumo({ id }: { id: string }) {
   const sym = useList<SymptomRow>("symptom_logs", { order: "logged_at", limit: 200 });
   const vit = useList<VitalReading & { id: string }>("vital_signs", {
     order: "medido_em",
-    limit: 200,
+    all: true,
   });
   const { medications, logs, meds } = useMeds(30);
   const { data: p } = useQuery(profileQuery);

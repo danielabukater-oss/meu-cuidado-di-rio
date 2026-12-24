@@ -125,12 +125,12 @@ function MedsArea({ days, extra }: { days: number } & Extra) {
 function HealthArea({ days, extra }: { days: number } & Extra) {
   const sym = useList<SymptomRep & { id: string }>("symptom_logs", {
     order: "logged_at",
-    limit: 2000,
+    all: true,
     filters: sinceFilter("logged_at", days),
   });
   const vit = useList<VitalRep & { id: string }>("vital_signs", {
     order: "medido_em",
-    limit: 2000,
+    all: true,
     filters: sinceFilter("medido_em", days),
   });
   return (

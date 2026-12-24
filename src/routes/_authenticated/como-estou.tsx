@@ -67,6 +67,8 @@ import { HeightAsk, HistFilterBar, VitalLine } from "@/components/health-history
 import { HealthTimeline } from "@/components/health-timeline";
 import { usePeriod } from "@/components/period-picker";
 import { healthTimeline } from "@/lib/health-timeline";
+import { forgetReading, syncNow, syncSoon } from "@/lib/health-link";
+import { countOf } from "@/lib/health-sync";
 import { ALERT, FACTORS, REGIONS, SYMPTOMS, SYM_NAMES } from "@/lib/symptom-options";
 import {
   AGO,
@@ -80,10 +82,8 @@ import {
 } from "@/lib/symptom-when";
 import {
   isNativeApp,
-  mergeReadings,
-  readFromPhone,
+  isDaySummary,
   VITAL_LABEL,
-  writeToPhone,
   type VitalKind,
   type VitalReading,
 } from "@/lib/native-health";
@@ -1087,7 +1087,10 @@ function Historico() {
                             ) : null}
                             <DeleteButton
                               what="esta medição"
-                              onDelete={() => removeVital.mutateAsync(l.vital.id)}
+                              onDelete={async () => {
+                                await removeVital.mutateAsync(l.vital.id);
+                                forgetReading(l.vital);
+                              }}
                             />
                           </div>
                         )
@@ -1285,7 +1288,7 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
       setWizard(true);
     },
   });
-  const { save, upsert } = useSave("vital_signs");
+  const { save } = useSave("vital_signs");
   const list = useList<VitalRow>("vital_signs", { order: "medido_em", limit: 500 });
   const [kind, setKind] = useState<(typeof VITAL_FORM)[number] | null>(null);
   const [val, setVal] = useState("");
@@ -1321,7 +1324,7 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
     };
     try {
       await save.mutateAsync(r);
-      if (isNativeApp()) await writeToPhone(r).catch(() => undefined);
+      syncSoon();
       void logEvent("info", "Ação: medição registrada");
       setMsg({
         ok: true,
@@ -1397,8 +1400,8 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
       for (const r of rows) {
         await save.mutateAsync(r);
         delete spoken.current[r.tipo]; // se falhar no meio, não repete o que já salvou
-        if (isNativeApp()) await writeToPhone(r).catch(() => undefined);
       }
+      syncSoon();
     } catch {
       return "Não consegui salvar. Tente de novo.";
     }
@@ -1411,15 +1414,10 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
     return undefined;
   };
   const sync = async () => {
-    try {
-      const incoming = await readFromPhone(30);
-      const novos = mergeReadings(list.data ?? [], incoming).filter((r) => !("id" in r));
-      if (novos.length)
-        await upsert.mutateAsync({ onConflict: "owner_id,origem,id_externo", rows: novos });
-      setMsg({ ok: true, t: `${novos.length} medição(ões) trazida(s) do celular.` });
-    } catch {
-      setMsg({ ok: false, t: "Conecte a saúde do celular em Ajustes primeiro." });
-    }
+    const r = await syncNow();
+    if (!r) setMsg({ ok: false, t: "Conecte a saúde do celular em Ajustes primeiro." });
+    else if (r.errors.length) setMsg({ ok: false, t: "Nem tudo veio do celular. Tente de novo." });
+    else setMsg({ ok: true, t: `${countOf(r.got)} medição(ões) trazida(s) do celular.` });
   };
 
   return (
@@ -1513,21 +1511,24 @@ function Medir({ voz, onWizard }: { voz: boolean; onWizard: (open: boolean) => v
         <DataState q={list}>
           <h2 className="mb-2 text-lg font-bold">Últimas medições</h2>
           <ul className="space-y-2">
-            {(list.data ?? []).slice(0, 3).map((r) => (
-              <li key={r.id} className="rounded-xl border-2 bg-card px-3 py-2 text-lg">
-                <b>{VITAL_LABEL[r.tipo]}:</b> {r.valor}
-                {r.valor2 != null ? `/${r.valor2}` : ""} {r.unidade}
-                <span className="block text-base text-muted-foreground">
-                  {new Date(r.medido_em).toLocaleString("pt-BR", {
-                    day: "numeric",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                  {r.origem !== "manual" ? " · do celular" : ""}
-                </span>
-              </li>
-            ))}
+            {(list.data ?? [])
+              .filter((r) => !isDaySummary(r))
+              .slice(0, 3)
+              .map((r) => (
+                <li key={r.id} className="rounded-xl border-2 bg-card px-3 py-2 text-lg">
+                  <b>{VITAL_LABEL[r.tipo]}:</b> {r.valor}
+                  {r.valor2 != null ? `/${r.valor2}` : ""} {r.unidade}
+                  <span className="block text-base text-muted-foreground">
+                    {new Date(r.medido_em).toLocaleString("pt-BR", {
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                    {r.origem !== "manual" ? " · do celular" : ""}
+                  </span>
+                </li>
+              ))}
           </ul>
         </DataState>
       )}

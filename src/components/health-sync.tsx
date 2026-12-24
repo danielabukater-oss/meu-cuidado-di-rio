@@ -2,14 +2,13 @@ import { useEffect, useState } from "react";
 import { HeartPulse, RefreshCw, Link2, Settings2 } from "lucide-react";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
 import {
-  connectHealth,
   healthStatus,
   openHealthSettings,
-  readFromPhone,
   VITAL_LABEL,
   type HealthStatus,
   type VitalReading,
 } from "@/lib/native-health";
+import { connectHealth, readFromPhone, syncNow } from "@/lib/health-link";
 
 const nomeApp = (p: HealthStatus["platform"]) => (p === "ios" ? "Apple Saúde" : "Health Connect");
 
@@ -44,7 +43,8 @@ export function HealthSync() {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await connectHealth();
+      const r = { ok: await connectHealth() };
+      if (r.ok) void syncNow();
       setMsg(
         r.ok
           ? { ok: true, text: `Pronto! Cuidar+ conectado ao ${nomeApp(st.platform)}.` }
@@ -64,6 +64,7 @@ export function HealthSync() {
     setBusy(true);
     setMsg(null);
     try {
+      await syncNow();
       const r = await readFromPhone(30);
       setReadings(r.slice(0, 10));
       setMsg({
