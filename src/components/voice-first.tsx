@@ -47,7 +47,7 @@ export function VoiceFirst({
     return true;
   };
 
-  const { supported, state, error, partial, start, stop } = useSpeech((text, alts) => {
+  const { supported, state, error, partial, start } = useSpeech((text, alts) => {
     setMsg(null);
     if (parseCommand(text) === "cancelar") {
       before.current = "";
@@ -88,7 +88,6 @@ export function VoiceFirst({
           setMsg(null);
           start();
         }}
-        onStop={stop}
         className="min-h-16 text-xl"
       />
       {msg ? <ErrorBox>{msg}</ErrorBox> : null}

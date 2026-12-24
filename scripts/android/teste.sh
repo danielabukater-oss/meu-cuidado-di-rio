@@ -7,7 +7,7 @@ adb install -r cuidar.apk
 adb install -r outro.apk
 passo() { # app, etapa
   for p in $(adb shell dumpsys package "$1" | grep -o 'android.permission.health.[A-Z_0-9]*' | sort -u); do
-    adb shell pm grant "$1" "$p"
+    adb shell pm grant "$1" "$p" || true # este Android não conhece todas
   done
   adb shell am force-stop $CUIDAR
   adb shell am force-stop $OUTRO

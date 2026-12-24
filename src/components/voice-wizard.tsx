@@ -343,7 +343,6 @@ export function VoiceWizard({
     error,
     partial,
     start,
-    stop,
     cancel: closeMic,
   } = useSpeech(handleText, () => {
     // Silêncio: repete uma vez e depois espera o toque, sem ficar falando sozinho.
@@ -558,7 +557,6 @@ export function VoiceWizard({
             phase === "review" ? "Mudar falando" : phase === "open" ? "Falar" : "Responder falando"
           }
           onStart={start}
-          onStop={stop}
         />
       ) : null}
 

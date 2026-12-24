@@ -3,7 +3,6 @@
 // Sem React e sem DOM: testado em src/test/speech-session.test.ts com relógio falso.
 
 import { classifyEmergency, normalize } from "@/lib/voice-parser";
-import { parseCommand, parseYesNo } from "@/lib/voice-tools";
 
 export type SpeechResult = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
 export type Recognition = {
@@ -20,23 +19,17 @@ export type Recognition = {
   onspeechstart?: (() => void) | null;
 };
 
-/** Espera depois do último som, em ms. */
-export const WAIT = { short: 900, normal: 2200, unfinished: 4800, start: 15000, max: 60000 };
+/**
+ * Quanto esperar, em ms. Terminou de falar = 4 segundos em silêncio (pedido do Daniel, 24/12/2026),
+ * sem botão para avisar. Só um pedido de socorro não espera.
+ */
+export const WAIT = { silence: 4000, urgent: 900, start: 15000, max: 60000 };
 
-const UNFINISHED =
-  /(?:^| )(e|de|do|da|dos|das|com|para|pra|pro|por|a|o|as|os|um|uma|no|na|em|que|mais|eu|meu|minha|quero|queria|preciso|vou|marcar|cadastrar|adicionar|colocar|tomar|tomei|estou|tenho|sinto|doutor|doutora|dr|dra|rua|avenida|dia|numero|celular|telefone|ddd|chama|nome|acho|tipo|assim|entao|hum|ah|eh|e o|sao|foi|cada|cento|virgula|quando|porque|mas|ou|nao e|muda|mudar|horario|dose)$/;
-
-/** Quanto esperar por mais fala, pelo jeito que a frase está agora. */
+/** Quanto esperar por mais fala, pelo que já foi ouvido. */
 export function patience(text: string): number {
   const t = normalize(text);
   if (!t) return WAIT.start;
-  if (classifyEmergency(t) === "maxima") return WAIT.short;
-  // Reticências e palavra "pendurada": a pessoa ainda está pensando.
-  if (t !== "e" && UNFINISHED.test(t)) return WAIT.unfinished;
-  const words = t.split(" ").length;
-  if (words <= 4 && (parseCommand(t) || (words <= 3 && parseYesNo(t) !== undefined)))
-    return WAIT.short;
-  return WAIT.normal;
+  return classifyEmergency(t) === "maxima" ? WAIT.urgent : WAIT.silence;
 }
 
 /**
@@ -93,7 +86,7 @@ export class SpeechSession {
     return [...this.heard, this.current].filter(Boolean).join(" ");
   }
 
-  /** Botão "Terminei": entrega o que já ouviu. */
+  /** Terminou de falar: entrega o que já ouviu. */
   finish() {
     if (this.over) return;
     const text = this.text.trim();
@@ -168,7 +161,7 @@ export class SpeechSession {
     };
     // Voltou a falar antes de o celular escrever a primeira palavra: não corta.
     r.onspeechstart = () => {
-      if (!this.over && this.text) this.arm(Math.max(WAIT.normal, patience(this.text)));
+      if (!this.over && this.text) this.arm(patience(this.text));
     };
     r.onerror = (e) => {
       if (this.over || this.rec !== r) return;

@@ -10,6 +10,7 @@ class Rec implements Recognition {
   onresult: Recognition["onresult"] = null;
   onerror: Recognition["onerror"] = null;
   onend: Recognition["onend"] = null;
+  onspeechstart: (() => void) | null = null;
   start() {
     recs.push(this);
   }
@@ -42,13 +43,13 @@ describe("ouvir quem fala devagar", () => {
     const { got, rec } = open();
     rec().hear("quero marcar uma consulta com");
     rec().onend?.(); // o Android para na primeira pausa
-    vi.advanceTimersByTime(4000);
+    vi.advanceTimersByTime(3900);
     expect(got).toEqual([]);
     rec().hear("o doutor Carlos");
     rec().onend?.();
     vi.advanceTimersByTime(1500);
     rec().hear("amanhã às nove");
-    vi.advanceTimersByTime(WAIT.normal);
+    vi.advanceTimersByTime(WAIT.silence);
     expect(got).toEqual(["quero marcar uma consulta com o doutor Carlos amanhã às nove"]);
   });
   it("demora a começar", () => {
@@ -60,26 +61,37 @@ describe("ouvir quem fala devagar", () => {
     }
     vi.advanceTimersByTime(1000);
     rec().hear("losartana cinquenta miligramas");
-    vi.advanceTimersByTime(WAIT.normal);
+    vi.advanceTimersByTime(WAIT.silence);
     expect(got).toEqual(["losartana cinquenta miligramas"]);
   });
-  it("palavra ainda sendo escrita não corta a fala", () => {
+  it("termina sozinho com 4 segundos de silêncio, contados da última palavra", () => {
     const { got, rec } = open(true);
     rec().hear(["estou com dor", false]);
-    vi.advanceTimersByTime(2000);
+    vi.advanceTimersByTime(3900);
     rec().hear(["estou com dor nas costas", false]);
-    vi.advanceTimersByTime(2000);
+    vi.advanceTimersByTime(3900);
     expect(got).toEqual([]);
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(100);
     expect(got).toEqual(["estou com dor nas costas"]);
   });
-  it("sim e não são rápidos", () => {
+  it("resposta curta também espera 4 segundos: dá tempo de completar", () => {
     const { got, rec } = open();
-    rec().hear("sim");
-    vi.advanceTimersByTime(WAIT.short);
-    expect(got).toEqual(["sim"]);
+    rec().hear("não");
+    rec().onend?.();
+    vi.advanceTimersByTime(3000);
+    rec().hear("a dose é cem");
+    vi.advanceTimersByTime(4000);
+    expect(got).toEqual(["não a dose é cem"]);
   });
-  it("Terminei entrega; sair não entrega", () => {
+  it("voltou a falar antes de a palavra aparecer: recomeça a contar", () => {
+    const { got, rec } = open();
+    rec().hear("losartana");
+    vi.advanceTimersByTime(3500);
+    rec().onspeechstart?.();
+    vi.advanceTimersByTime(3500);
+    expect(got).toEqual([]);
+  });
+  it("sair não entrega", () => {
     const a = open();
     a.rec().hear("estou com");
     a.s.finish();
@@ -110,10 +122,9 @@ describe("ouvir quem fala devagar", () => {
     );
     expect(joinResults(["nove", "nove", "oito"])).toBe("nove nove oito");
   });
-  it("paciência", () => {
-    expect(patience("quero marcar")).toBe(WAIT.unfinished);
-    expect(patience("sim")).toBe(WAIT.short);
-    expect(patience("estou com muita dor no peito")).toBe(WAIT.short);
-    expect(patience("losartana cinquenta miligramas")).toBe(WAIT.normal);
+  it("só pedido de socorro não espera", () => {
+    expect(patience("quero marcar")).toBe(4000);
+    expect(patience("sim")).toBe(4000);
+    expect(patience("estou com muita dor no peito")).toBe(WAIT.urgent);
   });
 });

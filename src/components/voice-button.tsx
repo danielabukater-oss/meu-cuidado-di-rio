@@ -26,7 +26,7 @@ export function VoiceButton({
 }) {
   const [pending, setPending] = useState<VoiceIntent | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const { supported, state, error, partial, start, stop } = useSpeech((text, alts) => {
+  const { supported, state, error, partial, start } = useSpeech((text, alts) => {
     setNote(null);
     // Tocou sem querer: não dispara o pedido de ajuda.
     if (emergencyMode && NOT_EMERGENCY.test(normalize(text))) {
@@ -95,7 +95,6 @@ export function VoiceButton({
         label={label}
         variant="outline"
         onStart={start}
-        onStop={stop}
       />
       {note ? <p className="rounded-2xl border-2 p-3 text-lg font-bold">{note}</p> : null}
       {error ? <ErrorBox>{error}</ErrorBox> : null}

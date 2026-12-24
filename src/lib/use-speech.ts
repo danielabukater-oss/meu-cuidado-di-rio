@@ -85,15 +85,13 @@ export function useSpeech(
     s.start();
   }, []);
 
-  /** "Terminei de falar": entrega o que já ouviu. */
-  const stop = useCallback(() => session.current?.finish(), []);
   /** Fecha o microfone sem usar o que ouviu. */
   const cancel = useCallback(() => {
     session.current?.cancel();
     setState("idle");
   }, []);
 
-  return { supported, state, error, partial, start, stop, cancel };
+  return { supported, state, error, partial, start, cancel };
 }
 
 let turn = 0;
