@@ -363,28 +363,25 @@ describe("Perfil → Meus registros", () => {
 });
 
 describe("Perfil", () => {
-  it("Leitura e App no topo; caixas que abrem para editar e fecham ao salvar", async () => {
+  it("quatro linhas; abre uma de cada vez e fecha ao salvar", async () => {
     db["profiles"] = [{ id: "u1", full_name: "Maria Silva", consent_at: "2026-01-01T00:00:00Z" }];
     await open("/configuracoes");
-    const top = await screen.findByRole(
-      "navigation",
-      { name: "Ajustes do perfil" },
-      { timeout: 5000 },
+    await screen.findByRole("button", { name: /^Eu/ }, { timeout: 5000 });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((x) => x.textContent)).toEqual([
+      "EuMeus dados e minha saúde",
+      "FamíliaSOS, contatos e pessoas",
+      "LetrasTamanho e contraste",
+      "AplicativoAtualizar e sair",
+    ]);
+    await click(screen.getByRole("button", { name: /^Aplicativo/ }));
+    expect(await screen.findByRole("button", { name: "Sair ou apagar a conta" })).toBeTruthy();
+    await click(screen.getByRole("button", { name: /^Eu/ }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Sair ou apagar a conta" })).toBeNull(),
     );
-    expect(
-      within(top)
-        .getAllByRole("link")
-        .map((l) => l.textContent?.trim()),
-    ).toEqual(["Leitura", "App e conta"]);
-    expect(
-      within(screen.getByRole("navigation", { name: "Partes do perfil" }))
-        .getAllByRole("link")
-        .map((l) => l.textContent?.trim()),
-    ).toEqual(["Meus dados", "Saúde", "Pessoas", "Família", "Meus registros"]);
-    // Fechada: só o resumo.
-    expect(screen.getByText("Maria Silva")).toBeTruthy();
     expect(screen.queryByLabelText("Nome")).toBeNull();
-    await click(screen.getByRole("button", { name: /Meus dados/ }));
+    await click(await screen.findByRole("button", { name: "Nome, idade e celular" }));
+    await screen.findByLabelText("Nome");
     const nome = screen.getByLabelText("Nome") as HTMLInputElement;
     fireEvent.change(nome, { target: { value: "Maria Souza" } });
     await click(screen.getByRole("button", { name: "Salvar" }));

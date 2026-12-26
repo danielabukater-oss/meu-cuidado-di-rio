@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronUp, Pencil, Scale, X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
 import { useList, useSave } from "@/lib/db";
 import { useHealthProfile } from "@/lib/health-profile";
@@ -99,42 +99,21 @@ export function BodyMeasures() {
   );
 
   return (
-    <section className="rounded-3xl border-2 bg-card">
-      <button
-        type="button"
-        aria-expanded={editing}
-        onClick={() => {
-          setMsg(null);
-          setEditing(!editing);
-        }}
-        className="press block w-full p-4 text-left"
-      >
-        <span className="flex items-center gap-3">
-          <Scale className="size-8 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1 text-2xl font-bold leading-tight">
-            Peso, altura e IMC
-          </span>
-          <span className="flex shrink-0 items-center gap-1 rounded-xl border-2 px-2 py-1 text-base font-bold text-primary">
-            {editing ? (
-              <>
-                Fechar <ChevronUp className="size-5" aria-hidden />
-              </>
-            ) : (
-              <>
-                <Pencil className="size-5" aria-hidden /> {last || h ? "Atualizar" : "Cadastrar"}
-              </>
-            )}
-          </span>
-        </span>
-        {!editing ? <span className="mt-2 block space-y-0.5 text-lg">{summary}</span> : null}
-      </button>
-      {msg ? (
-        <div className="px-4 pb-3">
-          {msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox>}
-        </div>
+    <section className="space-y-3" aria-label="Peso, altura e IMC">
+      <div className="space-y-0.5 text-lg">{summary}</div>
+      {!editing ? (
+        <BigButton
+          onClick={() => {
+            setMsg(null);
+            setEditing(true);
+          }}
+        >
+          <Pencil aria-hidden /> {last || h ? "Atualizar" : "Cadastrar"}
+        </BigButton>
       ) : null}
+      {msg ? <div>{msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox>}</div> : null}
       {editing ? (
-        <div className="space-y-3 border-t-2 p-4">
+        <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <label className="text-lg font-bold">
               Altura (m)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, LayoutGrid, UserRound } from "lucide-react";
+import { Check, UserRound } from "lucide-react";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
 import { MODS } from "@/lib/modules";
 import { usePeople } from "@/lib/person-data";
@@ -18,7 +18,7 @@ export function ModsPicker({
   onChange: (v: ModId[]) => void;
 }) {
   return (
-    <div role="group" aria-label="Partes que aparecem" className="grid grid-cols-2 gap-2">
+    <div role="group" aria-label="Partes que aparecem" className="grid grid-cols-2 gap-2 letrao:grid-cols-1">
       {MODS.map((m) => {
         const on = value.includes(m.key);
         const Icon = m.icon;
@@ -35,15 +35,15 @@ export function ModsPicker({
                   : ALL_MODS.filter((k) => k === m.key || value.includes(k)),
               );
             }}
-            className={`press mod-${m.key} flex min-h-20 items-center gap-2 rounded-2xl border-2 p-2 text-left text-lg font-bold leading-tight ${on ? "mod-solid mod-edge mod-icon" : "bg-card text-muted-foreground"}`}
+            className={`press mod-${m.key} flex min-h-16 items-center gap-1.5 rounded-2xl border-2 p-2 text-left text-base font-bold leading-tight ${on ? "mod-solid mod-edge mod-icon" : "bg-card text-muted-foreground"}`}
           >
             <span
               aria-hidden
-              className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${on ? "" : "mod-tint"}`}
+              className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${on ? "" : "mod-tint"}`}
             >
-              {on ? <Check className="size-7" /> : <Icon className="mod-text size-7" />}
+              {on ? <Check className="size-6" /> : <Icon className="mod-text size-6" />}
             </span>
-            <span className="min-w-0">{m.title}</span>
+            <span className="min-w-0 break-words">{m.title}</span>
           </button>
         );
       })}
@@ -51,7 +51,7 @@ export function ModsPicker({
   );
 }
 
-/** Perfil → App e conta: escolher, para cada pessoa da conta, as partes que aparecem. */
+/** Perfil → Aplicativo: escolher, para cada pessoa da conta, as partes que aparecem. */
 export function VisibleModsSettings() {
   usePersonKey();
   const { list } = usePeople();
@@ -96,10 +96,7 @@ export function VisibleModsSettings() {
   };
 
   return (
-    <section className="space-y-4 rounded-2xl border-2 bg-card p-4">
-      <h2 className="flex items-center gap-2 text-2xl font-bold [&_svg]:size-8">
-        <LayoutGrid aria-hidden /> Partes que aparecem
-      </h2>
+    <section className="space-y-4" aria-label="O que aparece no app">
       <p className="text-lg">
         Escolha o que cada pessoa vê no app. O que ficar desligado some da tela inicial, da barra de
         baixo e dos relatórios dela.

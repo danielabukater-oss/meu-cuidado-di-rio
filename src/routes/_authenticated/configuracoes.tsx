@@ -1,32 +1,25 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  LogOut,
-  Trash2,
+  ChevronDown,
   Contrast,
-  Siren,
-  UserRound,
-  Pencil,
-  Droplet,
-  Smartphone,
-  Type,
-  ShieldCheck,
-  X,
+  LogOut,
   Plus,
+  Smartphone,
+  Trash2,
+  Type,
+  UserRound,
   Users,
-  ClipboardList,
-  ChevronUp,
-  UsersRound,
+  X,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
-import { ModuleTabs, tabCls } from "@/components/module-tabs";
 import { HealthSync } from "@/components/health-sync";
 import { InstallButton } from "@/components/install-button";
 import { UpdateButton } from "@/components/update-button";
 import { FONT_SIZES, profileQuery, saveProfile } from "@/lib/profile";
-import { useHealthProfile, bloodLongLabel, type HealthProfile } from "@/lib/health-profile";
+import { useHealthProfile, type HealthProfile } from "@/lib/health-profile";
 import { BodyMeasures } from "@/components/body-measures";
 import { FamilyContacts } from "@/components/family-contacts";
 import { MyRecords } from "@/components/my-records";
@@ -37,10 +30,22 @@ import { logEvent } from "@/lib/logger";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { z } from "zod";
-import { Settings2 } from "lucide-react";
 
-const ABAS = ["dados", "saude", "pessoas", "familia", "registros", "leitura", "app"] as const;
-type Aba = (typeof ABAS)[number];
+/** As quatro partes do perfil e o que há dentro de cada uma. Os endereços antigos (?aba=) continuam valendo. */
+const PARTES = {
+  eu: ["dados", "medidas", "saude", "celular"],
+  rede: ["sos", "familia", "pessoas"],
+  leitura: [],
+  aplicativo: ["app", "partes", "registros", "privacidade", "conta"],
+} as const;
+type Parte = keyof typeof PARTES;
+type Item = (typeof PARTES)[Parte][number];
+type Aba = Parte | Item;
+const ABAS = Object.entries(PARTES).flatMap(([k, v]) => [k, ...v]) as [Aba, ...Aba[]];
+const parteDe = (aba?: Aba): Parte | undefined =>
+  (Object.keys(PARTES) as Parte[]).find(
+    (k) => k === aba || (PARTES[k] as readonly string[]).includes(aba ?? ""),
+  );
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   validateSearch: z.object({
@@ -52,90 +57,59 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
   component: Perfil,
 });
 
-function Section({
+/** Uma das quatro linhas grandes: abre ali mesmo, uma de cada vez. */
+function Grande({
+  id,
   title,
+  sub,
   icon,
-  children,
-  mod,
-}: {
-  title: string;
-  icon: ReactNode;
-  children: ReactNode;
-  mod?: string;
-}) {
-  return (
-    <section
-      className={`space-y-3 rounded-2xl border-2 bg-card p-4 ${mod ? `mod-${mod} mod-edge` : ""}`}
-    >
-      <h2 className="flex items-center gap-2 text-2xl font-bold [&_svg]:size-8">
-        {icon}
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-/**
- * Caixa do perfil que abre e fecha: fechada mostra o resumo do que está preenchido;
- * aberta mostra o formulário. Ao salvar, fecha de novo (tela curta).
- */
-function Fold({
-  title,
-  icon,
-  summary,
+  color,
   open,
   onToggle,
   children,
-  editLabel = "Editar",
 }: {
+  id: string;
   title: string;
+  sub: string;
   icon: ReactNode;
-  summary: ReactNode;
+  color: string;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
-  editLabel?: string;
 }) {
   return (
-    <section className="rounded-3xl border-2 bg-card">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="press block w-full p-4 text-left"
-      >
-        <span className="flex items-center gap-3">
-          <span className="shrink-0 [&_svg]:size-8">{icon}</span>
-          <span className="min-w-0 flex-1 text-2xl font-bold leading-tight">{title}</span>
-          <span className="flex shrink-0 items-center gap-1 rounded-xl border-2 px-2 py-1 text-base font-bold text-primary">
-            {open ? (
-              <>
-                Fechar <ChevronUp className="size-5" aria-hidden />
-              </>
-            ) : (
-              <>
-                <Pencil className="size-5" aria-hidden /> {editLabel}
-              </>
-            )}
+    <section id={id} className="scroll-mt-4 rounded-3xl border-2 bg-card">
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className={`press flex w-full items-center gap-4 p-4 text-left letrao:min-h-20 letrao:gap-2 letrao:p-3 ${open ? "min-h-20" : "min-h-28"}`}
+        >
+          <span
+            aria-hidden
+            className={`flex shrink-0 items-center justify-center rounded-full ${color} ${open ? "size-12 [&_svg]:size-7" : "size-16 letrao:size-12 [&_svg]:size-9 letrao:[&_svg]:size-7"}`}
+          >
+            {icon}
           </span>
-        </span>
-        {!open ? <span className="mt-2 block space-y-0.5 text-lg">{summary}</span> : null}
-      </button>
-      {open ? <div className="space-y-4 border-t-2 p-4">{children}</div> : null}
+          <span className="min-w-0 flex-1">
+            <span className="block text-2xl font-bold leading-tight">{title}</span>
+            {!open ? (
+              <span className="block text-lg leading-snug text-muted-foreground letrao:hidden">
+                {sub}
+              </span>
+            ) : null}
+          </span>
+          <ChevronDown
+            className={`size-7 shrink-0 text-primary ${open ? "rotate-180" : ""}`}
+            aria-hidden
+          />
+        </button>
+      </h2>
+      {open ? <div className="border-t-2">{children}</div> : null}
     </section>
   );
 }
-
-const Line = ({ label, value }: { label: string; value: string | null | undefined }) => (
-  <span className="block">
-    <span className="text-muted-foreground">{label}: </span>
-    <b className={value ? "" : "font-semibold text-muted-foreground"}>{value || "não informado"}</b>
-  </span>
-);
-
-const fmtPhone = (d?: string | null) =>
-  d && d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : (d ?? null);
 
 function Perfil() {
   const { data: p, isLoading } = useQuery(profileQuery);
@@ -144,19 +118,38 @@ function Perfil() {
   const navigate = useNavigate();
   const del = deleteMyAccount;
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const [editing, setEditing] = useState<null | "dados" | "saude" | "sos">(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const search = Route.useSearch();
   const person = useActivePerson();
-  const aba: Aba = search.aba ?? "dados";
+  const aba = search.aba;
+  const parte = parteDe(aba);
+  // Tocar de novo fecha. Não enche o "voltar" do celular: ele sai do perfil de uma vez.
+  const go = (to?: Aba) => {
+    setMsg(null);
+    setLeaving(false);
+    setConfirm(false);
+    void navigate({
+      to: "/configuracoes",
+      search: to ? { aba: to } : {},
+      replace: true,
+      resetScroll: false,
+    });
+  };
+  const ready = !isLoading && !!p;
+  // O que abriu e não coube na tela sobe (embaixo fica a barra fixa).
+  useEffect(() => {
+    const el = ready && aba ? document.getElementById(`perfil-${aba}`) : null;
+    if (el && el.getBoundingClientRect().bottom > window.innerHeight - 90)
+      el.scrollIntoView?.({ block: "start" });
+  }, [aba, ready]);
   if (isLoading || !p) return <Loading />;
   const h = health.data;
 
   const done = (t = "Pronto, salvo!") => {
+    if (aba !== "leitura") go(parte);
     setMsg({ ok: true, t });
-    setEditing(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const fail = () => setMsg({ ok: false, t: "Não deu certo. Tente de novo." });
@@ -193,339 +186,295 @@ function Perfil() {
     qc.clear();
     void navigate({ to: "/" });
   };
-  const age = p.birth_date
-    ? Math.floor((Date.now() - new Date(p.birth_date).getTime()) / 31557600000)
-    : null;
+  const linha = (k: Item, title: string, body: ReactNode) => (
+    <div key={k} id={`perfil-${k}`} className="scroll-mt-24 border-b-2 last:border-b-0">
+      <button
+        type="button"
+        aria-expanded={aba === k}
+        onClick={() => go(aba === k ? parte : k)}
+        className="press flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left"
+      >
+        <span className="min-w-0 flex-1 text-xl font-bold leading-tight">{title}</span>
+        <ChevronDown
+          className={`size-6 shrink-0 text-primary ${aba === k ? "rotate-180" : ""}`}
+          aria-hidden
+        />
+      </button>
+      {aba === k ? <div className="space-y-4 px-3 pb-4 pt-1">{body}</div> : null}
+    </div>
+  );
+  const grande = (k: Parte) => ({
+    id: `perfil-${k}`,
+    open: parte === k,
+    onToggle: () => go(parte === k ? undefined : k),
+  });
 
   return (
-    <Screen
-      title="Meu perfil"
-      back
-      mod="neutro"
-      icon={UserRound}
-      voice={false}
-      tabs={
-        <ModuleTabs label="Ajustes do perfil">
-          {(
-            [
-              ["leitura", "Leitura", Type],
-              ["app", "App e conta", Settings2],
-            ] as const
-          ).map(([k, t, I]) => (
-            <Link
-              key={k}
-              to="/configuracoes"
-              search={{ aba: k }}
-              aria-current={aba === k ? "page" : undefined}
-              className={tabCls(aba === k)}
-            >
-              <I aria-hidden /> {t}
-            </Link>
-          ))}
-        </ModuleTabs>
-      }
-    >
-      <nav
-        aria-label="Partes do perfil"
-        className="mb-5 grid grid-cols-5 gap-1.5 letrao:grid-cols-3"
-      >
-        {(
-          [
-            ["dados", "Meus dados", UserRound],
-            ["saude", "Saúde", Droplet],
-            ["pessoas", "Pessoas", UsersRound],
-            ["familia", "Família", Users],
-            ["registros", "Meus registros", ClipboardList],
-          ] as const
-        ).map(([k, t, I]) => (
-          <Link
-            key={k}
-            to="/configuracoes"
-            search={{ aba: k }}
-            aria-current={aba === k ? "page" : undefined}
-            className={`press flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 px-0.5 text-center text-xs font-bold leading-tight ${aba === k ? "border-primary bg-primary text-primary-foreground shadow-md" : "bg-card"}`}
-          >
-            <I className="size-7" aria-hidden /> {t}
-          </Link>
-        ))}
-      </nav>
-      <div className="space-y-6">
+    <Screen title="Meu perfil" back mod="neutro" icon={UserRound} voice={false}>
+      <div className="space-y-4">
         {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
 
-        {aba === "dados" ? (
-          <>
-            {/* Meus dados */}
-            <Fold
-              title="Meus dados"
-              icon={<UserRound aria-hidden />}
-              open={editing === "dados"}
-              onToggle={() => setEditing(editing === "dados" ? null : "dados")}
-              summary={
-                <>
-                  <Line label="Nome" value={p.full_name} />
-                  <Line label="Idade" value={age != null ? `${age} anos` : null} />
-                  <Line label="Celular" value={fmtPhone(h.phone)} />
-                  <Line label="Endereço" value={h.address} />
-                </>
-              }
+        <Grande
+          title="Eu"
+          sub="Meus dados e minha saúde"
+          icon={<UserRound />}
+          color="bg-blue-100 text-blue-800"
+          {...grande("eu")}
+        >
+          {linha(
+            "dados",
+            "Nome, idade e celular",
+            <form
+              className="space-y-4"
+              noValidate
+              onSubmit={(e: FormEvent<HTMLFormElement>) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                const name = String(f.get("name") ?? "").trim();
+                if (name.length < 2) return setMsg({ ok: false, t: "Escreva o nome." });
+                void updateProfile({
+                  full_name: name,
+                  birth_date: String(f.get("birth") ?? "") || null,
+                });
+                void health
+                  .save({
+                    phone: String(f.get("phone") ?? "").replace(/\D/g, "") || null,
+                    address: String(f.get("address") ?? "").trim() || null,
+                  })
+                  .catch(() => undefined);
+              }}
             >
-              <form
-                className="space-y-4"
-                noValidate
-                onSubmit={(e: FormEvent<HTMLFormElement>) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  const name = String(f.get("name") ?? "").trim();
-                  if (name.length < 2) return setMsg({ ok: false, t: "Escreva o nome." });
-                  void updateProfile({
-                    full_name: name,
-                    birth_date: String(f.get("birth") ?? "") || null,
-                  });
-                  void health
-                    .save({
-                      phone: String(f.get("phone") ?? "").replace(/\D/g, "") || null,
-                      address: String(f.get("address") ?? "").trim() || null,
-                    })
-                    .catch(() => undefined);
-                }}
-              >
-                <Field
-                  id="name"
-                  name="name"
-                  label="Nome"
-                  defaultValue={p.full_name ?? ""}
-                  autoComplete="name"
-                />
-                <Field
-                  id="birth"
-                  name="birth"
-                  type="date"
-                  label="Data de nascimento"
-                  defaultValue={p.birth_date ?? ""}
-                />
-                <Field
-                  id="phone"
-                  name="phone"
-                  type="tel"
-                  inputMode="numeric"
-                  label="Meu celular com DDD"
-                  defaultValue={h.phone ?? ""}
-                />
-                <Field
-                  id="address"
-                  name="address"
-                  label="Endereço (ajuda no SOS)"
-                  defaultValue={h.address ?? ""}
-                />
-                <BigButton type="submit">Salvar</BigButton>
-                <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
-                  Cancelar
-                </BigButton>
-              </form>
-            </Fold>
-          </>
-        ) : null}
-        {aba === "familia" ? <FamilyContacts key={search.voz} voz={!!search.voz} /> : null}
-        {aba === "registros" ? <MyRecords /> : null}
-        {aba === "pessoas" ? <PeopleManager /> : null}
-        {aba === "saude" ? (
-          <>
-            {person ? (
-              <p className="rounded-2xl border-2 border-primary bg-card p-3 text-lg">
-                Peso, altura e IMC abaixo são de <b>{person.name}</b>. A ficha de saúde dele(a) fica
-                em <b>Pessoas</b>.
+              <Field
+                id="name"
+                name="name"
+                label="Nome"
+                defaultValue={p.full_name ?? ""}
+                autoComplete="name"
+              />
+              <Field
+                id="birth"
+                name="birth"
+                type="date"
+                label="Data de nascimento"
+                defaultValue={p.birth_date ?? ""}
+              />
+              <Field
+                id="phone"
+                name="phone"
+                type="tel"
+                inputMode="numeric"
+                label="Meu celular com DDD"
+                defaultValue={h.phone ?? ""}
+              />
+              <Field
+                id="address"
+                name="address"
+                label="Endereço (ajuda no SOS)"
+                defaultValue={h.address ?? ""}
+              />
+              <BigButton type="submit">Salvar</BigButton>
+              <BigButton type="button" variant="outline" onClick={() => go("eu")}>
+                Cancelar
+              </BigButton>
+            </form>,
+          )}
+          {linha(
+            "medidas",
+            "Peso e altura",
+            <>
+              {person ? (
+                <p className="text-lg">
+                  De <b>{person.name}</b>.
+                </p>
+              ) : null}
+              <BodyMeasures />
+            </>,
+          )}
+          {linha(
+            "saude",
+            "Ficha de saúde",
+            <>
+              <p className="text-lg text-muted-foreground">
+                {person
+                  ? `Esta é a ficha do titular. A de ${person.name} fica em Família, Pessoas nesta conta.`
+                  : "Aparece na tela do SOS, para quem vier ajudar."}
               </p>
-            ) : null}
-            {/* Peso, altura e IMC (o peso entra no Histórico de Como estou) */}
-            <BodyMeasures />
-            {/* Ficha de saúde */}
-            <Fold
-              title="Ficha de saúde"
-              icon={<Droplet className="text-destructive" aria-hidden />}
-              open={editing === "saude"}
-              onToggle={() => setEditing(editing === "saude" ? null : "saude")}
-              summary={
-                <>
-                  <Line label="Tipo sanguíneo" value={bloodLongLabel(h)} />
-                  <Line label="Alergias" value={h.allergies.join(", ")} />
-                  <Line label="Doenças / condições" value={h.conditions.join(", ")} />
-                  <Line
-                    label="Plano de saúde"
-                    value={[h.health_plan, h.health_plan_number].filter(Boolean).join(" — ")}
-                  />
-                  <Line label="Recado para emergência" value={h.emergency_notes} />
-                  <span className="block pt-1 text-base text-muted-foreground">
-                    Aparece na tela do SOS, para quem vier ajudar.
-                  </span>
-                </>
-              }
-            >
               <DataState q={health.q}>
                 <HealthForm
                   h={h}
                   onSave={(v) => void updateHealth(v)}
-                  onCancel={() => setEditing(null)}
+                  onCancel={() => go("eu")}
                   saving={health.saving}
                 />
               </DataState>
-            </Fold>
-          </>
-        ) : null}
-        {aba === "dados" ? (
-          <>
-            {/* Contato SOS */}
-            <Fold
-              title="Contato do SOS"
-              icon={<Siren className="text-destructive" aria-hidden />}
-              open={editing === "sos"}
-              onToggle={() => setEditing(editing === "sos" ? null : "sos")}
-              summary={
-                <>
-                  <Line
-                    label="Principal"
-                    value={
-                      p.emergency_name
-                        ? `${p.emergency_name} — ${fmtPhone(p.emergency_phone) ?? ""}`
-                        : null
-                    }
-                  />
-                  <span className="block pt-1 text-base text-muted-foreground">
-                    Mais pessoas: aba Família.
-                  </span>
-                </>
-              }
-            >
-              <form
-                className="space-y-4"
-                noValidate
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  const phone = String(f.get("ephone") ?? "").replace(/\D/g, "");
-                  if (phone && (phone.length < 10 || phone.length > 11))
-                    return setMsg({
-                      ok: false,
-                      t: "Celular com DDD, por exemplo 15 99876-5432.",
-                    });
-                  void updateProfile({
-                    emergency_name: String(f.get("ename") ?? "").trim() || null,
-                    emergency_phone: phone || null,
-                  });
-                  void logEvent("info", "Ação: contato do SOS alterado");
-                }}
-              >
-                <Field
-                  id="ename"
-                  name="ename"
-                  label="Nome (ex.: Filha Ana)"
-                  defaultValue={p.emergency_name ?? ""}
-                />
-                <Field
-                  id="ephone"
-                  name="ephone"
-                  type="tel"
-                  inputMode="numeric"
-                  label="Celular com DDD"
-                  defaultValue={p.emergency_phone ?? ""}
-                />
-                <BigButton type="submit">Salvar</BigButton>
-                <BigButton type="button" variant="outline" onClick={() => setEditing(null)}>
-                  Cancelar
-                </BigButton>
-              </form>
-            </Fold>
-          </>
-        ) : null}
-        {aba === "leitura" ? (
-          <>
-            {/* Leitura */}
-            <Section title="Leitura" icon={<Type aria-hidden />}>
-              <p className="text-lg">
-                Tamanho das letras e dos ícones:{" "}
-                <b>{(FONT_SIZES.find((x) => x.key === p.font_scale) ?? FONT_SIZES[2]).label}</b>
-              </p>
-              <div
-                role="group"
-                aria-label="Tamanho das letras e dos ícones"
-                className="grid grid-cols-5 gap-2"
-              >
-                {FONT_SIZES.map((x) => (
-                  <button
-                    key={x.key}
-                    type="button"
-                    aria-label={x.label}
-                    aria-pressed={p.font_scale === x.key}
-                    onClick={() => void updateProfile({ font_scale: x.key })}
-                    className={`press flex h-16 items-center justify-center rounded-2xl border-2 font-bold leading-none ${p.font_scale === x.key ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"}`}
-                    style={{ fontSize: x.show }}
-                  >
-                    A
-                  </button>
-                ))}
-              </div>
-              <BigButton
-                variant={p.high_contrast ? "primary" : "outline"}
-                aria-pressed={p.high_contrast}
-                onClick={() => void updateProfile({ high_contrast: !p.high_contrast })}
-              >
-                <Contrast aria-hidden /> Alto contraste: {p.high_contrast ? "ligado" : "desligado"}
-              </BigButton>
-            </Section>
-          </>
-        ) : null}
-        {aba === "saude" && !person ? <HealthSync /> : null}
-        {aba === "app" ? (
-          <>
-            {/* Partes que aparecem para cada pessoa da conta */}
-            <VisibleModsSettings />
+            </>,
+          )}
+          {!person ? linha("celular", "Saúde do celular", <HealthSync />) : null}
+        </Grande>
 
-            <Section title="Aplicativo" icon={<Smartphone aria-hidden />}>
+        <Grande
+          title="Família"
+          sub="SOS, contatos e pessoas"
+          icon={<Users />}
+          color="bg-red-100 text-red-800"
+          {...grande("rede")}
+        >
+          {linha(
+            "sos",
+            "Quem o SOS chama",
+            <form
+              className="space-y-4"
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                const phone = String(f.get("ephone") ?? "").replace(/\D/g, "");
+                if (phone && (phone.length < 10 || phone.length > 11))
+                  return setMsg({
+                    ok: false,
+                    t: "Celular com DDD, por exemplo 15 99876-5432.",
+                  });
+                void updateProfile({
+                  emergency_name: String(f.get("ename") ?? "").trim() || null,
+                  emergency_phone: phone || null,
+                });
+                void logEvent("info", "Ação: contato do SOS alterado");
+              }}
+            >
+              <Field
+                id="ename"
+                name="ename"
+                label="Nome (ex.: Filha Ana)"
+                defaultValue={p.emergency_name ?? ""}
+              />
+              <Field
+                id="ephone"
+                name="ephone"
+                type="tel"
+                inputMode="numeric"
+                label="Celular com DDD"
+                defaultValue={p.emergency_phone ?? ""}
+              />
+              <BigButton type="submit">Salvar</BigButton>
+              <BigButton type="button" variant="outline" onClick={() => go("rede")}>
+                Cancelar
+              </BigButton>
+            </form>,
+          )}
+          {linha(
+            "familia",
+            "Outros contatos",
+            <FamilyContacts key={search.voz} voz={!!search.voz} />,
+          )}
+          {linha("pessoas", "Pessoas nesta conta", <PeopleManager />)}
+        </Grande>
+
+        <Grande
+          title="Letras"
+          sub="Tamanho e contraste"
+          icon={<Type />}
+          color="bg-amber-100 text-amber-900"
+          {...grande("leitura")}
+        >
+          <div className="space-y-4 p-4">
+            <p className="text-lg">
+              Tamanho das letras e dos ícones:{" "}
+              <b>{(FONT_SIZES.find((x) => x.key === p.font_scale) ?? FONT_SIZES[2]).label}</b>
+            </p>
+            <div
+              role="group"
+              aria-label="Tamanho das letras e dos ícones"
+              className="grid grid-cols-5 gap-2"
+            >
+              {FONT_SIZES.map((x) => (
+                <button
+                  key={x.key}
+                  type="button"
+                  aria-label={x.label}
+                  aria-pressed={p.font_scale === x.key}
+                  onClick={() => void updateProfile({ font_scale: x.key })}
+                  className={`press flex h-16 items-center justify-center rounded-2xl border-2 font-bold leading-none ${p.font_scale === x.key ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"}`}
+                  style={{ fontSize: x.show }}
+                >
+                  A
+                </button>
+              ))}
+            </div>
+            <BigButton
+              variant={p.high_contrast ? "primary" : "outline"}
+              aria-pressed={p.high_contrast}
+              onClick={() => void updateProfile({ high_contrast: !p.high_contrast })}
+            >
+              <Contrast aria-hidden /> Alto contraste: {p.high_contrast ? "ligado" : "desligado"}
+            </BigButton>
+          </div>
+        </Grande>
+
+        <Grande
+          title="Aplicativo"
+          sub="Atualizar e sair"
+          icon={<Smartphone />}
+          color="bg-slate-200 text-slate-800"
+          {...grande("aplicativo")}
+        >
+          {linha(
+            "app",
+            "Atualizar o app",
+            <>
               <InstallButton />
               <UpdateButton />
-            </Section>
-
-            <Section title="Privacidade" icon={<ShieldCheck aria-hidden />}>
-              <Link to="/privacidade" className="text-lg font-bold text-primary underline">
-                Como cuidamos dos seus dados
-              </Link>
-            </Section>
-
-            {!leaving ? (
-              <BigButton variant="outline" onClick={() => setLeaving(true)}>
-                <LogOut aria-hidden /> Sair da conta
-              </BigButton>
-            ) : (
-              <div className="space-y-3 rounded-2xl border-2 p-4">
-                <p className="text-xl font-bold">
-                  Tem certeza? Para voltar, vai precisar do e-mail e da senha.
-                </p>
-                <BigButton variant="danger" onClick={() => void signOut()}>
-                  <LogOut aria-hidden /> Sim, sair
+            </>,
+          )}
+          {linha("partes", "O que aparece no app", <VisibleModsSettings />)}
+          {linha("registros", "Apagar anotações", <MyRecords />)}
+          {linha(
+            "privacidade",
+            "Privacidade",
+            <Link to="/privacidade" className="text-lg font-bold text-primary underline">
+              Como cuidamos dos seus dados
+            </Link>,
+          )}
+          {linha(
+            "conta",
+            "Sair ou apagar a conta",
+            <>
+              {!leaving ? (
+                <BigButton variant="outline" onClick={() => setLeaving(true)}>
+                  <LogOut aria-hidden /> Sair da conta
                 </BigButton>
-                <BigButton variant="outline" onClick={() => setLeaving(false)}>
-                  Não, ficar
+              ) : (
+                <div className="space-y-3 rounded-2xl border-2 p-4">
+                  <p className="text-xl font-bold">
+                    Tem certeza? Para voltar, vai precisar do e-mail e da senha.
+                  </p>
+                  <BigButton variant="danger" onClick={() => void signOut()}>
+                    <LogOut aria-hidden /> Sim, sair
+                  </BigButton>
+                  <BigButton variant="outline" onClick={() => setLeaving(false)}>
+                    Não, ficar
+                  </BigButton>
+                </div>
+              )}
+              {!confirm ? (
+                <BigButton variant="outline" onClick={() => setConfirm(true)}>
+                  <Trash2 aria-hidden /> Apagar minha conta
                 </BigButton>
-              </div>
-            )}
-            {!confirm ? (
-              <BigButton variant="danger" onClick={() => setConfirm(true)}>
-                <Trash2 aria-hidden /> Apagar minha conta
-              </BigButton>
-            ) : (
-              <div className="space-y-3 rounded-2xl border-2 border-destructive p-4">
-                <p className="text-xl font-bold">
-                  Tem certeza? Todos os seus dados serão apagados para sempre.
-                </p>
-                <BigButton variant="danger" loading={busy} onClick={() => void remove()}>
-                  Sim, apagar tudo
-                </BigButton>
-                <BigButton variant="outline" onClick={() => setConfirm(false)}>
-                  Não, voltar
-                </BigButton>
-              </div>
-            )}
-          </>
-        ) : null}
+              ) : (
+                <div className="space-y-3 rounded-2xl border-2 border-destructive p-4">
+                  <p className="text-xl font-bold">
+                    Tem certeza? Todos os seus dados serão apagados para sempre.
+                  </p>
+                  <BigButton variant="danger" loading={busy} onClick={() => void remove()}>
+                    Sim, apagar tudo
+                  </BigButton>
+                  <BigButton variant="outline" onClick={() => setConfirm(false)}>
+                    Não, voltar
+                  </BigButton>
+                </div>
+              )}
+            </>,
+          )}
+        </Grande>
       </div>
     </Screen>
   );

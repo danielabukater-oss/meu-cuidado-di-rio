@@ -47,7 +47,7 @@ function Emergencia() {
             : "Ainda não cadastrado."}
         </p>
       </div>
-      <Link to="/configuracoes" search={{ aba: "dados" }} className={bigBtn("outline")}>
+      <Link to="/configuracoes" search={{ aba: "sos" }} className={bigBtn("outline")}>
         <UserRound aria-hidden /> Mudar o contato do SOS
       </Link>
       <div className="mod-sos rounded-2xl border-2 mod-edge mod-tint p-3">
