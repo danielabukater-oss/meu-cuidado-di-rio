@@ -5,7 +5,9 @@ import {
   ChevronDown,
   Contrast,
   LogOut,
+  Pencil,
   Plus,
+  Siren,
   Smartphone,
   Trash2,
   Type,
@@ -20,7 +22,8 @@ import { InstallButton } from "@/components/install-button";
 import { UpdateButton } from "@/components/update-button";
 import { FONT_SIZES, profileQuery, saveProfile } from "@/lib/profile";
 import { useHealthProfile, type HealthProfile } from "@/lib/health-profile";
-import { BodyMeasures } from "@/components/body-measures";
+import { isNativeApp } from "@/lib/native-health";
+import { BodyMeasures, br, useBodyMeasures } from "@/components/body-measures";
 import { FamilyContacts } from "@/components/family-contacts";
 import { MyRecords } from "@/components/my-records";
 import { PeopleManager } from "@/components/people";
@@ -31,25 +34,30 @@ import { deleteMyAccount } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { z } from "zod";
 
-/** As quatro partes do perfil e o que há dentro de cada uma. Os endereços antigos (?aba=) continuam valendo. */
+/** As quatro partes do perfil e o que há dentro de cada uma. */
 const PARTES = {
-  eu: ["dados", "medidas", "saude", "celular"],
-  rede: ["sos", "familia", "pessoas"],
+  eu: ["dados", "saude", "celular"],
+  rede: ["familia", "pessoas"],
   leitura: [],
-  aplicativo: ["app", "partes", "registros", "privacidade", "conta"],
+  aplicativo: ["app", "mais"],
 } as const;
 type Parte = keyof typeof PARTES;
 type Item = (typeof PARTES)[Parte][number];
-type Aba = Parte | Item;
-const ABAS = Object.entries(PARTES).flatMap(([k, v]) => [k, ...v]) as [Aba, ...Aba[]];
+/** Usadas pouco: ficam juntas em "Mais opções". */
+const MAIS = ["partes", "registros", "privacidade", "conta"] as const;
+type Aba = Parte | Item | (typeof MAIS)[number] | "sos";
+const ABAS: string[] = [...Object.entries(PARTES).flatMap(([k, v]) => [k, ...v]), ...MAIS, "sos"];
+/** O que está dentro de outra linha: "sos" é o topo dos contatos. */
+const itemDe = (aba?: Aba): Aba | undefined =>
+  aba === "sos" ? "familia" : (MAIS as readonly string[]).includes(aba ?? "") ? "mais" : aba;
 const parteDe = (aba?: Aba): Parte | undefined =>
   (Object.keys(PARTES) as Parte[]).find(
-    (k) => k === aba || (PARTES[k] as readonly string[]).includes(aba ?? ""),
+    (k) => k === aba || (PARTES[k] as readonly string[]).includes(itemDe(aba) ?? ""),
   );
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   validateSearch: z.object({
-    aba: z.enum(ABAS).optional(),
+    aba: z.enum(ABAS as [Aba, ...Aba[]]).optional(),
     /** 1 = abrir o cadastro da família com o assistente de voz. */
     voz: z.number().optional(),
   }),
@@ -111,6 +119,9 @@ function Grande({
   );
 }
 
+const fmtPhone = (d?: string | null) =>
+  d && d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : (d ?? "");
+
 function Perfil() {
   const { data: p, isLoading } = useQuery(profileQuery);
   const health = useHealthProfile();
@@ -123,8 +134,10 @@ function Perfil() {
   const [leaving, setLeaving] = useState(false);
   const search = Route.useSearch();
   const person = useActivePerson();
+  const body = useBodyMeasures();
   const aba = search.aba;
   const parte = parteDe(aba);
+  const item = itemDe(aba);
   // Tocar de novo fecha. Não enche o "voltar" do celular: ele sai do perfil de uma vez.
   const go = (to?: Aba) => {
     setMsg(null);
@@ -148,7 +161,7 @@ function Perfil() {
   const h = health.data;
 
   const done = (t = "Pronto, salvo!") => {
-    if (aba !== "leitura") go(parte);
+    if (aba !== "leitura") go(aba === "sos" ? "familia" : parte);
     setMsg({ ok: true, t });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -186,23 +199,41 @@ function Perfil() {
     qc.clear();
     void navigate({ to: "/" });
   };
-  const linha = (k: Item, title: string, body: ReactNode) => (
-    <div key={k} id={`perfil-${k}`} className="scroll-mt-24 border-b-2 last:border-b-0">
-      <button
-        type="button"
-        aria-expanded={aba === k}
-        onClick={() => go(aba === k ? parte : k)}
-        className="press flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left"
-      >
-        <span className="min-w-0 flex-1 text-xl font-bold leading-tight">{title}</span>
-        <ChevronDown
-          className={`size-6 shrink-0 text-primary ${aba === k ? "rotate-180" : ""}`}
-          aria-hidden
-        />
-      </button>
-      {aba === k ? <div className="space-y-4 px-3 pb-4 pt-1">{body}</div> : null}
-    </div>
-  );
+  const linha = (k: Item | (typeof MAIS)[number], title: string, children: ReactNode) => {
+    const inside = (MAIS as readonly string[]).includes(k);
+    const open = inside ? aba === k : item === k;
+    return (
+      <div key={k} id={`perfil-${k}`} className="scroll-mt-24 border-b-2 last:border-b-0">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => go(open ? (inside ? "mais" : parte) : k)}
+          className="press flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left"
+        >
+          <span
+            className={`min-w-0 flex-1 text-xl ${inside ? "pl-3 font-semibold" : "font-bold"} leading-tight`}
+          >
+            {title}
+          </span>
+          <ChevronDown
+            className={`size-6 shrink-0 text-primary ${open ? "rotate-180" : ""}`}
+            aria-hidden
+          />
+        </button>
+        {open ? (
+          <div
+            className={
+              k === "mais"
+                ? "overflow-hidden rounded-b-3xl border-t-2 bg-muted/40"
+                : "space-y-4 px-3 pb-4 pt-1"
+            }
+          >
+            {children}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
   const grande = (k: Parte) => ({
     id: `perfil-${k}`,
     open: parte === k,
@@ -223,71 +254,94 @@ function Perfil() {
         >
           {linha(
             "dados",
-            "Nome, idade e celular",
-            <form
-              className="space-y-4"
-              noValidate
-              onSubmit={(e: FormEvent<HTMLFormElement>) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                const name = String(f.get("name") ?? "").trim();
-                if (name.length < 2) return setMsg({ ok: false, t: "Escreva o nome." });
-                void updateProfile({
-                  full_name: name,
-                  birth_date: String(f.get("birth") ?? "") || null,
-                });
-                void health
-                  .save({
-                    phone: String(f.get("phone") ?? "").replace(/\D/g, "") || null,
-                    address: String(f.get("address") ?? "").trim() || null,
-                  })
-                  .catch(() => undefined);
-              }}
-            >
-              <Field
-                id="name"
-                name="name"
-                label="Nome"
-                defaultValue={p.full_name ?? ""}
-                autoComplete="name"
-              />
-              <Field
-                id="birth"
-                name="birth"
-                type="date"
-                label="Data de nascimento"
-                defaultValue={p.birth_date ?? ""}
-              />
-              <Field
-                id="phone"
-                name="phone"
-                type="tel"
-                inputMode="numeric"
-                label="Meu celular com DDD"
-                defaultValue={h.phone ?? ""}
-              />
-              <Field
-                id="address"
-                name="address"
-                label="Endereço (ajuda no SOS)"
-                defaultValue={h.address ?? ""}
-              />
-              <BigButton type="submit">Salvar</BigButton>
-              <BigButton type="button" variant="outline" onClick={() => go("eu")}>
-                Cancelar
-              </BigButton>
-            </form>,
-          )}
-          {linha(
-            "medidas",
-            "Peso e altura",
+            "Meus dados",
             <>
+              <form
+                className="space-y-4"
+                noValidate
+                onSubmit={(e: FormEvent<HTMLFormElement>) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  const name = String(f.get("name") ?? "").trim();
+                  if (name.length < 2) return setMsg({ ok: false, t: "Escreva o nome." });
+                  const measures = person
+                    ? { cm: null, kg: null }
+                    : body.read(String(f.get("alt") ?? ""), String(f.get("peso") ?? ""));
+                  if (typeof measures === "string") return setMsg({ ok: false, t: measures });
+                  void body.store(measures).catch(fail);
+                  void updateProfile({
+                    full_name: name,
+                    birth_date: String(f.get("birth") ?? "") || null,
+                  });
+                  void health
+                    .save({
+                      phone: String(f.get("phone") ?? "").replace(/\D/g, "") || null,
+                      address: String(f.get("address") ?? "").trim() || null,
+                    })
+                    .catch(() => undefined);
+                }}
+              >
+                <Field
+                  id="name"
+                  name="name"
+                  label="Nome"
+                  defaultValue={p.full_name ?? ""}
+                  autoComplete="name"
+                />
+                <Field
+                  id="birth"
+                  name="birth"
+                  type="date"
+                  label="Data de nascimento"
+                  defaultValue={p.birth_date ?? ""}
+                />
+                <Field
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="numeric"
+                  label="Meu celular com DDD"
+                  defaultValue={h.phone ?? ""}
+                />
+                <Field
+                  id="address"
+                  name="address"
+                  label="Endereço (ajuda no SOS)"
+                  defaultValue={h.address ?? ""}
+                />
+                {!person ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 letrao:grid-cols-1">
+                      <Field
+                        id="alt"
+                        name="alt"
+                        inputMode="decimal"
+                        label="Altura (m)"
+                        placeholder="1,65"
+                        defaultValue={body.h ? br(body.h / 100, 2) : ""}
+                      />
+                      <Field
+                        id="peso"
+                        name="peso"
+                        inputMode="decimal"
+                        label="Peso hoje (kg)"
+                        placeholder={body.last ? br(body.last.valor) : "70"}
+                      />
+                    </div>
+                    {body.last ? <div className="space-y-0.5 text-lg">{body.summary}</div> : null}
+                  </>
+                ) : null}
+                <BigButton type="submit">Salvar</BigButton>
+                <BigButton type="button" variant="outline" onClick={() => go("eu")}>
+                  Cancelar
+                </BigButton>
+              </form>
               {person ? (
-                <p className="text-lg">
-                  De <b>{person.name}</b>.
-                </p>
+                <div className="space-y-2 border-t-2 pt-4">
+                  <p className="text-xl font-bold">Peso e altura de {person.name}</p>
+                  <BodyMeasures />
+                </div>
               ) : null}
-              <BodyMeasures />
             </>,
           )}
           {linha(
@@ -309,7 +363,7 @@ function Perfil() {
               </DataState>
             </>,
           )}
-          {!person ? linha("celular", "Saúde do celular", <HealthSync />) : null}
+          {!person && isNativeApp() ? linha("celular", "Saúde do celular", <HealthSync />) : null}
         </Grande>
 
         <Grande
@@ -320,51 +374,74 @@ function Perfil() {
           {...grande("rede")}
         >
           {linha(
-            "sos",
-            "Quem o SOS chama",
-            <form
-              className="space-y-4"
-              noValidate
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                const phone = String(f.get("ephone") ?? "").replace(/\D/g, "");
-                if (phone && (phone.length < 10 || phone.length > 11))
-                  return setMsg({
-                    ok: false,
-                    t: "Celular com DDD, por exemplo 15 99876-5432.",
-                  });
-                void updateProfile({
-                  emergency_name: String(f.get("ename") ?? "").trim() || null,
-                  emergency_phone: phone || null,
-                });
-                void logEvent("info", "Ação: contato do SOS alterado");
-              }}
-            >
-              <Field
-                id="ename"
-                name="ename"
-                label="Nome (ex.: Filha Ana)"
-                defaultValue={p.emergency_name ?? ""}
-              />
-              <Field
-                id="ephone"
-                name="ephone"
-                type="tel"
-                inputMode="numeric"
-                label="Celular com DDD"
-                defaultValue={p.emergency_phone ?? ""}
-              />
-              <BigButton type="submit">Salvar</BigButton>
-              <BigButton type="button" variant="outline" onClick={() => go("rede")}>
-                Cancelar
-              </BigButton>
-            </form>,
-          )}
-          {linha(
             "familia",
-            "Outros contatos",
-            <FamilyContacts key={search.voz} voz={!!search.voz} />,
+            "Contatos",
+            <>
+              {aba === "sos" ? (
+                <div className="space-y-3 rounded-2xl border-2 border-destructive p-3">
+                  <p className="text-xl font-bold">Quem o SOS chama</p>
+                  <form
+                    className="space-y-4"
+                    noValidate
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const f = new FormData(e.currentTarget);
+                      const phone = String(f.get("ephone") ?? "").replace(/\D/g, "");
+                      if (phone && (phone.length < 10 || phone.length > 11))
+                        return setMsg({
+                          ok: false,
+                          t: "Celular com DDD, por exemplo 15 99876-5432.",
+                        });
+                      void updateProfile({
+                        emergency_name: String(f.get("ename") ?? "").trim() || null,
+                        emergency_phone: phone || null,
+                      });
+                      void logEvent("info", "Ação: contato do SOS alterado");
+                    }}
+                  >
+                    <Field
+                      id="ename"
+                      name="ename"
+                      label="Nome (ex.: Filha Ana)"
+                      defaultValue={p.emergency_name ?? ""}
+                    />
+                    <Field
+                      id="ephone"
+                      name="ephone"
+                      type="tel"
+                      inputMode="numeric"
+                      label="Celular com DDD"
+                      defaultValue={p.emergency_phone ?? ""}
+                    />
+                    <BigButton type="submit">Salvar</BigButton>
+                    <BigButton type="button" variant="outline" onClick={() => go("familia")}>
+                      Cancelar
+                    </BigButton>
+                  </form>
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-2xl border-2 border-destructive p-3">
+                  <p className="text-lg">
+                    <span className="flex items-center gap-2 text-xl font-bold">
+                      <Siren className="size-7 shrink-0 text-destructive" aria-hidden /> O SOS chama
+                    </span>
+                    {p.emergency_name || p.emergency_phone ? (
+                      <b className="break-words">
+                        {[p.emergency_name, fmtPhone(p.emergency_phone)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </b>
+                    ) : (
+                      "Ninguém cadastrado ainda."
+                    )}
+                  </p>
+                  <BigButton variant="outline" onClick={() => go("sos")}>
+                    <Pencil aria-hidden /> {p.emergency_phone ? "Mudar" : "Cadastrar"}
+                  </BigButton>
+                </div>
+              )}
+              {aba === "sos" ? null : <FamilyContacts key={search.voz} voz={!!search.voz} />}
+            </>,
           )}
           {linha("pessoas", "Pessoas nesta conta", <PeopleManager />)}
         </Grande>
@@ -412,7 +489,7 @@ function Perfil() {
 
         <Grande
           title="Aplicativo"
-          sub="Atualizar e sair"
+          sub="Atualizar e mais opções"
           icon={<Smartphone />}
           color="bg-slate-200 text-slate-800"
           {...grande("aplicativo")}
@@ -425,52 +502,58 @@ function Perfil() {
               <UpdateButton />
             </>,
           )}
-          {linha("partes", "O que aparece no app", <VisibleModsSettings />)}
-          {linha("registros", "Apagar anotações", <MyRecords />)}
           {linha(
-            "privacidade",
-            "Privacidade",
-            <Link to="/privacidade" className="text-lg font-bold text-primary underline">
-              Como cuidamos dos seus dados
-            </Link>,
-          )}
-          {linha(
-            "conta",
-            "Sair ou apagar a conta",
+            "mais",
+            "Mais opções",
             <>
-              {!leaving ? (
-                <BigButton variant="outline" onClick={() => setLeaving(true)}>
-                  <LogOut aria-hidden /> Sair da conta
-                </BigButton>
-              ) : (
-                <div className="space-y-3 rounded-2xl border-2 p-4">
-                  <p className="text-xl font-bold">
-                    Tem certeza? Para voltar, vai precisar do e-mail e da senha.
-                  </p>
-                  <BigButton variant="danger" onClick={() => void signOut()}>
-                    <LogOut aria-hidden /> Sim, sair
-                  </BigButton>
-                  <BigButton variant="outline" onClick={() => setLeaving(false)}>
-                    Não, ficar
-                  </BigButton>
-                </div>
+              {linha("partes", "O que aparece no app", <VisibleModsSettings />)}
+              {linha("registros", "Apagar anotações", <MyRecords />)}
+              {linha(
+                "privacidade",
+                "Privacidade",
+                <Link to="/privacidade" className="text-lg font-bold text-primary underline">
+                  Como cuidamos dos seus dados
+                </Link>,
               )}
-              {!confirm ? (
-                <BigButton variant="outline" onClick={() => setConfirm(true)}>
-                  <Trash2 aria-hidden /> Apagar minha conta
-                </BigButton>
-              ) : (
-                <div className="space-y-3 rounded-2xl border-2 border-destructive p-4">
-                  <p className="text-xl font-bold">
-                    Tem certeza? Todos os seus dados serão apagados para sempre.
-                  </p>
-                  <BigButton variant="danger" loading={busy} onClick={() => void remove()}>
-                    Sim, apagar tudo
-                  </BigButton>
-                  <BigButton variant="outline" onClick={() => setConfirm(false)}>
-                    Não, voltar
-                  </BigButton>
-                </div>
+              {linha(
+                "conta",
+                "Sair ou apagar a conta",
+                <>
+                  {!leaving ? (
+                    <BigButton variant="outline" onClick={() => setLeaving(true)}>
+                      <LogOut aria-hidden /> Sair da conta
+                    </BigButton>
+                  ) : (
+                    <div className="space-y-3 rounded-2xl border-2 p-4">
+                      <p className="text-xl font-bold">
+                        Tem certeza? Para voltar, vai precisar do e-mail e da senha.
+                      </p>
+                      <BigButton variant="danger" onClick={() => void signOut()}>
+                        <LogOut aria-hidden /> Sim, sair
+                      </BigButton>
+                      <BigButton variant="outline" onClick={() => setLeaving(false)}>
+                        Não, ficar
+                      </BigButton>
+                    </div>
+                  )}
+                  {!confirm ? (
+                    <BigButton variant="outline" onClick={() => setConfirm(true)}>
+                      <Trash2 aria-hidden /> Apagar minha conta
+                    </BigButton>
+                  ) : (
+                    <div className="space-y-3 rounded-2xl border-2 border-destructive p-4">
+                      <p className="text-xl font-bold">
+                        Tem certeza? Todos os seus dados serão apagados para sempre.
+                      </p>
+                      <BigButton variant="danger" loading={busy} onClick={() => void remove()}>
+                        Sim, apagar tudo
+                      </BigButton>
+                      <BigButton variant="outline" onClick={() => setConfirm(false)}>
+                        Não, voltar
+                      </BigButton>
+                    </div>
+                  )}
+                </>,
               )}
             </>,
           )}

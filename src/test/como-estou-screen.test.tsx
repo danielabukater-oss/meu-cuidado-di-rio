@@ -371,16 +371,14 @@ describe("Perfil", () => {
       "EuMeus dados e minha saúde",
       "FamíliaSOS, contatos e pessoas",
       "LetrasTamanho e contraste",
-      "AplicativoAtualizar e sair",
+      "AplicativoAtualizar e mais opções",
     ]);
     await click(screen.getByRole("button", { name: /^Aplicativo/ }));
-    expect(await screen.findByRole("button", { name: "Sair ou apagar a conta" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Mais opções" })).toBeTruthy();
     await click(screen.getByRole("button", { name: /^Eu/ }));
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Sair ou apagar a conta" })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Mais opções" })).toBeNull());
     expect(screen.queryByLabelText("Nome")).toBeNull();
-    await click(await screen.findByRole("button", { name: "Nome, idade e celular" }));
+    await click(await screen.findByRole("button", { name: "Meus dados" }));
     await screen.findByLabelText("Nome");
     const nome = screen.getByLabelText("Nome") as HTMLInputElement;
     fireEvent.change(nome, { target: { value: "Maria Souza" } });
