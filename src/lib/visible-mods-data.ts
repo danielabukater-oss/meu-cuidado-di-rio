@@ -61,21 +61,33 @@ export function useVisibleMods(): ModId[] {
   return visibleFor(data ?? {}, id);
 }
 
-/** Salva a escolha de uma pessoa (null = titular). */
+let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Salva a escolha de uma pessoa (null = titular). A tela muda na hora; os envios vão em fila, para
+ * vários toques seguidos não apagarem um ao outro. Se falhar, volta ao que está na conta.
+ */
 export function useSaveVisibleMods() {
   const qc = useQueryClient();
   return async (personId: string | null, list: ModId[]) => {
+    await qc.cancelQueries({ queryKey: QK });
     const current = qc.getQueryData<VisibleMap>(QK) ?? (await loadMap());
     const next = setVisibleFor(current, personId, list);
-    const { error } = await supabase.auth.updateUser({ data: { [META]: next } });
-    if (error) {
-      reportBackendError("salvar partes que aparecem", error);
-      throw error;
-    }
-    writeLocal(next);
     qc.setQueryData(QK, next);
-    void logEvent("info", "Ação: partes que aparecem alteradas", {
-      extra: { quantas: next[personId || "titular"]?.length ?? 0 },
+    const send = queue.then(async () => {
+      const latest = qc.getQueryData<VisibleMap>(QK) ?? next;
+      const { error } = await supabase.auth.updateUser({ data: { [META]: latest } });
+      if (error) {
+        reportBackendError("salvar partes que aparecem", error);
+        qc.setQueryData(QK, await loadMap());
+        throw error;
+      }
+      writeLocal(latest);
+      void logEvent("info", "Ação: partes que aparecem alteradas", {
+        extra: { quantas: next[personId || "titular"]?.length ?? 0 },
+      });
     });
+    queue = send.catch(() => undefined);
+    await send;
   };
 }

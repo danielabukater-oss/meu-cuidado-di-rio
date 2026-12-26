@@ -363,28 +363,30 @@ describe("Perfil → Meus registros", () => {
 });
 
 describe("Perfil", () => {
-  it("quatro linhas; abre uma de cada vez e fecha ao salvar", async () => {
+  it("matriz: cada toque salva; cadastro único da titular", async () => {
     db["profiles"] = [{ id: "u1", full_name: "Maria Silva", consent_at: "2026-01-01T00:00:00Z" }];
+    db["people"] = [{ id: "j1", owner_id: "u1", name: "João", position: 1 }];
     await open("/configuracoes");
-    await screen.findByRole("button", { name: /^Eu/ }, { timeout: 5000 });
-    expect(screen.getAllByRole("heading", { level: 2 }).map((x) => x.textContent)).toEqual([
-      "EuMeus dados e minha saúde",
-      "FamíliaSOS, contatos e pessoas",
-      "LetrasTamanho e contraste",
-      "AplicativoAtualizar e mais opções",
-    ]);
-    await click(screen.getByRole("button", { name: /^Aplicativo/ }));
-    expect(await screen.findByRole("button", { name: "Mais opções" })).toBeTruthy();
-    await click(screen.getByRole("button", { name: /^Eu/ }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Mais opções" })).toBeNull());
-    expect(screen.queryByLabelText("Nome")).toBeNull();
-    await click(await screen.findByRole("button", { name: "Meus dados" }));
-    await screen.findByLabelText("Nome");
-    const nome = screen.getByLabelText("Nome") as HTMLInputElement;
+    const cell = await screen.findByRole("button", { name: "Exames: João" }, { timeout: 5000 });
+    expect(cell.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Exames: Maria Silva" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Contatos e SOS" })).toBeTruthy();
+    await click(screen.getByRole("button", { name: "Abrir o cadastro de Maria Silva" }));
+    const nome = (await screen.findByLabelText("Nome")) as HTMLInputElement;
+    expect(nome.value).toBe("Maria Silva");
     fireEvent.change(nome, { target: { value: "Maria Souza" } });
+    fireEvent.change(screen.getByLabelText("Altura (m)"), { target: { value: "9" } });
+    await click(screen.getByRole("button", { name: "Salvar" }));
+    await screen.findByText(/Escreva a altura/);
+    fireEvent.change(screen.getByLabelText("Altura (m)"), { target: { value: "1,60" } });
+    await click(screen.getByRole("button", { name: "A+" }));
     await click(screen.getByRole("button", { name: "Salvar" }));
     await screen.findByText(/Pronto, salvo!/, {}, { timeout: 5000 });
-    await waitFor(() => expect(screen.queryByLabelText("Nome")).toBeNull());
+    expect(db["health_profiles"]?.at(-1)).toMatchObject({
+      blood_type: "A",
+      rh: "+",
+      height_cm: 160,
+    });
   }, 30000);
 });
 
@@ -394,10 +396,10 @@ describe("Várias pessoas na conta", () => {
     db["people"] = [];
     await open("/configuracoes?aba=pessoas");
     await click(await screen.findByRole("button", { name: /Cadastrar pessoa/ }, { timeout: 5000 }));
-    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "João" } });
+    fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: "João" } });
     await click(screen.getByRole("button", { name: "Filho" }));
     await click(screen.getByRole("button", { name: /Salvar/ }));
-    await screen.findByText(/João cadastrado/, {}, { timeout: 5000 });
+    await screen.findByText(/Cadastro de João feito/, {}, { timeout: 5000 });
     const joao = db["people"]![0]!;
     expect(joao).toMatchObject({ name: "João", relation: "Filho", owner_id: "u1" });
     cleanup();
