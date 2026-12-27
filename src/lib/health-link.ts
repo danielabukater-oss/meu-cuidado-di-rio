@@ -40,6 +40,8 @@ export type HealthLink = {
   on: boolean;
   /** Sem escolha (ligações antigas) = titular da própria conta. */
   target?: PhoneOwner;
+  /** Quando foi feita a escolha acima (a mais nova da conta vale). */
+  chosenAt?: string;
   receive: VitalKind[];
   send: VitalKind[];
   /** O celular não autorizou (a pessoa pode mudar depois). */
@@ -185,15 +187,6 @@ export async function connectHealth(
   });
   return some;
 }
-/** Este celular passou a ser de outra pessoa: vale de hoje em diante, sem levar o que já entrou. */
-export function changePhoneOwner(t: Omit<PhoneOwner, "since">, now = new Date()) {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  patchLink({ target: { ...t, since: day.toISOString() }, okAt: null });
-  void logEvent("info", "Ação: celular passou para outra pessoa");
-  void syncNow();
-}
-
 /** Lista do que está no celular, mais novas primeiro (cartão "Saúde do celular"). */
 export async function readFromPhone(days = 30): Promise<VitalReading[]> {
   const H = await healthPlugin();

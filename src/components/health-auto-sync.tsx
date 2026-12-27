@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { syncNow, useHealthLink } from "@/lib/health-link";
+import { loadChoice } from "@/lib/phone-choice";
 import { nativePlatform } from "@/lib/native-health";
 
 /**
@@ -16,6 +17,11 @@ export function HealthAutoSync() {
   useEffect(() => {
     if (at) void qc.invalidateQueries({ queryKey: ["vital_signs"] });
   }, [at, qc]);
+
+  // Escolheu de quem é o celular em outro aparelho ou no navegador: vale aqui também.
+  useEffect(() => {
+    if (nativePlatform() === "android" && link.on) void loadChoice().catch(() => undefined);
+  }, [link.on]);
 
   useEffect(() => {
     if (nativePlatform() !== "android" || !link.on) return;
