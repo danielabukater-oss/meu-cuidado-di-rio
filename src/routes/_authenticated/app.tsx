@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ShieldCheck, Siren, UserRound } from "lucide-react";
 import { MODS, type ModKey } from "@/lib/modules";
 import { Logo } from "@/components/logo";
+import { InstallCard } from "@/components/install-button";
 import { CareBanner } from "@/components/care-together";
 import { PersonSwitcher } from "@/components/people";
 import { useActivePerson } from "@/lib/person-data";
@@ -102,6 +103,7 @@ function Home() {
         </h1>
         <p className="text-base text-muted-foreground first-letter:uppercase">{today}</p>
         <CareBanner />
+        <InstallCard />
         {/* Várias pessoas na conta (ex.: a mãe e os filhos): todas à vista, com a situação de hoje. */}
         <div className="mt-3 empty:hidden">
           <PersonSwitcher />

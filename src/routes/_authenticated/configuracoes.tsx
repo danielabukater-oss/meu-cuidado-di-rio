@@ -362,7 +362,7 @@ function Perfil() {
         >
           {item(
             "app",
-            "Atualizar o app",
+            "Instalar ou atualizar o app",
             <>
               <InstallButton />
               <UpdateButton />

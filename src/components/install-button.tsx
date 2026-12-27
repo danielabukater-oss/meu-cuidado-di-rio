@@ -8,6 +8,7 @@ import {
   Smartphone,
   MoreVertical,
   Copy,
+  X,
 } from "lucide-react";
 import { BigButton, Success } from "@/components/big-ui";
 import { useInstall } from "@/lib/install";
@@ -19,9 +20,10 @@ import { isPreview } from "@/lib/pwa";
  * dentro do WhatsApp/Instagram explica como abrir no navegador.
  */
 export function InstallButton({ big = false }: { big?: boolean }) {
-  const { platform, canPrompt, promptInstall } = useInstall();
+  const { platform, waitPrompt, promptInstall } = useInstall();
   const [show, setShow] = useState(false);
   const [done, setDone] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [copied, setCopied] = useState(false);
 
   if (platform === "installed")
@@ -33,11 +35,14 @@ export function InstallButton({ big = false }: { big?: boolean }) {
     );
 
   const click = async () => {
-    if (canPrompt) {
+    // O Chrome às vezes libera a instalação uns segundos depois de abrir a página: espera um pouco.
+    setWaiting(true);
+    const ready = await waitPrompt();
+    setWaiting(false);
+    if (ready) {
+      setShow(false);
       setDone(await promptInstall());
-      return;
-    }
-    setShow(true);
+    } else setShow(true);
   };
   const copy = async () => {
     try {
@@ -61,12 +66,13 @@ export function InstallButton({ big = false }: { big?: boolean }) {
       <BigButton
         variant="secondary"
         className={big ? "min-h-20 text-2xl" : ""}
+        loading={waiting}
         onClick={() => void click()}
       >
-        <Download aria-hidden /> Baixar o app no celular
+        <Download aria-hidden /> Instalar o app
       </BigButton>
       {done ? (
-        <Success>Pronto! Procure o ícone do Cuidar+ na tela inicial do celular.</Success>
+        <Success>Pronto! Procure o ícone do Cuidar+ junto dos outros aplicativos.</Success>
       ) : null}
       {show && isPreview() ? (
         <p className={box}>
@@ -94,7 +100,7 @@ export function InstallButton({ big = false }: { big?: boolean }) {
             {step(
               <Download aria-hidden />,
               <>
-                Lá, toque de novo em <b>Baixar o app no celular</b>.
+                Lá, toque de novo em <b>Instalar o app</b>.
               </>,
             )}
           </ol>
@@ -126,7 +132,7 @@ export function InstallButton({ big = false }: { big?: boolean }) {
       ) : show && platform === "ios-other-browser" ? (
         <p className={box}>
           No iPhone, só o <b>Safari</b> instala apps. Abra este endereço no Safari e toque de novo
-          em Baixar o app.
+          em Instalar o app.
         </p>
       ) : show ? (
         <ol className={box}>
@@ -144,10 +150,56 @@ export function InstallButton({ big = false }: { big?: boolean }) {
           )}
           {step(
             <CheckCircle2 aria-hidden />,
-            <>Confirme. O ícone do Cuidar+ aparece na tela do celular.</>,
+            <>
+              Confirme. Se aparecer <b>“Abrir no Cuidar+”</b>, ele já está instalado.
+            </>,
           )}
         </ol>
       ) : null}
     </div>
+  );
+}
+
+const HIDE = "cuidar-instalar-depois";
+
+/** Início aberto no navegador: oferece instalar, só quando o Chrome libera e até tocar no X. */
+export function InstallCard() {
+  const { platform, canPrompt, promptInstall } = useInstall();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(HIDE) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (hidden || !canPrompt || platform === "installed") return null;
+  return (
+    <section
+      aria-label="Instalar o app"
+      className="mt-3 flex items-center gap-1 rounded-2xl border-2 bg-card p-1.5"
+    >
+      <button
+        type="button"
+        className="press flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-secondary px-3 text-lg font-bold text-secondary-foreground"
+        onClick={() => void promptInstall()}
+      >
+        <Download className="size-6 shrink-0" aria-hidden /> Instalar o app
+      </button>
+      <button
+        type="button"
+        aria-label="Agora não"
+        className="press flex size-14 shrink-0 items-center justify-center rounded-xl"
+        onClick={() => {
+          setHidden(true);
+          try {
+            localStorage.setItem(HIDE, "1");
+          } catch {
+            /* só some agora */
+          }
+        }}
+      >
+        <X className="size-7" aria-hidden />
+      </button>
+    </section>
   );
 }

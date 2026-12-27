@@ -49,6 +49,12 @@ export function useInstall() {
   }, [w]);
 
   const canPrompt = !!w?.__bip;
+  /** Espera o Chrome liberar a instalação (até 2,5 s; no iPhone e dentro do WhatsApp nunca libera). */
+  const waitPrompt = async (): Promise<boolean> => {
+    if (platform !== "android" && platform !== "desktop") return false;
+    for (let i = 0; i < 10 && !w?.__bip; i++) await new Promise((r) => setTimeout(r, 250));
+    return !!w?.__bip;
+  };
   const promptInstall = async (): Promise<boolean> => {
     const e = w?.__bip;
     if (!e) return false;
@@ -58,5 +64,5 @@ export function useInstall() {
     force((n) => n + 1);
     return c.outcome === "accepted";
   };
-  return { platform, canPrompt, promptInstall };
+  return { platform, canPrompt, waitPrompt, promptInstall };
 }

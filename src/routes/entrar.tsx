@@ -7,6 +7,9 @@ import { BigButton, ErrorBox, Field, Success } from "@/components/big-ui";
 import { logEvent, reportBackendError } from "@/lib/logger";
 import { canEnterApp } from "@/lib/auth-session";
 import { pendingInvite } from "@/lib/shared-account";
+import { InstallButton } from "@/components/install-button";
+import { isNativeApp } from "@/lib/native-health";
+import { isStandalone } from "@/lib/pwa";
 import { siteUrl } from "@/lib/site";
 
 export const Route = createFileRoute("/entrar")({
@@ -205,6 +208,11 @@ function AuthPage() {
           </div>
         </form>
       )}
+      {!isStandalone() && !isNativeApp() ? (
+        <div className="mt-6 border-t-2 pt-5">
+          <InstallButton />
+        </div>
+      ) : null}
     </main>
   );
 }
