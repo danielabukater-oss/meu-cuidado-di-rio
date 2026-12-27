@@ -1,20 +1,39 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { CalendarClock, CalendarDays, Check, Pencil, Syringe, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import {
+  BellRing,
+  CalendarClock,
+  CalendarDays,
+  CalendarPlus,
+  Check,
+  Pencil,
+  Plus,
+  Syringe,
+  X,
+} from "lucide-react";
 import { z } from "zod";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success, bigBtn } from "@/components/big-ui";
 import { More, useFirst } from "@/components/compact";
+import { DayRow, Pick, ROWS } from "@/components/day-rows";
+import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DeleteButton } from "@/components/delete-button";
 import { useList, useSave } from "@/lib/db";
+import { buildIcs, downloadIcs } from "@/lib/phone-links";
 import { logEvent } from "@/lib/logger";
 import { useActivePerson } from "@/lib/person-data";
 import { titularQuery } from "@/lib/profile";
 import {
   CALENDAR_DATE,
   CALENDAR_URL,
-  QUICK,
+  OTHERS,
+  baseOf,
+  brHour,
+  codeFor,
+  inDays,
+  optionGroups,
+  visits,
   brDay,
   brMonth,
   bulkOf,
@@ -25,19 +44,30 @@ import {
   type Dose,
   type Group,
   type Item,
+  type Option,
+  type OptionGroup,
+  type Visit,
   type RepeatItem,
   type VaccineRow,
 } from "@/lib/vaccines";
 
-// Vacinas: a caderneta de cada pessoa. Calendário | Registrar | Histórico (src/lib/nav.ts).
+// Vacinas, igual a Consultas: Agendar | Registrar | Histórico (src/lib/nav.ts).
+// Agendar aceita dia para trás: aí já entra como tomada.
 export const Route = createFileRoute("/_authenticated/vacinas")({
-  validateSearch: z.object({ v: z.enum(["calendario", "registrar", "historico"]).optional() }),
+  validateSearch: z.object({
+    // "calendario" é o nome antigo de Registrar.
+    v: z.enum(["agendar", "registrar", "historico", "calendario"]).optional(),
+    /** 1 = já abre o formulário de agendar. */
+    nova: z.number().optional(),
+  }),
   head: () => ({ meta: [{ title: "Vacinas — Cuidar+" }] }),
   component: Vacinas,
 });
 
 type Msg = { ok: boolean; t: string } | null;
 const FAIL = "Não consegui salvar. Confira a internet e tente de novo.";
+const failText = (e: unknown) =>
+  /duplicate|unique/i.test(String(e)) ? "Essa vacina já está anotada nesse dia." : FAIL;
 const small = (on: boolean) =>
   `press flex min-h-14 flex-1 items-center justify-center gap-1 rounded-xl border-2 px-2 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
 
@@ -45,48 +75,454 @@ const useVaccines = () =>
   useList<VaccineRow>("vaccines", { order: "taken_on", ascending: false, limit: 500 });
 
 function Vacinas() {
-  const { v } = Route.useSearch();
+  const { v, nova } = Route.useSearch();
   const q = useVaccines();
   return (
     <Screen title="Vacinas" back mod="vacinas" icon={Syringe}>
       <DataState q={q}>
-        {v === "registrar" ? (
-          <Registrar />
-        ) : v === "historico" ? (
+        {v === "historico" ? (
           <Historico rows={q.data ?? []} />
+        ) : v === "registrar" || v === "calendario" ? (
+          <Registrar rows={q.data ?? []} />
         ) : (
-          <Calendario rows={q.data ?? []} />
+          <Agendar rows={q.data ?? []} abrir={!!nova} />
         )}
       </DataState>
     </Screen>
   );
 }
 
-function Calendario({ rows }: { rows: VaccineRow[] }) {
+/** Nome e nascimento de quem está na tela (pessoa escolhida ou titular). */
+function useWho() {
   const person = useActivePerson();
   const { data: me } = useQuery(titularQuery());
+  return {
+    ready: !!person || !!me,
+    id: person?.id ?? "eu",
+    birth: (person ? person.birth_date : me?.birth_date) ?? null,
+    name: (person ? person.name : me?.full_name)?.split(" ")[0] ?? "",
+  };
+}
+
+function FaltaData({ who }: { who: ReturnType<typeof useWho> }) {
+  return (
+    <div className="space-y-3 rounded-2xl border-2 bg-card p-3">
+      <p className="text-xl font-bold">
+        Falta a data de nascimento{who.name ? ` de ${who.name}` : ""}.
+      </p>
+      <p className="text-lg">É por ela que o app sabe quais vacinas são da idade.</p>
+      <Link to="/configuracoes" search={{ quem: who.id }} className={bigBtn("primary")}>
+        <CalendarDays aria-hidden /> Colocar a data
+      </Link>
+    </div>
+  );
+}
+
+// ---------- Agendar ----------
+
+const sayDay = (d: string) =>
+  new Date(`${d}T12:00`).toLocaleDateString("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+const title = (r: Pick<VaccineRow, "name" | "dose">) =>
+  r.dose ? `${r.name} (${r.dose.toLowerCase()})` : r.name;
+
+function Agendar({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
+  const { save, removeMany } = useSave("vaccines");
+  const today = isoDay(new Date());
+  const list = visits(rows);
+  const [form, setForm] = useState(abrir || !list.length);
+  const [edit, setEdit] = useState<Visit | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+
+  /** Tomou no dia marcado (ou hoje, se tomou antes do dia). */
+  const took = async (v: Visit) => {
+    const day = v.day > today ? today : v.day;
+    setBusy(true);
+    setMsg(null);
+    try {
+      for (const r of v.rows) {
+        const b = baseOf(r.code);
+        await save.mutateAsync({
+          id: r.id,
+          status: "tomou",
+          taken_on: day,
+          ...(b ? { code: `${b}@${day}` } : {}),
+        });
+      }
+      void logEvent("info", "Ação: vacina marcada foi tomada");
+      setMsg({ ok: true, t: "Pronto! Está no Histórico." });
+    } catch (e) {
+      setMsg({ ok: false, t: failText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (form || edit)
+    return (
+      <AgendarForm
+        rows={rows}
+        edit={edit}
+        onClose={
+          list.length || edit
+            ? () => {
+                setForm(false);
+                setEdit(null);
+              }
+            : undefined
+        }
+        onDone={(t) => {
+          setForm(false);
+          setEdit(null);
+          setMsg({ ok: true, t });
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    );
+  return (
+    <div className="space-y-4">
+      {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
+      <BigButton
+        variant="secondary"
+        onClick={() => {
+          setMsg(null);
+          setForm(true);
+        }}
+      >
+        <Plus aria-hidden /> Agendar vacina
+      </BigButton>
+      {list.length ? (
+        <section className="space-y-2">
+          <h2 className="text-xl font-bold">
+            {list.length === 1 ? "1 dia marcado" : `${list.length} dias marcados`}
+          </h2>
+          <ul className={ROWS} aria-label="Vacinas marcadas">
+            {list.map((v, i) => (
+              <DayRow
+                key={v.key}
+                at={new Date(`${v.day}T12:00`)}
+                title={v.rows.map((r) => r.name).join(", ")}
+                sub={[inDays(v.day, today), brHour(v.time)].filter(Boolean).join(" · ")}
+                line={v.day < today ? <b className="text-base">Tomou?</b> : null}
+                warn={v.day < today}
+                strong={i === 0}
+                open={openKey === v.key}
+                onToggle={() => setOpenKey(openKey === v.key ? null : v.key)}
+              >
+                <p className="first-letter:uppercase">
+                  {sayDay(v.day)}
+                  {v.time ? `, às ${brHour(v.time)}` : ""}
+                </p>
+                {v.place ? <p>📍 {v.place}</p> : null}
+                <ul className="list-disc pl-6">
+                  {v.rows.map((r) => (
+                    <li key={r.id}>{title(r)}</li>
+                  ))}
+                </ul>
+                <div className="grid gap-2">
+                  <BigButton loading={busy} onClick={() => void took(v)}>
+                    <Check aria-hidden /> Já tomou
+                  </BigButton>
+                  {v.day >= today ? (
+                    <BigButton variant="outline" onClick={() => remind(v)}>
+                      <BellRing aria-hidden /> Lembrar no celular
+                    </BigButton>
+                  ) : null}
+                  <BigButton variant="outline" onClick={() => setEdit(v)}>
+                    <Pencil aria-hidden /> Mudar
+                  </BigButton>
+                  <DeleteButton
+                    label="Desmarcar"
+                    ask="Desmarcar esta vacina?"
+                    onDelete={() => removeMany.mutateAsync(v.rows.map((r) => r.id))}
+                  />
+                </div>
+              </DayRow>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/** Põe na agenda do celular: avisa 1 dia antes e na hora (sem hora, às 8h). */
+function remind(v: Visit) {
+  downloadIcs(
+    "vacina",
+    buildIcs([
+      {
+        uid: `vacina-${v.rows[0]?.id ?? v.key}`,
+        title: `Vacina: ${v.rows.map((r) => r.name).join(", ")}`,
+        description: "Levar a caderneta de vacinação.",
+        ...(v.place ? { location: v.place } : {}),
+        start: new Date(`${v.day}T${v.time ?? "08:00"}`),
+        durationMin: 30,
+        alarmsMin: v.time ? [1440, 120] : [1440, 0],
+      },
+    ]),
+  );
+}
+
+function AgendarForm({
+  rows,
+  edit,
+  onClose,
+  onDone,
+}: {
+  rows: VaccineRow[];
+  edit: Visit | null;
+  onClose?: (() => void) | undefined;
+  onDone: (msg: string) => void;
+}) {
+  const who = useWho();
+  const { save } = useSave("vaccines");
+  const today = isoDay(new Date());
+  const [picked, setPicked] = useState<Option[]>([]);
+  const [other, setOther] = useState("");
+  const [day, setDay] = useState(edit?.day ?? "");
+  const [tookToday, setTookToday] = useState(false);
+  const [time, setTime] = useState(edit?.time ?? "");
+  const [place, setPlace] = useState(edit?.place ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!who.ready) return <Loading />;
+  const past = !!day && (day < today || (day === today && tookToday));
+  const groups = edit ? [] : optionGroups(who.birth, rows, today);
+  const n = edit ? edit.rows.length : picked.length + (other.trim() ? 1 : 0);
+
+  const submit = async () => {
+    const extra = other.trim();
+    const e = !n
+      ? "Escolha pelo menos uma vacina."
+      : extra && extra.length < 2
+        ? "Escreva o nome da outra vacina."
+        : !day
+          ? "Escolha o dia."
+          : who.birth && day < who.birth
+            ? "Esse dia é antes do nascimento. Confira."
+            : null;
+    setErr(e);
+    if (e) return;
+    setBusy(true);
+    const when = past
+      ? { status: "tomou", taken_on: day, due_on: null, due_time: null }
+      : { status: "marcada", taken_on: null, due_on: day, due_time: time || null };
+    const list = edit
+      ? edit.rows.map((r) => {
+          const b = baseOf(r.code);
+          return {
+            id: r.id,
+            ...(b ? { code: codeFor({ code: null, base: b }, past ? day : null) } : {}),
+          };
+        })
+      : [
+          ...picked.map((o) => ({
+            ...(o.row ? { id: o.row.id } : {}),
+            code: codeFor(o, past ? day : null),
+            name: o.name,
+            dose: o.dose,
+          })),
+          ...(extra ? [{ code: null, name: extra, dose: null }] : []),
+        ];
+    try {
+      for (const r of list) await save.mutateAsync({ ...r, ...when, place: place.trim() || null });
+      void logEvent("info", past ? "Ação: vacina registrada" : "Ação: vacina marcada");
+      onDone(
+        past
+          ? "Pronto! Como o dia já passou, foi para o Histórico."
+          : `Vacina marcada para ${brDay(day)}.`,
+      );
+    } catch (x) {
+      setErr(failText(x));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      noValidate
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      {edit ? (
+        <p className="text-xl font-bold leading-tight">
+          Mudar: {edit.rows.map((r) => title(r)).join(", ")}
+        </p>
+      ) : (
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-xl font-bold">
+            Qual vacina?{" "}
+            <span className="text-base font-normal">
+              {n ? `${n} ${n === 1 ? "escolhida" : "escolhidas"}` : "Pode ser mais de uma"}
+            </span>
+          </legend>
+          {!who.birth ? <FaltaData who={who} /> : null}
+          {groups.map((g) => (
+            <OptionBox
+              key={g.key}
+              g={g}
+              picked={picked}
+              onFlip={(o) =>
+                setPicked((p) =>
+                  p.some((x) => x.key === o.key) ? p.filter((x) => x.key !== o.key) : [...p, o],
+                )
+              }
+            >
+              {g.key === "outras" ? (
+                <Field
+                  id="ag-outra"
+                  label="Não achou? Escreva o nome"
+                  value={other}
+                  maxLength={80}
+                  onChange={(e) => setOther(e.target.value)}
+                />
+              ) : null}
+            </OptionBox>
+          ))}
+        </fieldset>
+      )}
+
+      <Field
+        id="ag-dia"
+        type="date"
+        label="Dia"
+        hint="Pode ser um dia que já passou."
+        value={day}
+        onChange={(e) => setDay(e.target.value)}
+      />
+      {day ? <p className="-mt-2 text-lg first-letter:uppercase">{sayDay(day)}</p> : null}
+      {day === today ? (
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Hoje">
+          <button
+            type="button"
+            aria-pressed={!tookToday}
+            className={small(!tookToday)}
+            onClick={() => setTookToday(false)}
+          >
+            Ainda vai
+          </button>
+          <button
+            type="button"
+            aria-pressed={tookToday}
+            className={small(tookToday)}
+            onClick={() => setTookToday(true)}
+          >
+            Já tomou
+          </button>
+        </div>
+      ) : null}
+      {past ? (
+        <p className="rounded-2xl border-2 mod-edge mod-tint p-3 text-lg">
+          Vai para o <b>Histórico</b> como tomada.
+        </p>
+      ) : null}
+      <More
+        title={past ? "Onde tomou" : "Horário e lugar"}
+        sub={[past ? "" : brHour(time), place].filter(Boolean).join(" · ") || "Se quiser"}
+      >
+        {past ? null : <EasyTime value={time} onChange={setTime} />}
+        <Field
+          id="ag-lugar"
+          label="Posto ou clínica"
+          value={place}
+          maxLength={80}
+          onChange={(e) => setPlace(e.target.value)}
+        />
+      </More>
+      {err ? <ErrorBox>{err}</ErrorBox> : null}
+      <BigButton type="submit" loading={busy}>
+        <Check aria-hidden /> {past ? "Salvar como tomada" : edit ? "Salvar" : "Agendar"}
+      </BigButton>
+      {onClose ? (
+        <BigButton type="button" variant="outline" disabled={busy} onClick={onClose}>
+          <X aria-hidden /> Cancelar
+        </BigButton>
+      ) : null}
+    </form>
+  );
+}
+
+/** Grupo de vacinas para escolher: fechado, com quantas já estão escolhidas. */
+function OptionBox({
+  g,
+  picked,
+  onFlip,
+  children,
+}: {
+  g: OptionGroup;
+  picked: Option[];
+  onFlip: (o: Option) => void;
+  children?: ReactNode;
+}) {
+  const [list, more] = useFirst(g.options, 8, 20);
+  const on = g.options.filter((o) => picked.some((p) => p.key === o.key));
+  return (
+    <More
+      title={g.title}
+      sub={on.length ? on.map((o) => o.name).join(", ") : `${g.options.length} vacinas`}
+    >
+      {children}
+      <ul className="space-y-2">
+        {list.map((o) => {
+          const sel = on.includes(o);
+          return (
+            <li key={o.key}>
+              <button
+                type="button"
+                aria-pressed={sel}
+                onClick={() => onFlip(o)}
+                className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 py-1.5 text-left leading-tight ${sel ? "mod-solid mod-edge" : "bg-card"}`}
+              >
+                <span
+                  aria-hidden
+                  className="flex size-7 shrink-0 items-center justify-center rounded-md border-2 border-current"
+                >
+                  {sel ? <Check className="size-5" strokeWidth={3} /> : null}
+                </span>
+                <span className="min-w-0 flex-1 text-lg">
+                  <b>{o.name}</b>
+                  {o.dose ? ` · ${o.dose}` : ""}
+                  {o.row?.status === "marcada" && o.row.due_on ? (
+                    <span className="block text-base">Marcada para {brDay(o.row.due_on)}</span>
+                  ) : null}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {more}
+    </More>
+  );
+}
+
+// ---------- Registrar: por idade ----------
+
+function Registrar({ rows }: { rows: VaccineRow[] }) {
+  const who = useWho();
   const { save, remove, removeMany } = useSave("vaccines");
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
   // Grupo em que a pessoa está mexendo não some da lista ao marcar a última dose dele.
   const [keep, setKeep] = useState<number[]>([]);
-  if (!person && !me) return <Loading />;
-  const birth = person ? person.birth_date : me?.birth_date;
-  const name = (person ? person.name : me?.full_name)?.split(" ")[0] ?? "";
-
+  if (!who.ready) return <Loading />;
+  const { birth, name } = who;
   if (!birth)
     return (
       <div className="space-y-3">
-        <p className="text-xl font-bold">Falta a data de nascimento{name ? ` de ${name}` : ""}.</p>
-        <p className="text-lg">É por ela que o app sabe quais vacinas já são da idade.</p>
-        <Link
-          to="/configuracoes"
-          search={{ quem: person?.id ?? "eu" }}
-          className={bigBtn("primary")}
-        >
-          <CalendarDays aria-hidden /> Colocar a data
-        </Link>
+        <FaltaData who={who} />
+        <OutraVacina rows={rows} startOpen />
       </div>
     );
 
@@ -99,8 +535,9 @@ function Calendario({ rows }: { rows: VaccineRow[] }) {
   const done = s.done.filter((g) => !kept.includes(g));
   const pend = groups.flatMap((g) => g.items).filter((i) => isPending(i.state)).length;
   const repTodo = repeats.filter((r) => r.state !== "proxima");
+  const repPend = repeats.filter((r) => isPending(r.state)).length;
   const repNext = repeats.filter((r) => r.state === "proxima");
-  const total = pend + repTodo.length;
+  const total = pend + repPend;
 
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -124,7 +561,11 @@ function Calendario({ rows }: { rows: VaccineRow[] }) {
           ...(i.row ? { id: i.row.id } : {}),
           ...base(i),
           status,
-          ...(status === "nao" ? { taken_on: null } : {}),
+          // Estava marcada: vale o dia marcado, se já chegou.
+          taken_on:
+            status === "tomou" && i.row?.due_on && i.row.due_on <= today ? i.row.due_on : null,
+          due_on: null,
+          due_time: null,
         });
     });
   const bulk = (gs: Group[]) =>
@@ -234,8 +675,13 @@ function Calendario({ rows }: { rows: VaccineRow[] }) {
               </li>
             ))}
           </ul>
+          <Link to="/vacinas" search={{ v: "agendar", nova: 1 }} className={bigBtn("outline")}>
+            <CalendarPlus aria-hidden /> Agendar
+          </Link>
         </More>
       ) : null}
+
+      <OutraVacina rows={rows} />
 
       {before.length ? (
         <More
@@ -317,6 +763,11 @@ function GroupCard({
               </p>
               <p className="text-base leading-snug text-muted-foreground">{i.against}</p>
               {i.note ? <p className="text-base leading-snug">{i.note}</p> : null}
+              {i.row?.status === "marcada" && i.row.due_on ? (
+                <p className="mod-text text-base font-bold leading-snug">
+                  Marcada para {brDay(i.row.due_on)}
+                </p>
+              ) : null}
               {i.state === "nao" ? (
                 <p className="text-base font-bold leading-snug">
                   Leve a caderneta ao posto para colocar em dia.
@@ -457,11 +908,21 @@ function RepeatCard({
 }) {
   const { save, remove } = useSave("vaccines");
   const [open, setOpen] = useState(false);
-  const [d, setD] = useState(today);
+  const due = r.marked?.due_on ?? null;
+  const [d, setD] = useState(due && due <= today ? due : today);
   const [err, setErr] = useState<string | null>(null);
   const no = r.state === "nao";
   return (
-    <More title={r.name} sub={r.last ? `Última: ${brDay(r.last)}` : `Repete ${r.everyText}`}>
+    <More
+      title={r.name}
+      sub={
+        due
+          ? `Marcada para ${brDay(due)}`
+          : r.last
+            ? `Última: ${brDay(r.last)}`
+            : `Repete ${r.everyText}`
+      }
+    >
       <p className="text-lg leading-snug">
         {r.against}. Repete {r.everyText}.
         {no ? <b> Leve a caderneta ao posto para colocar em dia.</b> : null}
@@ -477,6 +938,7 @@ function RepeatCard({
               if (e) return;
               await run(async () => {
                 await save.mutateAsync({
+                  ...(r.marked ? { id: r.marked.id } : {}),
                   code: `${r.base}@${d}`,
                   name: r.name,
                   dose: null,
@@ -509,7 +971,14 @@ function RepeatCard({
               void run(() =>
                 r.noRow
                   ? remove.mutateAsync(r.noRow.id)
-                  : save.mutateAsync({ code: `${r.base}@nao`, name: r.name, status: "nao" }),
+                  : save.mutateAsync({
+                      ...(r.marked ? { id: r.marked.id } : {}),
+                      code: `${r.base}@nao`,
+                      name: r.name,
+                      status: "nao",
+                      due_on: null,
+                      due_time: null,
+                    }),
               )
             }
           >
@@ -521,30 +990,30 @@ function RepeatCard({
   );
 }
 
-/** Vacina fora da lista (campanha, viagem, clínica) ou mais uma de gripe, covid-19 e dT. */
-function Registrar() {
-  const navigate = useNavigate();
+/** Vacina de campanha, viagem ou clínica, ou mais uma de gripe, covid-19 e dT. */
+function OutraVacina({ rows, startOpen = false }: { rows: VaccineRow[]; startOpen?: boolean }) {
   const { save } = useSave("vaccines");
-  const [pick, setPick] = useState<string | null>(null);
+  const today = isoDay(new Date());
+  const [pick, setPick] = useState("");
   const [name, setName] = useState("");
   const [dose, setDose] = useState("");
   const [place, setPlace] = useState("");
-  const [d, setD] = useState(isoDay(new Date()));
-  const [err, setErr] = useState<string | null>(null);
-  const quick = QUICK.find((x) => x.name === pick);
-  const other = pick === "outra";
+  const [d, setD] = useState(today);
+  const [msg, setMsg] = useState<Msg>(null);
+  const known = OTHERS.find((x) => x.name === pick);
   const submit = async () => {
-    const n = (quick?.name ?? name).trim();
+    const n = (known?.name ?? name).trim();
     const e = !pick
       ? "Escolha qual vacina."
       : n.length < 2
         ? "Escreva o nome da vacina."
-        : badDay(d, null, isoDay(new Date()), false);
-    setErr(e);
-    if (e) return;
+        : badDay(d, null, today, false);
+    if (e) return setMsg({ ok: false, t: e });
+    const marked = known?.base ? rows.find((r) => r.code === `${known.base}@marcada`) : undefined;
     try {
       await save.mutateAsync({
-        code: quick?.base ? `${quick.base}@${d}` : null,
+        ...(marked ? { id: marked.id } : {}),
+        code: known?.base ? `${known.base}@${d}` : null,
         name: n,
         dose: dose.trim() || null,
         place: place.trim() || null,
@@ -552,80 +1021,76 @@ function Registrar() {
         taken_on: d,
       });
       void logEvent("info", "Ação: vacina registrada");
-      void navigate({ to: "/vacinas", search: { v: "historico" } });
+      setPick("");
+      setName("");
+      setDose("");
+      setMsg({ ok: true, t: `${n}: anotada em ${brDay(d)}.` });
     } catch (x) {
-      setErr(/duplicate|unique/i.test(String(x)) ? "Essa vacina já está anotada nesse dia." : FAIL);
+      setMsg({ ok: false, t: failText(x) });
     }
   };
   return (
-    <form
-      noValidate
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
+    <More
+      title="Outra vacina"
+      sub="Campanha, viagem ou clínica"
+      icon={<Plus className="mod-text size-7 shrink-0" aria-hidden />}
+      startOpen={startOpen}
     >
-      <p className="text-lg leading-snug">
-        As vacinas da idade se marcam em <b>Calendário</b>. Aqui entram as outras.
-      </p>
-      <fieldset className="space-y-2">
-        <legend className="text-lg font-bold">Qual vacina?</legend>
-        <div className="grid grid-cols-2 gap-2 letrao:grid-cols-1">
-          {QUICK.map((x) => (
-            <button
-              key={x.name}
-              type="button"
-              aria-pressed={pick === x.name}
-              className={small(pick === x.name)}
-              onClick={() => setPick(x.name)}
-            >
-              {x.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-pressed={other}
-            className={small(other)}
-            onClick={() => setPick("outra")}
-          >
-            Outra
-          </button>
-        </div>
-      </fieldset>
-      {other ? (
-        <Field
-          id="vac-nome"
-          label="Nome da vacina"
-          value={name}
-          maxLength={80}
-          onChange={(e) => setName(e.target.value)}
+      <form
+        noValidate
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <Pick
+          label="Qual vacina?"
+          value={pick}
+          empty=""
+          options={[
+            { key: "", label: "Toque para escolher" },
+            ...OTHERS.map((x) => ({ key: x.name, label: x.name })),
+            { key: "outra", label: "Outra (escrever)" },
+          ]}
+          onChange={setPick}
         />
-      ) : null}
-      <DayField id="vac-dia" value={d} onChange={setD} />
-      <More title="Dose e lugar" sub="Se quiser">
-        <Field
-          id="vac-dose"
-          label="Dose (ex.: 2ª dose)"
-          value={dose}
-          maxLength={40}
-          onChange={(e) => setDose(e.target.value)}
-        />
-        <Field
-          id="vac-lugar"
-          label="Onde tomou"
-          value={place}
-          maxLength={80}
-          onChange={(e) => setPlace(e.target.value)}
-        />
-      </More>
-      {err ? <ErrorBox>{err}</ErrorBox> : null}
-      <BigButton type="submit" loading={save.isPending}>
-        <Check aria-hidden /> Salvar vacina
-      </BigButton>
-    </form>
+        {pick === "outra" ? (
+          <Field
+            id="vac-nome"
+            label="Nome da vacina"
+            value={name}
+            maxLength={80}
+            onChange={(e) => setName(e.target.value)}
+          />
+        ) : null}
+        <DayField id="vac-dia" value={d} onChange={setD} />
+        <More title="Dose e lugar" sub="Se quiser">
+          <Field
+            id="vac-dose"
+            label="Dose (ex.: 2ª dose)"
+            value={dose}
+            maxLength={40}
+            onChange={(e) => setDose(e.target.value)}
+          />
+          <Field
+            id="vac-lugar"
+            label="Onde tomou"
+            value={place}
+            maxLength={80}
+            onChange={(e) => setPlace(e.target.value)}
+          />
+        </More>
+        {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
+        <BigButton type="submit" loading={save.isPending}>
+          <Check aria-hidden /> Salvar vacina
+        </BigButton>
+      </form>
+    </More>
   );
 }
+
+// ---------- Histórico ----------
 
 function Historico({ rows }: { rows: VaccineRow[] }) {
   const { save, remove } = useSave("vaccines");
@@ -642,7 +1107,7 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
     return (
       <div className="space-y-3">
         <p className="text-xl font-bold">Nenhuma vacina marcada ainda.</p>
-        <Link to="/vacinas" search={{ v: "calendario" }} className={bigBtn("primary")}>
+        <Link to="/vacinas" search={{ v: "registrar" }} className={bigBtn("primary")}>
           <Syringe aria-hidden /> Marcar pela caderneta
         </Link>
       </div>
@@ -716,7 +1181,7 @@ function EditRow({
   const [d, setD] = useState(r.taken_on ?? "");
   const [place, setPlace] = useState(r.place ?? "");
   const [err, setErr] = useState<string | null>(null);
-  const rep = /^(gripe|covid|dt)@/.exec(r.code ?? "")?.[1];
+  const rep = baseOf(r.code);
   return (
     <>
       <DayField id={`ed-${r.id}`} value={d} onChange={setD} />

@@ -18,7 +18,7 @@ export const REPORT_MODS = ["remedios", "como", "consultas", "atividades"] as co
 export type ReportMod = (typeof REPORT_MODS)[number];
 
 /** Partes que ficam na barra de baixo (além de Relatórios). */
-export const NAV_MODS = ["remedios", "como", "consultas", "atividades"] as const;
+export const NAV_MODS = ["remedios", "como", "consultas", "vacinas", "atividades"] as const;
 
 /** Mapa salvo na conta: pessoa → partes que aparecem. Pessoa sem entrada = todas. */
 export type VisibleMap = Record<string, ModId[]>;

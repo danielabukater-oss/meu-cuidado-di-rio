@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, CheckCheck, ChevronRight, Footprints, Pill, Plus } from "lucide-react";
+import {
+  CalendarDays,
+  CheckCheck,
+  ChevronRight,
+  Footprints,
+  Pill,
+  Plus,
+  Syringe,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useNow } from "@/components/med-ui";
 import { kindOf } from "@/lib/appointments";
@@ -8,6 +16,7 @@ import { useList } from "@/lib/db";
 import { brTime } from "@/lib/med-doses";
 import { dayKey, groupDone, groupsForDay, minutesLate, nextGroup } from "@/lib/med-schedule";
 import { useMeds } from "@/lib/meds-data";
+import { brHour, inDays, visits, type VaccineRow } from "@/lib/vaccines";
 import { whenLabel } from "@/lib/today";
 import type { ModId } from "@/lib/visible-mods";
 
@@ -33,8 +42,23 @@ export function TodayCard({ visible }: { visible: ModId[] }) {
     l?.find((x) => new Date(x.starts_at) >= now);
   const appt = visible.includes("consultas") ? upcoming(appts.data) : undefined;
   const act = visible.includes("atividades") ? upcoming(acts.data) : undefined;
+  const today = dayKey(now);
+  const vacs = useList<VaccineRow>(
+    "vaccines",
+    {
+      order: "due_on",
+      ascending: true,
+      limit: 20,
+      filters: [
+        { col: "status", op: "eq", val: "marcada" },
+        { col: "due_on", op: "gte", val: today },
+      ],
+    },
+    visible.includes("vacinas"),
+  );
+  const vac = visible.includes("vacinas") ? visits(vacs.data ?? [])[0] : undefined;
   const meds = visible.includes("remedios");
-  if (!meds && !appt && !act) return null;
+  if (!meds && !appt && !act && !vac) return null;
 
   return (
     <section aria-label="Seu dia" className="mt-4 overflow-hidden rounded-3xl border-2 bg-card">
@@ -45,6 +69,18 @@ export function TodayCard({ visible }: { visible: ModId[] }) {
             icon={<CalendarDays aria-hidden />}
             title={kindOf(appt) === "retorno" ? "Retorno" : "Consulta"}
             text={[whenLabel(appt.starts_at, now), appt.doctor].filter(Boolean).join(" · ")}
+          />
+        </Link>
+      ) : null}
+      {vac ? (
+        <Link to="/vacinas" className="press mod-vacinas block border-t-2 first:border-t-0">
+          <Line
+            icon={<Syringe aria-hidden />}
+            title="Vacina"
+            text={[
+              inDays(vac.day, today).toLowerCase() + (vac.time ? ` às ${brHour(vac.time)}` : ""),
+              vac.rows.map((r) => r.name).join(", "),
+            ].join(" · ")}
           />
         </Link>
       ) : null}

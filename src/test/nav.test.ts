@@ -3,11 +3,12 @@ import { NAV, l1For, l2For, navItem, reportPeriod, resolveNav } from "@/lib/nav"
 import { ALL_MODS } from "@/lib/visible-mods";
 
 describe("navegação em 2 níveis", () => {
-  it("barra de baixo com 5 partes e até 3 abas em cada uma (só o que já funciona)", () => {
+  it("barra de baixo com 6 partes e até 3 abas em cada uma (só o que já funciona)", () => {
     expect(l1For([...ALL_MODS]).map((n) => n.label)).toEqual([
       "Remédios",
       "Como estou",
       "Consultas",
+      "Vacinas",
       "Exercício",
       "Relatórios",
     ]);
@@ -18,7 +19,7 @@ describe("navegação em 2 níveis", () => {
       Consultas: ["Próximas", "Agendar", "Histórico"],
       Exercício: ["Meta", "Registrar", "Histórico"],
       Relatórios: ["Remédios", "Como estou", "Consultas", "Exercício"],
-      Vacinas: ["Calendário", "Registrar", "Histórico"],
+      Vacinas: ["Agendar", "Registrar", "Histórico"],
     });
   });
 
@@ -43,7 +44,7 @@ describe("navegação em 2 níveis", () => {
     });
     expect(resolveNav("/relatorios", { v: "semanal" })).toEqual({ l1: "relatorios", l2: "como" });
     expect(resolveNav("/relatorios", {})).toEqual({ l1: "relatorios", l2: "remedios" });
-    expect(resolveNav("/vacinas", {})).toEqual({ l1: "vacinas", l2: "calendario" });
+    expect(resolveNav("/vacinas", {})).toEqual({ l1: "vacinas", l2: "agendar" });
     expect(resolveNav("/familia", { voz: 1 })).toBeNull();
     expect(resolveNav("/configuracoes", {})).toBeNull();
     expect(resolveNav("/app", {})).toBeNull();

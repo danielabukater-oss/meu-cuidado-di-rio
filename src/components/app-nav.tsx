@@ -53,11 +53,11 @@ export function BottomBar() {
               <Link
                 {...linkProps(l1Target(n, visible))}
                 aria-current={on ? "page" : undefined}
-                className={`mod-${n.mod} flex min-h-[4.25rem] flex-col items-center justify-center gap-1 px-0.5 text-center text-[clamp(12px,0.8rem,3.6vw)] font-bold leading-tight ${on ? "mod-text" : "text-foreground"}`}
+                className={`mod-${n.mod} flex min-h-[4.25rem] flex-col items-center justify-center gap-1 px-0.5 text-center font-bold leading-tight ${items.length > 5 ? "text-[clamp(10px,0.8rem,3vw)]" : "text-[clamp(12px,0.8rem,3.6vw)]"} ${on ? "mod-text" : "text-foreground"}`}
               >
                 <span
                   aria-hidden
-                  className={`flex h-9 w-12 items-center justify-center rounded-full ${on ? "mod-solid mod-icon" : "mod-tint"}`}
+                  className={`flex h-9 w-12 max-w-full items-center justify-center rounded-full ${on ? "mod-solid mod-icon" : "mod-tint"}`}
                 >
                   <Icon className={`size-6 ${on ? "" : "mod-text"}`} strokeWidth={2.4} />
                 </span>

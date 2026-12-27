@@ -1,7 +1,7 @@
 // Navegação simples em 2 níveis.
-// Nível 1: barra fixa embaixo (Remédios, Como estou, Consultas, Exercício, Relatórios).
+// Nível 1: barra fixa embaixo (Remédios, Como estou, Consultas, Vacinas, Exercício, Relatórios).
 // Nível 2: até 3 abas logo abaixo do título da parte aberta. Só 1 item de cada nível ativo.
-// Vacinas abre pela tela inicial (não fica na barra). A Rede de Apoio fica dentro do Perfil.
+// A Rede de Apoio fica dentro do Perfil.
 // Funções puras (testadas em src/test/nav.test.ts).
 
 import type { ModId } from "./visible-mods";
@@ -97,6 +97,26 @@ export const NAV: L1Item[] = [
     ],
   },
   {
+    key: "vacinas",
+    bar: true,
+    label: "Vacinas",
+    mod: "vacinas",
+    part: "vacinas",
+    sub: [
+      { key: "agendar", label: "Agendar", target: { to: "/vacinas", search: { v: "agendar" } } },
+      {
+        key: "registrar",
+        label: "Registrar",
+        target: { to: "/vacinas", search: { v: "registrar" } },
+      },
+      {
+        key: "historico",
+        label: "Histórico",
+        target: { to: "/vacinas", search: { v: "historico" } },
+      },
+    ],
+  },
+  {
     key: "atividades",
     bar: true,
     label: "Exercício",
@@ -138,31 +158,6 @@ export const NAV: L1Item[] = [
       mod: k,
       keep: ["d"],
     })),
-  },
-  {
-    // Só pela tela inicial: a barra já tem 5 itens.
-    key: "vacinas",
-    bar: false,
-    label: "Vacinas",
-    mod: "vacinas",
-    part: "vacinas",
-    sub: [
-      {
-        key: "calendario",
-        label: "Calendário",
-        target: { to: "/vacinas", search: { v: "calendario" } },
-      },
-      {
-        key: "registrar",
-        label: "Registrar",
-        target: { to: "/vacinas", search: { v: "registrar" } },
-      },
-      {
-        key: "historico",
-        label: "Histórico",
-        target: { to: "/vacinas", search: { v: "historico" } },
-      },
-    ],
   },
 ];
 
@@ -233,7 +228,7 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
     case "/vacinas":
       return {
         l1: "vacinas",
-        l2: v === "registrar" || v === "historico" ? v : "calendario",
+        l2: v === "registrar" || v === "historico" ? v : "agendar",
       };
     default:
       return null;

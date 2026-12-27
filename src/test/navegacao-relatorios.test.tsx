@@ -144,10 +144,10 @@ const texts = (el: HTMLElement) =>
   within(el)
     .getAllByRole("link")
     .map((l) => l.textContent?.trim());
-const L1 = ["Remédios", "Como estou", "Consultas", "Exercício", "Relatórios"];
+const L1 = ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício", "Relatórios"];
 
 describe("Navegação simples", () => {
-  it("barra de baixo com 5 partes, casinha no topo e 3 abas abaixo do título", async () => {
+  it("barra de baixo com 6 partes, casinha no topo e 3 abas abaixo do título", async () => {
     for (const [path, active, sub, subs] of [
       ["/remedios", "Remédios", "Partes de Remédios", ["Agenda", "Meus remédios", "Histórico"]],
       ["/como-estou", "Como estou", "Partes de Como estou", ["Registrar", "Sintomas", "Evolução"]],
@@ -174,10 +174,10 @@ describe("Navegação simples", () => {
     }
   }, 90000);
 
-  it("Vacinas com Calendário, Registrar e Histórico; Exames sem abas", async () => {
+  it("Vacinas com Agendar, Registrar e Histórico; Exames sem abas", async () => {
     await open("/vacinas");
     const nav2 = await level2("Partes de Vacinas");
-    expect(texts(nav2)).toEqual(["Calendário", "Registrar", "Histórico"]);
+    expect(texts(nav2)).toEqual(["Agendar", "Registrar", "Histórico"]);
     cleanup();
     await open("/exames");
     await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });

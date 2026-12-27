@@ -409,9 +409,10 @@ export function routeVoice(text: string): VoiceRoute | undefined {
     return { to: "/sos", say: "Abrindo o SOS" };
   // "Tomou a vacina da gripe" não é remédio; "vacina" junto de consulta continua consulta.
   if (/\b(vacin\w*|caderneta|carteirinha de vacina\w*)\b/.test(t) && !/\bconsulta/.test(t))
-    return /\b(hoje|ontem|registr\w*|anot\w*|acabou de)\b/.test(t)
-      ? { to: "/vacinas", search: { v: "registrar" }, say: "Vamos anotar a vacina" }
-      : { to: "/vacinas", search: { v: "calendario" }, say: "Abrindo as vacinas" };
+    return /\b(marca\w*|agenda\w*|vou|vai|tenho|tem|preciso|precisa)\b/.test(t) &&
+      !/\b(tomei|tomou|tomaram)\b/.test(t)
+      ? { to: "/vacinas", search: { v: "agendar", nova: 1 }, say: "Vamos marcar a vacina" }
+      : { to: "/vacinas", search: { v: "registrar" }, say: "Abrindo as vacinas" };
   if (/\b(relatorio|relatorios|pdf|excel|planilha|graficos?)\b/.test(t))
     return { to: "/relatorios", say: "Abrindo os relatórios" };
   const add =

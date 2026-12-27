@@ -81,5 +81,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Calendário do SUS em `src/lib/vaccines.ts` (idades em meses, com fonte e data no topo). Só mudar conferindo a Instrução Normativa mais nova do Ministério da Saúde, e atualizar `CALENDAR_DATE` e o teste das idades.
 - O app não manda vacinar nem calcula dose de resgate: o que a rotina não aplica mais aparece em "De quando era menor", com a orientação de perguntar no posto.
+- Abas: Agendar (dia futuro = `marcada`, com `due_on`/`due_time`; dia passado ou "Já tomou" = `tomou`, vai para o Histórico), Registrar (calendário pela idade + Outra vacina) e Histórico. Vacina marcada aparece no Início; quando a parte está ligada, fica no rodapé depois de Consultas.
+- As opções de Agendar vêm de `optionGroups`: da idade agora, próximas, de quando era menor e todas as outras.
 - Rede de Apoio não é parte ligável: fica só no Perfil. `/familia` continua existindo para links antigos e voz.
 - Limite de 5 pessoas (titular + 4): `MAX_EXTRA_PEOPLE` e a função `people_limit` do banco andam juntos.

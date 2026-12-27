@@ -13,8 +13,11 @@ export type VaccineRow = {
   code: string | null;
   name: string;
   dose: string | null;
-  status: "tomou" | "nao";
+  status: "tomou" | "nao" | "marcada";
   taken_on: string | null;
+  /** Dia marcado para tomar ("AAAA-MM-DD") e a hora, se tiver ("HH:MM"). */
+  due_on?: string | null;
+  due_time?: string | null;
   place: string | null;
 };
 
@@ -372,13 +375,31 @@ export const REPEATS: Repeat[] = [
   },
 ];
 
-/** O que dá para anotar fora do calendário, com um toque. */
-export const QUICK = [
+/**
+ * Fora da lista da idade: as que se repetem e as de clínica, campanha, viagem ou gestação.
+ * Só nomes, para marcar com um toque. Quem indica é o posto ou o médico.
+ */
+export const OTHERS: { base: string | null; name: string }[] = [
   { base: "gripe", name: "Gripe" },
   { base: "covid", name: "Covid-19" },
   { base: "dt", name: "dT (tétano e difteria)" },
+  { base: null, name: "dTpa (gestante)" },
+  { base: null, name: "VSR (bronquiolite)" },
+  { base: null, name: "Meningocócica B" },
+  { base: null, name: "Meningocócica ACWY" },
+  { base: null, name: "Pneumocócica" },
+  { base: null, name: "Hepatite A" },
+  { base: null, name: "Hepatite B" },
   { base: null, name: "Febre amarela" },
-] as const;
+  { base: null, name: "Tríplice viral" },
+  { base: null, name: "Tetraviral" },
+  { base: null, name: "Catapora (varicela)" },
+  { base: null, name: "HPV" },
+  { base: null, name: "Dengue" },
+  { base: null, name: "Herpes-zóster" },
+  { base: null, name: "Raiva" },
+  { base: null, name: "Febre tifoide" },
+];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const isoDay = (d: Date) =>
@@ -407,6 +428,8 @@ export type State =
   | "falta"
   /** A pessoa marcou "não tomou" e ainda dá na rotina. */
   | "nao"
+  /** Tem dia marcado para tomar. */
+  | "marcada"
   /** Ainda vai chegar a idade. */
   | "proxima"
   /** Era para antes e a rotina não aplica mais: conferir a caderneta. */
@@ -416,9 +439,10 @@ export type Item = Dose & { state: State; due: string; row?: VaccineRow };
 export type Group = { at: number; title: string; items: Item[] };
 export type RepeatItem = Repeat & {
   due: string | null;
-  state: "falta" | "proxima" | "nao";
+  state: "falta" | "proxima" | "nao" | "marcada";
   last: string | null;
   noRow?: VaccineRow;
+  marked?: VaccineRow;
 };
 
 export function ageTitle(at: number): string {
@@ -432,6 +456,7 @@ export function ageTitle(at: number): string {
 function stateOf(d: Dose, age: number, row: VaccineRow | undefined): State {
   if (row?.status === "tomou") return "tomou";
   if (age < d.at) return "proxima";
+  if (row?.status === "marcada") return "marcada";
   if (d.until !== undefined && age >= d.until) return "antes";
   return row ? "nao" : "falta";
 }
@@ -469,12 +494,14 @@ export function schedule(birth: string, rows: VaccineRow[], today: string) {
     const next = last ? addMonths(last, r.every) : first;
     const due = next > first ? next : first;
     const noRow = byCode.get(`${r.base}@nao`);
+    const marked = byCode.get(`${r.base}@marcada`);
     repeats.push({
       ...r,
       last,
       due,
-      state: due > today ? "proxima" : noRow ? "nao" : "falta",
+      state: marked ? "marcada" : due > today ? "proxima" : noRow ? "nao" : "falta",
       ...(noRow ? { noRow } : {}),
+      ...(marked ? { marked } : {}),
     });
   }
   return { age, groups, repeats };
@@ -485,7 +512,7 @@ export const isPending = (s: State | RepeatItem["state"]) => s === "falta" || s 
 /** Separa os grupos: o que resolver, o que vem, o de antes e o que já está completo. */
 export function split(groups: Group[]) {
   const has = (g: Group, ...s: State[]) => g.items.some((i) => s.includes(i.state));
-  const todo = groups.filter((g) => has(g, "falta", "nao"));
+  const todo = groups.filter((g) => has(g, "falta", "nao", "marcada"));
   const rest = groups.filter((g) => !todo.includes(g));
   const next = rest.filter((g) => has(g, "proxima"));
   const before = rest.filter((g) => !next.includes(g) && has(g, "antes"));
@@ -502,3 +529,112 @@ export const bulkOf = (groups: Group[]) =>
 export const brDay = (d: string) => d.split("-").reverse().join("/");
 /** Mês e ano: a data exata depende do posto. */
 export const brMonth = (d: string) => `${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
+/** Uma vacina que dá para escolher ao agendar. */
+export type Option = {
+  key: string;
+  /** Código da dose; nas que se repetem, só a base ("gripe"). */
+  code: string | null;
+  base: string | null;
+  name: string;
+  dose: string | null;
+  /** Já anotada como "não tomou" ou marcada para outro dia: muda a mesma linha. */
+  row?: VaccineRow;
+};
+export type OptionGroup = { key: string; title: string; options: Option[] };
+
+/** Opções na ordem do que importa para a idade: agora, próximas, de antes e outras. */
+export function optionGroups(
+  birth: string | null,
+  rows: VaccineRow[],
+  today: string,
+): OptionGroup[] {
+  const now: Option[] = [];
+  const next: Option[] = [];
+  const old: Option[] = [];
+  if (birth) {
+    const { groups, repeats } = schedule(birth, rows, today);
+    for (const i of groups.flatMap((g) => g.items)) {
+      if (i.state === "tomou") continue;
+      const list = i.state === "proxima" ? next : i.state === "antes" ? old : now;
+      list.push({
+        key: i.code,
+        code: i.code,
+        base: null,
+        name: i.name,
+        dose: i.dose,
+        ...(i.row ? { row: i.row } : {}),
+      });
+    }
+    for (const r of repeats) {
+      const row = r.marked ?? r.noRow;
+      (r.state === "proxima" ? next : now).push({
+        key: `rep-${r.base}`,
+        code: null,
+        base: r.base,
+        name: r.name,
+        dose: null,
+        ...(row ? { row } : {}),
+      });
+    }
+  }
+  // A dose da idade mais perto de hoje vem primeiro (a lista de bebê fica no fim).
+  now.reverse();
+  const used = new Set([...now, ...next].map((o) => o.base).filter(Boolean));
+  // Vacina que já está na lista da idade não aparece de novo com outro registro.
+  const listed = new Set([...now, ...next, ...old].map((o) => o.name));
+  const others: Option[] = OTHERS.filter((o) =>
+    o.base ? !used.has(o.base) : !listed.has(o.name),
+  ).map((o) => {
+    const row = o.base ? rows.find((r) => r.code === `${o.base}@marcada`) : undefined;
+    return {
+      key: `outra-${o.name}`,
+      code: null,
+      base: o.base,
+      name: o.name,
+      dose: null,
+      ...(row ? { row } : {}),
+    };
+  });
+  return [
+    { key: "agora", title: "Da idade agora", options: now },
+    { key: "proximas", title: "Próximas da idade", options: next },
+    { key: "antes", title: "De quando era menor", options: old },
+    { key: "outras", title: "Todas as outras", options: others },
+  ].filter((g) => g.options.length);
+}
+
+/** Código da linha: dose do calendário tem um só; as que se repetem, um por dia. */
+export const codeFor = (o: Pick<Option, "code" | "base">, day: string | null) =>
+  o.code ?? (o.base ? `${o.base}@${day ?? "marcada"}` : null);
+
+/** "gripe@marcada" → "gripe". */
+export const baseOf = (code: string | null) => /^(gripe|covid|dt)@/.exec(code ?? "")?.[1] ?? null;
+
+export type Visit = {
+  key: string;
+  day: string;
+  time: string | null;
+  place: string | null;
+  rows: VaccineRow[];
+};
+
+/** Vacinas marcadas para o mesmo dia, hora e lugar formam uma ida só ao posto. */
+export function visits(rows: VaccineRow[]): Visit[] {
+  const out: Visit[] = [];
+  for (const r of rows) {
+    if (r.status !== "marcada" || !r.due_on) continue;
+    const key = [r.due_on, r.due_time ?? "", r.place ?? ""].join("|");
+    const v = out.find((x) => x.key === key);
+    if (v) v.rows.push(r);
+    else out.push({ key, day: r.due_on, time: r.due_time ?? null, place: r.place, rows: [r] });
+  }
+  return out.sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/** "Hoje", "Amanhã", "Em 6 dias" ou "Já passou". */
+export function inDays(day: string, today: string): string {
+  const n = Math.round((Date.parse(`${day}T12:00Z`) - Date.parse(`${today}T12:00Z`)) / 86400000);
+  return n < 0 ? "Já passou" : n === 0 ? "Hoje" : n === 1 ? "Amanhã" : `Em ${n} dias`;
+}
+export const brHour = (t: string | null) => (t ? t.replace(":", "h") : "");

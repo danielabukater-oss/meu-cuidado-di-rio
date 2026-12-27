@@ -5,6 +5,10 @@ import {
   addMonths,
   ageMonths,
   bulkOf,
+  codeFor,
+  inDays,
+  optionGroups,
+  visits,
   schedule,
   split,
   type VaccineRow,
@@ -109,5 +113,51 @@ describe("calendário de vacinação", () => {
     expect(c).not.toContain("bcg");
     expect(all("2000-01-01").map((i) => i.code)).toContain("scr-2");
     expect(all("1950-01-01").map((i) => i.code)).not.toContain("fa-1");
+  });
+
+  it("agendar: a idade manda na ordem; o que já tomou não aparece", () => {
+    const g = optionGroups("2023-06-01", [row("hepa")], T);
+    expect(g.map((x) => x.key)).toEqual(["agora", "proximas", "antes", "outras"]);
+    const keys = (k: string) => g.find((x) => x.key === k)?.options.map((o) => o.key) ?? [];
+    expect(keys("agora")).toContain("scr-1");
+    expect(keys("agora")).toContain("rep-gripe");
+    expect(keys("agora")).not.toContain("hepa");
+    expect(keys("proximas")).toContain("vip-r2");
+    expect(keys("outras")).toContain("outra-Meningocócica B");
+    // Está na lista da idade: não repete em "outras".
+    expect(keys("outras")).not.toContain("outra-Tríplice viral");
+    expect(optionGroups(null, [], T).map((x) => x.key)).toEqual(["outras"]);
+  });
+
+  it("vacinas do mesmo dia, hora e lugar viram uma ida só", () => {
+    const m = (code: string, due_on: string, place: string | null = null) => ({
+      ...row(code),
+      status: "marcada" as const,
+      due_on,
+      place,
+    });
+    const v = visits([
+      m("vip-r2", "2027-06-02"),
+      m("scr-1", "2027-01-05"),
+      m("fa-2", "2027-06-02"),
+    ]);
+    expect(v.map((x) => [x.day, x.rows.length])).toEqual([
+      ["2027-01-05", 1],
+      ["2027-06-02", 2],
+    ]);
+    expect([inDays("2026-12-28", T), inDays("2027-01-05", T), inDays("2026-12-01", T)]).toEqual([
+      "Amanhã",
+      "Em 9 dias",
+      "Já passou",
+    ]);
+  });
+
+  it("marcada: não conta como pendente nem entra no 'Já tomou todas'", () => {
+    const rows = [{ ...row("scr-1"), status: "marcada" as const, due_on: "2027-01-05" }];
+    expect(st("2023-06-01", "scr-1", rows)).toBe("marcada");
+    const s = split(schedule("2023-06-01", rows, T).groups);
+    expect(bulkOf([...s.todo, ...s.before]).map((i) => i.code)).not.toContain("scr-1");
+    expect(codeFor({ code: null, base: "gripe" }, null)).toBe("gripe@marcada");
+    expect(codeFor({ code: null, base: "gripe" }, "2026-04-10")).toBe("gripe@2026-04-10");
   });
 });
