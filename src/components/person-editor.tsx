@@ -134,7 +134,7 @@ type Weight = VitalReading & { id: string; person_id: string | null };
 
 /** Cadastro único: o mesmo para a titular ("eu"), para outra pessoa da conta e para uma nova. */
 export function PersonEditor({ who, onClose }: { who: string; onClose: (msg?: string) => void }) {
-  const { data: p } = useQuery(titularQuery());
+  const { data: p, isFetchedAfterMount: fresh } = useQuery(titularQuery());
   const health = useHealthProfile();
   const { q, list } = usePeople();
   const weights = useList<Weight>("vital_signs", {
@@ -145,7 +145,9 @@ export function PersonEditor({ who, onClose }: { who: string; onClose: (msg?: st
   });
   const person = list.find((x) => x.id === who);
   const me = who === "eu";
-  if (!p || health.q.isLoading || q.isLoading || weights.isLoading) return <Loading />;
+  // O cadastro parte sempre do que está no banco, não do guardado no celular.
+  if (!p || !fresh || !q.isFetchedAfterMount || health.q.isLoading || weights.isLoading)
+    return <Loading />;
   if (health.q.isError && me)
     return (
       <Screen title="Cadastro" back mod="neutro" icon={UserRound} voice={false}>

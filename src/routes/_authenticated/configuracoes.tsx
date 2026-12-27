@@ -25,6 +25,7 @@ import { PersonEditor } from "@/components/person-editor";
 import { UpdateButton } from "@/components/update-button";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteMyAccount } from "@/lib/account.functions";
+import { clearSaved } from "@/lib/query-cache";
 import { logEvent } from "@/lib/logger";
 import { setActivePerson } from "@/lib/person";
 import { sharedAccount, setSharedAccount } from "@/lib/shared-account";
@@ -164,6 +165,7 @@ function Perfil() {
     setSharedAccount(null);
     setActivePerson(null);
     qc.clear();
+    clearSaved();
     void navigate({ to: "/" });
   };
   const remove = async () => {
@@ -175,6 +177,7 @@ function Perfil() {
     setSharedAccount(null);
     setActivePerson(null);
     qc.clear();
+    clearSaved();
     void navigate({ to: "/" });
   };
 

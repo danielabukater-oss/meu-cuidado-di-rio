@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { profileQuery } from "@/lib/profile";
 import { PeopleProbe } from "@/components/people";
@@ -34,6 +34,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (profile && !profile.consent_at && loc.pathname !== "/boas-vindas")
       void navigate({ to: "/boas-vindas" });
   }, [profile, loc.pathname, navigate]);
+
+  // Com o app parado, já baixa as telas da barra: o primeiro toque não espera a internet.
+  const router = useRouter();
+  useEffect(() => {
+    const t = setTimeout(() => {
+      for (const to of ["/consultas", "/remedios", "/como-estou", "/relatorios"] as const)
+        void router.preloadRoute({ to }).catch(() => undefined);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [router]);
 
   return (
     <>

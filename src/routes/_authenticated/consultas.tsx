@@ -26,7 +26,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { DeleteButton } from "@/components/delete-button";
-import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
+import { BigButton, ErrorBox, Field, Loading, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
 import { More, useFirst } from "@/components/compact";
@@ -1562,12 +1562,13 @@ function Nova({
     kind?: VisitKind | undefined;
   };
 }) {
-  const list = useList<Appt>("appointments", {});
+  const list = useList<Appt>("appointments", { order: "starts_at", ascending: true });
   const r = editId ? list.data?.find((x) => x.id === editId) : undefined;
-  if (editId && list.isLoading)
+  // Editar parte sempre do que está no banco, não do guardado no celular.
+  if (editId && !list.isFetchedAfterMount)
     return (
       <Screen title="Editar consulta" back mod="consultas" icon={CalendarDays}>
-        <DataState q={list}>{null}</DataState>
+        <Loading />
       </Screen>
     );
   return (
@@ -1921,7 +1922,7 @@ function NovaForm({
 
 /** Resumo para levar ao médico: imprimir ou salvar em PDF pelo celular, ou compartilhar. */
 function Resumo({ id }: { id: string }) {
-  const appts = useList<Appt>("appointments", {});
+  const appts = useList<Appt>("appointments", { order: "starts_at", ascending: true });
   const sym = useList<SymptomRow>("symptom_logs", { order: "logged_at", limit: 200 });
   const vit = useList<VitalReading & { id: string }>("vital_signs", {
     order: "medido_em",

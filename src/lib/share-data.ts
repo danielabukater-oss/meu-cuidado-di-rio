@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { reportBackendError } from "@/lib/logger";
+import { clearSaved } from "@/lib/query-cache";
 import { setActivePerson } from "@/lib/person";
 import { asset } from "@/lib/site";
 import { clearInvite, setSharedAccount, sharedAccount } from "@/lib/shared-account";
@@ -85,6 +86,7 @@ export async function removeLink(id: string) {
 
 /** Troca de cadastro. Recarrega o app inteiro para nada de um aparecer no outro. */
 export function openAccount(v: Parameters<typeof setSharedAccount>[0]) {
+  clearSaved();
   setSharedAccount(v);
   setActivePerson(null);
   globalThis.location?.assign(asset("app"));

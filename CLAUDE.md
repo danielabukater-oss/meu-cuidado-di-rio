@@ -71,3 +71,8 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Quem aceita o convite usa o próprio e-mail e lê/grava no cadastro de quem convidou. Todo acesso ao banco passa por `ownerFor` (`src/lib/shared-account.ts`, usado em `src/lib/db.ts`); nunca usar o id da conta logada direto em dado de saúde.
 - Nome da titular nas telas e relatórios: `titularQuery()`. `profileQuery` é só de quem está logado (letra, saudação, SOS).
 - SOS e contatos de emergência são sempre da pessoa logada. Quem libera o acesso é o banco: `care_links` + `can_access`, só pelas funções `share_create`, `share_info` e `share_accept`.
+
+## Telas que abrem na hora
+
+- `src/lib/query-cache.ts` guarda no celular a última lista vista e mostra enquanto busca a nova. Nunca incluir remédios, doses nem ficha de saúde (risco de dose repetida ou alergia desatualizada).
+- Formulário de edição espera `isFetchedAfterMount`: parte do banco, não do guardado. Sair da conta ou trocar de cadastro chama `clearSaved()`.
