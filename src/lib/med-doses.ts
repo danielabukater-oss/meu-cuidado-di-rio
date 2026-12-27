@@ -141,7 +141,8 @@ export function buildDoses(
       answeredAt,
       late: answered && isLate(scheduledFor, answeredAt),
       asNeeded,
-      future: scheduledFor > nowK,
+      // Tomou antes da hora (ou agora mesmo): já aconteceu, entra nas contas.
+      future: scheduledFor > nowK && !answered,
     });
   };
   for (const day of daysBetween(from, to)) {
@@ -184,7 +185,12 @@ export function filterDoses(doses: DoseEntry[], f: DoseFilter): DoseEntry[] {
 export type DoseSummary = {
   /** Doses previstas até agora (sem as futuras). */
   expected: number;
+  /** Tomadas entre as previstas (é o que vale na adesão). */
   taken: number;
+  /** Tomadas de remédio "só quando precisar": não eram previstas. */
+  extra: number;
+  /** Tudo o que tomou: previstas + quando precisou. É o número que a pessoa espera ver. */
+  takenAll: number;
   skipped: number;
   missed: number;
   /** Doses de hoje que já passaram da hora e ainda estão sem resposta. */
@@ -206,6 +212,7 @@ const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
  * Adesão = tomadas ÷ (tomadas + não tomadas + não respondidas).
  */
 export function summarize(doses: DoseEntry[]): DoseSummary {
+  const extra = doses.filter((d) => d.asNeeded && d.state === "taken").length;
   const past = doses.filter((d) => !d.future && !d.asNeeded);
   const taken = past.filter((d) => d.state === "taken").length;
   const skipped = past.filter((d) => d.state === "skipped").length;
@@ -215,6 +222,8 @@ export function summarize(doses: DoseEntry[]): DoseSummary {
   return {
     expected,
     taken,
+    extra,
+    takenAll: taken + extra,
     skipped,
     missed,
     pending,
@@ -226,6 +235,8 @@ export function summarize(doses: DoseEntry[]): DoseSummary {
 }
 
 export const fmtPct = (n: number) => `${String(n).replace(".", ",")}%`;
+/** Adesão em texto. Sem dose prevista não existe adesão: "0%" pareceria que a pessoa falhou. */
+export const adherenceText = (s: DoseSummary) => (s.expected ? fmtPct(s.adherence) : "—");
 
 export type DayGroup = { date: string; doses: DoseEntry[]; summary: DoseSummary };
 

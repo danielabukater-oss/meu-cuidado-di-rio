@@ -2088,6 +2088,7 @@ function Historico() {
   const [shownMeds, moreMeds] = useFirst(options, 6);
   // O resumo não muda com o filtro de resposta: "tomou 5 de 5" enganaria.
   const total = summarize(ofMed);
+  const extraText = `${total.extra} ${total.extra === 1 ? "vez" : "vezes"}`;
   const count = [
     total.skipped ? `${total.skipped} não tomou` : "",
     total.missed ? `${total.missed} sem resposta` : "",
@@ -2148,6 +2149,14 @@ function Historico() {
                   style={{ width: `${(100 * total.taken) / total.expected}%` }}
                 />
               </div>
+              {count.length ? <p className="text-base">{count.join(" · ")}</p> : null}
+              {total.extra ? (
+                <p className="text-base">Mais {extraText}, só quando precisou.</p>
+              ) : null}
+            </section>
+          ) : total.extra ? (
+            <section aria-label="Resumo" className="mod-tint space-y-1 rounded-2xl p-3">
+              <p className="text-xl font-bold">Tomou {extraText}, só quando precisou</p>
               {count.length ? <p className="text-base">{count.join(" · ")}</p> : null}
             </section>
           ) : null}

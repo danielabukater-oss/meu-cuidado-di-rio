@@ -11,6 +11,8 @@ export type TimeRow = {
   dosage: string;
   taken: number;
   total: number;
+  /** "Só quando precisar": não há previsto; vale quantas vezes tomou. */
+  asNeeded: boolean;
   cells: TimeCell[];
 };
 export type Timeline = {
@@ -39,7 +41,7 @@ export function timeline(doses: DoseEntry[], from: string, to: string): Timeline
 
   const byMed = new Map<string, DoseEntry[]>();
   for (const d of doses) {
-    if (d.future || d.asNeeded) continue;
+    if (d.future || (d.asNeeded && d.state !== "taken")) continue;
     byMed.set(d.medId, [...(byMed.get(d.medId) ?? []), d]);
   }
   const rows = [...byMed.values()].map((every) => {
@@ -67,6 +69,7 @@ export function timeline(doses: DoseEntry[], from: string, to: string): Timeline
       dosage: every[0]!.dosage,
       taken: list.filter((d) => d.state === "taken").length,
       total: list.length,
+      asNeeded: every[0]!.asNeeded,
       cells,
     };
   });

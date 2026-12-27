@@ -14,7 +14,6 @@ describe("gráfico do histórico de remédios", () => {
         d("a", "2026-12-02", "skipped"),
         d("a", "2026-12-03", "missed"),
         d("a", "2026-12-05", "pending"),
-        d("a", "2026-12-01", "taken", { asNeeded: true }),
       ],
       "2026-12-01",
       "2026-12-05",
@@ -23,6 +22,16 @@ describe("gráfico do histórico de remédios", () => {
     expect(t.rows[0]!.cells.map((c) => c.kind)).toEqual(["all", "part", "none", "empty", "open"]);
     // Dose de hoje ainda aberta não conta como falta.
     expect([t.rows[0]!.taken, t.rows[0]!.total]).toEqual([2, 4]);
+  });
+  it("só quando precisar: mostra quantas vezes tomou", () => {
+    const x = { asNeeded: true };
+    const t = timeline(
+      [d("i", "2026-12-02", "taken", x), d("i", "2026-12-02", "taken", x)],
+      "2026-12-01",
+      "2026-12-03",
+    );
+    expect(t.rows[0]).toMatchObject({ asNeeded: true, taken: 2 });
+    expect(t.rows[0]!.cells.map((c) => c.taken)).toEqual([0, 2, 0]);
   });
   it("período longo vira semana e depois mês, terminando no último dia", () => {
     const one = [d("a", "2026-12-23", "taken")];

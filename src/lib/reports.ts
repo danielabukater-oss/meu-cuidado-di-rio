@@ -142,6 +142,7 @@ function bucketize(
 
 const STATUS_LABEL: Record<string, string> = {
   taken: "Tomou",
+  extra: "Tomou (quando precisou)",
   skipped: "Não tomou",
   snoozed: "Adiou",
   missed: "Não respondido",
@@ -161,11 +162,12 @@ export function medsReport(
   const daily: { at: Date; value: number }[] = [];
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(now.getTime() - i * DAY);
-    const items = groupsForDay(meds, d, logs)
-      .filter((g) => g.scheduledFor <= nowK)
-      .flatMap((g) =>
-        g.items.map((it) => ({ day: d, time: g.time, med: it.med, status: it.status })),
-      );
+    const items = groupsForDay(meds, d, logs).flatMap((g) =>
+      // Dose tomada antes da hora já conta.
+      g.items
+        .filter((it) => g.scheduledFor <= nowK || it.status === "taken")
+        .map((it) => ({ day: d, time: g.time, med: it.med, status: it.status })),
+    );
     doses.push(...items);
     if (items.length)
       daily.push({
@@ -194,19 +196,26 @@ export function medsReport(
     `${meds.length} remédio(s) cadastrado(s).`,
     doses.length
       ? `Tomou ${taken} de ${doses.length} doses (${pct(taken, doses.length)}%).`
-      : "Nenhuma dose marcada no período.",
+      : asNeeded.length
+        ? "Nenhuma dose com horário no período."
+        : "Nenhuma dose marcada no período.",
     ...(missed ? [`Não tomou ${missed} dose(s).`] : []),
     ...(noAnswer ? [`${noAnswer} dose(s) ficaram sem resposta.`] : []),
     ...(asNeeded.length
       ? [`Remédios "só quando precisar": tomou ${asNeeded.length} vez(es).`]
       : []),
   ];
-  const doseRows = doses
-    .slice()
-    .reverse()
+  const doseRows = [
+    ...doses.map((d) => ({ at: `${dKey(d.day)}T${d.time}`, med: d.med, status: d.status })),
+    ...asNeeded.flatMap((l) => {
+      const med = meds.find((x) => x.id === l.medicationId);
+      return med ? [{ at: l.scheduledFor, med, status: "extra" }] : [];
+    }),
+  ]
+    .sort((a, b) => b.at.localeCompare(a.at))
     .map((d) => [
-      fmtDate(dKey(d.day)),
-      d.time,
+      fmtDate(d.at.slice(0, 10)),
+      d.at.slice(11, 16),
       d.med.name,
       d.med.dosage,
       STATUS_LABEL[d.status] ?? d.status,
@@ -220,7 +229,13 @@ export function medsReport(
     m.purpose ?? "",
     m.stock ?? "",
   ]);
-  const perMedRows = perMed.map((x) => [x.m.name, x.total, x.taken, `${pct(x.taken, x.total)}%`]);
+  const perMedRows: (string | number)[][] = [
+    ...perMed.map((x) => [x.m.name, x.total, x.taken, `${pct(x.taken, x.total)}%`]),
+    ...meds.flatMap((m) => {
+      const n = asNeeded.filter((l) => l.medicationId === m.id).length;
+      return n ? [[m.name, "Se precisar", n, "—"]] : [];
+    }),
+  ];
   return {
     area: "remedios",
     title: "Relatório de remédios",

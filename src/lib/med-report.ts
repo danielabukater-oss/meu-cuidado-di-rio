@@ -3,6 +3,7 @@
 
 import {
   STATE_TEXT,
+  adherenceText,
   answerText,
   brDate,
   brTime,
@@ -52,16 +53,14 @@ export function filtersText(i: MedReportInput): string {
 
 export function summaryLines(doses: DoseEntry[]): string[] {
   const s = summarize(doses);
-  const asNeeded = doses.filter((d) => d.asNeeded && d.state === "taken").length;
   return [
+    `Tomadas: ${s.takenAll}${s.extra ? ` (${s.taken} com horário e ${s.extra} só quando precisou)` : ""}`,
     `Doses previstas até agora: ${s.expected}`,
-    `Tomadas: ${s.taken}`,
     `Não tomadas (a pessoa informou): ${s.skipped}`,
     `Sem registro (ninguém respondeu): ${s.missed}`,
-    `Adesão (tomadas ÷ previstas): ${fmtPct(s.adherence)}`,
+    ...(s.expected ? [`Adesão (tomadas ÷ previstas): ${fmtPct(s.adherence)}`] : []),
     ...(s.late ? [`Respostas dadas depois do dia (tardias): ${s.late}`] : []),
     ...(s.pending ? [`Ainda pendentes hoje (fora do cálculo): ${s.pending}`] : []),
-    ...(asNeeded ? [`Remédios "só quando precisar" tomados: ${asNeeded}`] : []),
   ];
 }
 
@@ -78,16 +77,16 @@ export function medReportPdf(i: MedReportInput): Uint8Array {
     ...summaryLines(doses).map((t) => ({ kind: "text" as const, text: `• ${t}` })),
     {
       kind: "text",
-      text: 'Obs.: "Sem registro" quer dizer que ninguém confirmou a dose; não é o mesmo que "Não tomado". Doses futuras não entram no cálculo.',
+      text: 'Obs.: "Sem registro" quer dizer que ninguém confirmou a dose; não é o mesmo que "Não tomado". Doses futuras não entram no cálculo. Remédio "só quando precisar" conta em Tomadas, mas não na adesão.',
     },
   ];
   const months = monthsBetween(i.from, i.to);
   const line = (x: ReturnType<typeof summarize>) => [
     x.expected,
-    x.taken,
+    x.takenAll,
     x.skipped,
     x.missed,
-    fmtPct(x.adherence),
+    adherenceText(x),
   ];
   const HEAD = ["Previstas", "Tomadas", "Não tomadas", "Sem registro", "Adesão"];
   blocks.push({ kind: "heading", text: "3. Mês a mês" });
@@ -110,7 +109,7 @@ export function medReportPdf(i: MedReportInput): Uint8Array {
     for (const ym of months)
       blocks.push({ kind: "subheading", text: monthTitle(ym) }, medMonth(doses, ym, i.from, i.to));
   }
-  const meds = byMed(doses.filter((d) => !d.asNeeded));
+  const meds = byMed(doses);
   blocks.push(
     { kind: "heading", text: "4. Resumo por medicamento" },
     {
@@ -119,21 +118,39 @@ export function medReportPdf(i: MedReportInput): Uint8Array {
       widths: [2.6, 1, 1, 1.2, 1.3, 1],
       rows: meds.map((m) => [
         `${m.name} ${m.dosage}`,
-        m.expected,
-        m.taken,
+        m.expected || "Se precisar",
+        m.takenAll,
         m.skipped,
         m.missed,
-        fmtPct(m.adherence),
+        adherenceText(m),
       ]),
     },
   );
+  // Quando precisou: o médico quer ver o dia e a hora de cada vez.
+  const extra = doses.filter((d) => d.asNeeded && d.state === "taken");
+  if (extra.length)
+    blocks.push(
+      { kind: "subheading", text: `Só quando precisou (${extra.length})` },
+      {
+        kind: "table",
+        head: ["Dia", "Hora", "Medicamento", "Dose", "Para quê"],
+        widths: [1.3, 0.9, 2.2, 1.1, 1.5],
+        rows: extra.map((d) => [
+          `${weekday(d.date)}, ${brDate(d.date).slice(0, 5)}`,
+          brTime(d.time),
+          d.name,
+          d.dosage,
+          d.purpose ?? "",
+        ]),
+      },
+    );
   // Só o que falhou: o que foi tomado já está no calendário (e a lista inteira, no Excel).
   const failed = doses.filter((d) => d.state === "skipped" || d.state === "missed");
   blocks.push(
     { kind: "heading", text: "5. Doses não tomadas ou sem registro" },
     { kind: "text", text: "A lista completa, com a hora de cada resposta, está no arquivo Excel." },
   );
-  if (!failed.length) blocks.push({ kind: "text", text: "Nenhuma. Todas foram tomadas." });
+  if (!failed.length) blocks.push({ kind: "text", text: "Nenhuma." });
   for (const ym of months) {
     const l = failed.filter((d) => d.date.startsWith(ym));
     if (!l.length) continue;
@@ -190,7 +207,7 @@ export function medReportXlsx(i: MedReportInput): Uint8Array {
           "Dia",
           "Medicamento",
           "Dose",
-          "Horário previsto",
+          "Horário",
           "Situação",
           "Confirmado em",
           "Resposta tardia",
@@ -200,7 +217,7 @@ export function medReportXlsx(i: MedReportInput): Uint8Array {
           weekday(x.date),
           x.name,
           x.dosage,
-          x.asNeeded ? "Quando precisar" : x.time,
+          x.asNeeded ? `Quando precisou, às ${x.time}` : x.time,
           STATE_TEXT[x.state],
           x.answeredAt ? new Date(x.answeredAt).toLocaleString("pt-BR") : "",
           x.late ? "Sim" : "",
@@ -214,10 +231,10 @@ export function medReportXlsx(i: MedReportInput): Uint8Array {
         ...byDay(doses, true).map((d) => [
           brDate(d.date),
           d.summary.expected,
-          d.summary.taken,
+          d.summary.takenAll,
           d.summary.skipped,
           d.summary.missed,
-          fmtPct(d.summary.adherence),
+          adherenceText(d.summary),
         ]),
       ],
     },
@@ -225,14 +242,14 @@ export function medReportXlsx(i: MedReportInput): Uint8Array {
       name: "Por medicamento",
       rows: [
         ["Medicamento", "Dose", "Previstas", "Tomadas", "Não tomadas", "Não respondidas", "Adesão"],
-        ...byMed(doses.filter((d) => !d.asNeeded)).map((m) => [
+        ...byMed(doses).map((m) => [
           m.name,
           m.dosage,
-          m.expected,
-          m.taken,
+          m.expected || "Se precisar",
+          m.takenAll,
           m.skipped,
           m.missed,
-          fmtPct(m.adherence),
+          adherenceText(m),
         ]),
       ],
     },
@@ -241,7 +258,7 @@ export function medReportXlsx(i: MedReportInput): Uint8Array {
 
 export function medReportText(i: MedReportInput): string {
   const doses = reportable(i.doses);
-  const meds = byMed(doses.filter((d) => !d.asNeeded));
+  const meds = byMed(doses);
   return [
     `*Relatório de medicamentos${i.person ? ` — ${i.person}` : ""}*`,
     `${brDate(i.from)} a ${brDate(i.to)}`,
@@ -249,9 +266,10 @@ export function medReportText(i: MedReportInput): string {
     "",
     ...summaryLines(doses).map((s) => `• ${s}`),
     ...(meds.length ? ["", "*Por medicamento*"] : []),
-    ...meds.map(
-      (m) =>
-        `• ${m.name}: ${m.taken}/${m.expected} tomadas (${fmtPct(m.adherence)}), ${m.skipped} não tomadas, ${m.missed} sem resposta`,
+    ...meds.map((m) =>
+      !m.expected
+        ? `• ${m.name}: tomou ${m.takenAll} ${m.takenAll === 1 ? "vez" : "vezes"} (só quando precisa)`
+        : `• ${m.name}: ${m.taken}/${m.expected} tomadas (${fmtPct(m.adherence)}), ${m.skipped} não tomadas, ${m.missed} sem resposta`,
     ),
     "",
     "Enviado pelo Cuidar+",

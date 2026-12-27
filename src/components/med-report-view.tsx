@@ -179,14 +179,24 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
             </p>
             <dl className="grid grid-cols-[repeat(auto-fit,minmax(3.9rem,1fr))] gap-1 text-center">
               <SumItem t="Previstas" v={s.expected} />
-              <SumItem t="Tomadas" v={s.taken} />
+              <SumItem t="Tomadas" v={s.takenAll} />
               <SumItem t="Não tomadas" v={s.skipped} />
               <SumItem t="Sem resposta" v={s.missed} />
             </dl>
-            <p className="text-xl font-bold">Adesão: {fmtPct(s.adherence)}</p>
-            <p className="text-base">
-              Não tomadas: {fmtPct(s.skippedPct)} · Sem resposta: {fmtPct(s.missedPct)}.
-            </p>
+            {s.expected ? (
+              <>
+                <p className="text-xl font-bold">Adesão: {fmtPct(s.adherence)}</p>
+                <p className="text-base">
+                  Não tomadas: {fmtPct(s.skippedPct)} · Sem resposta: {fmtPct(s.missedPct)}.
+                </p>
+              </>
+            ) : null}
+            {s.extra ? (
+              <p className="text-base">
+                <b>{s.extra}</b> {s.extra === 1 ? "foi" : "foram"} só quando precisou, sem horário
+                marcado{s.expected ? ". Não entra na adesão" : ""}.
+              </p>
+            ) : null}
           </section>
 
           {days.length === 0 ? (
@@ -218,7 +228,7 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
                       <li key={d.key} className="space-y-1 rounded-xl border-2 p-3">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <p className="text-lg font-bold">
-                            {d.asNeeded ? "" : `${brTime(d.time)} · `}
+                            {`${brTime(d.time)} · `}
                             {d.name}
                           </p>
                           <StateBadge d={d} />

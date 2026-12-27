@@ -19,17 +19,31 @@ const TEXT: Record<CellKind, string> = {
   empty: "Sem dose",
 };
 const br = (k: string) => `${k.slice(8)}/${k.slice(5, 7)}`;
-const cellText = (c: TimeCell) =>
-  `${c.from === c.to ? br(c.from) : `${br(c.from)} a ${br(c.to)}`}: ${c.total ? `tomou ${c.taken} de ${c.total}` : "sem dose"}`;
+const times = (n: number) => `${n} ${n === 1 ? "vez" : "vezes"}`;
+const cellText = (c: TimeCell, asNeeded: boolean) =>
+  `${c.from === c.to ? br(c.from) : `${br(c.from)} a ${br(c.to)}`}: ${!c.total ? "sem dose" : asNeeded ? `tomou ${times(c.taken)}` : `tomou ${c.taken} de ${c.total}`}`;
 
-function Square({ kind, className = "" }: { kind: CellKind; className?: string }) {
+function Square({
+  kind,
+  n,
+  className = "",
+}: {
+  kind: CellKind;
+  /** Quantas vezes, no lugar do sinal. */
+  n?: number | undefined;
+  className?: string;
+}) {
   const Icon = ICON[kind];
   return (
     <span
       className={`flex items-center justify-center rounded ${CELL[kind]} ${className}`}
       aria-hidden
     >
-      {Icon ? <Icon className="size-4" strokeWidth={4} /> : null}
+      {n ? (
+        <b className="text-sm leading-none">{n}</b>
+      ) : Icon ? (
+        <Icon className="size-4" strokeWidth={4} />
+      ) : null}
     </span>
   );
 }
@@ -71,12 +85,20 @@ export function MedTimeline({ t }: { t: Timeline }) {
             <p className="flex flex-wrap items-baseline justify-between gap-x-3 leading-tight">
               <span className="text-lg font-bold">{r.name}</span>
               <span className="text-base">
-                Tomou <b>{r.taken}</b> de {r.total}
+                {r.asNeeded ? (
+                  <>
+                    Tomou <b>{times(r.taken)}</b>
+                  </>
+                ) : (
+                  <>
+                    Tomou <b>{r.taken}</b> de {r.total}
+                  </>
+                )}
               </span>
             </p>
             <div
               role="img"
-              aria-label={`${r.name}. ${r.cells.map(cellText).join("; ")}`}
+              aria-label={`${r.name}. ${r.cells.map((c) => cellText(c, r.asNeeded)).join("; ")}`}
               className="grid gap-0.5"
               style={{
                 gridTemplateColumns: `repeat(${few ? 7 : t.step === 1 ? Math.min(r.cells.length, 16) : Math.max(r.cells.length, 8)}, minmax(0, 1fr))`,
@@ -84,19 +106,25 @@ export function MedTimeline({ t }: { t: Timeline }) {
             >
               {r.cells.map((c) =>
                 t.step === 1 ? (
-                  <span key={c.from} title={cellText(c)} className="block text-center">
-                    <Square kind={c.kind} className={few ? "h-9" : "h-6"} />
+                  <span key={c.from} title={cellText(c, r.asNeeded)} className="block text-center">
+                    <Square
+                      kind={c.kind}
+                      n={r.asNeeded ? c.taken : undefined}
+                      className={few ? "h-9" : "h-6"}
+                    />
                     {few ? <span className="text-base tabular-nums">{c.from.slice(8)}</span> : null}
                   </span>
                 ) : (
                   <span
                     key={c.from}
-                    title={cellText(c)}
+                    title={cellText(c, r.asNeeded)}
                     className="flex h-12 items-end overflow-hidden rounded bg-muted"
                   >
                     <span
                       className="block w-full rounded-t bg-success"
-                      style={{ height: `${c.total ? (100 * c.taken) / c.total : 0}%` }}
+                      style={{
+                        height: `${c.total ? (100 * c.taken) / (r.asNeeded ? Math.max(...r.cells.map((x) => x.taken)) : c.total) : 0}%`,
+                      }}
                     />
                   </span>
                 ),

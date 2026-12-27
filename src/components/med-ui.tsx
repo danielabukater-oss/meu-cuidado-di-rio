@@ -128,7 +128,7 @@ export function FilterPanel({
 export function DayCounts({ doses }: { doses: DoseEntry[] }) {
   const s = summarize(doses);
   const items = [
-    { n: s.taken, t: s.taken === 1 ? "tomada" : "tomadas", c: "text-success" },
+    { n: s.takenAll, t: s.takenAll === 1 ? "tomada" : "tomadas", c: "text-success" },
     { n: s.skipped, t: s.skipped === 1 ? "não tomada" : "não tomadas", c: "text-destructive" },
     { n: s.missed, t: "sem resposta", c: "text-amber-800" },
     ...(s.pending ? [{ n: s.pending, t: s.pending === 1 ? "pendente" : "pendentes", c: "" }] : []),
