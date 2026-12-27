@@ -12,7 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { BigButton, Success } from "@/components/big-ui";
-import { useInstall } from "@/lib/install";
+import { logEvent } from "@/lib/logger";
+import { useInstall, type InstallResult } from "@/lib/install";
 import { isPreview } from "@/lib/pwa";
 
 /**
@@ -21,9 +22,9 @@ import { isPreview } from "@/lib/pwa";
  * dentro do WhatsApp/Instagram explica como abrir no navegador.
  */
 export function InstallButton({ big = false }: { big?: boolean }) {
-  const { platform, waitPrompt, promptInstall } = useInstall();
+  const { installed, platform, waitPrompt, promptInstall } = useInstall();
   const [show, setShow] = useState(false);
-  const [done, setDone] = useState(false);
+  const [result, setResult] = useState<InstallResult | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -42,8 +43,15 @@ export function InstallButton({ big = false }: { big?: boolean }) {
     setWaiting(false);
     if (ready) {
       setShow(false);
-      setDone(await promptInstall());
-    } else setShow(true);
+      const r = await promptInstall();
+      setResult(r);
+      setShow(r === "falhou");
+    } else {
+      setShow(true);
+      void logEvent("info", "Ação: instalar o app", {
+        extra: { resultado: "passos", onde: platform },
+      });
+    }
   };
   const copy = async () => {
     try {
@@ -72,9 +80,7 @@ export function InstallButton({ big = false }: { big?: boolean }) {
       >
         <Download aria-hidden /> Instalar o app
       </BigButton>
-      {done ? (
-        <Success>Pronto! Procure o ícone do Cuidar+ junto dos outros aplicativos.</Success>
-      ) : null}
+      <Outcome installed={installed} result={result} />
       {show && isPreview() ? (
         <p className={box}>
           Esta é uma pré-visualização. Para instalar, abra o endereço publicado do Cuidar+ no
@@ -194,36 +200,69 @@ export function InstallButton({ big = false }: { big?: boolean }) {
           )}
         </ol>
       ) : show ? (
-        <ol className={box}>
-          {step(
-            <MoreVertical aria-hidden />,
-            <>
-              No <b>Chrome</b>, toque nos <b>três pontinhos</b> no canto de cima.
-            </>,
-          )}
-          {step(
-            <Download aria-hidden />,
-            <>
-              Toque em <b>“Instalar aplicativo”</b> ou <b>“Adicionar à tela inicial”</b>.
-            </>,
-          )}
-          {step(
-            <CheckCircle2 aria-hidden />,
-            <>
-              Confirme. Se aparecer <b>“Abrir no Cuidar+”</b>, ele já está instalado.
-            </>,
-          )}
-        </ol>
+        <div className={box}>
+          <ol className="space-y-3">
+            {step(
+              <MoreVertical aria-hidden />,
+              <>
+                Toque nos <b>três pontinhos</b> no canto de cima.
+              </>,
+            )}
+            {step(
+              <AppWindow aria-hidden />,
+              <>
+                Tem <b>“Abrir no Chrome”</b>? Toque nele e depois em <b>Instalar o app</b>. O link
+                abriu dentro de outro aplicativo, e ali não dá para instalar.
+              </>,
+            )}
+            {step(
+              <Download aria-hidden />,
+              <>
+                Se não tem, toque em <b>“Adicionar à tela inicial”</b> e em <b>“Instalar”</b>.
+              </>,
+            )}
+            {step(
+              <CheckCircle2 aria-hidden />,
+              <>
+                Tem <b>“Abrir no Cuidar+”</b>? Então ele já está instalado.
+              </>,
+            )}
+          </ol>
+          <BigButton variant="outline" onClick={() => void copy()}>
+            <Copy aria-hidden /> {copied ? "Endereço copiado!" : "Copiar para colar no Chrome"}
+          </BigButton>
+        </div>
       ) : null}
     </div>
   );
+}
+
+/** O que aconteceu depois do toque: o Android leva um tempo entre aceitar e o ícone aparecer. */
+function Outcome({ installed, result }: { installed: boolean; result: InstallResult | null }) {
+  if (installed)
+    return <Success>Pronto! Procure o ícone do Cuidar+ junto dos outros aplicativos.</Success>;
+  if (result === "aceito")
+    return (
+      <p role="status" className="rounded-2xl border-2 bg-card p-3 text-lg">
+        <b>Instalando…</b> Espere até 1 minuto, com internet. O celular avisa quando terminar, e o
+        ícone do Cuidar+ aparece junto dos outros aplicativos.
+      </p>
+    );
+  if (result === "cancelado")
+    return (
+      <p role="status" className="text-lg">
+        Instalação cancelada. Para tentar de novo, feche e abra esta página.
+      </p>
+    );
+  return null;
 }
 
 const HIDE = "cuidar-instalar-depois";
 
 /** Início aberto no navegador: oferece instalar, só quando o Chrome libera e até tocar no X. */
 export function InstallCard() {
-  const { platform, canPrompt, promptInstall } = useInstall();
+  const { installed, platform, canPrompt } = useInstall();
+  const [used, setUsed] = useState(false);
   const [hidden, setHidden] = useState(() => {
     try {
       return localStorage.getItem(HIDE) === "1";
@@ -233,25 +272,16 @@ export function InstallCard() {
   });
   // O Firefox não avisa se já instalou: oferece os passos até a pessoa tocar no X.
   const firefox = platform === "firefox-android";
-  if (hidden || platform === "installed" || (!canPrompt && !firefox)) return null;
+  if (hidden || platform === "installed" || (!canPrompt && !firefox && !used && !installed))
+    return null;
   return (
     <section
       aria-label="Instalar o app"
       className="mt-3 flex items-start gap-1 rounded-2xl border-2 bg-card p-1.5"
     >
-      {firefox ? (
-        <div className="min-w-0 flex-1">
-          <InstallButton />
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="press flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-secondary px-3 text-lg font-bold text-secondary-foreground"
-          onClick={() => void promptInstall()}
-        >
-          <Download className="size-6 shrink-0" aria-hidden /> Instalar o app
-        </button>
-      )}
+      <div className="min-w-0 flex-1" onClickCapture={() => setUsed(true)}>
+        <InstallButton />
+      </div>
       <button
         type="button"
         aria-label="Agora não"

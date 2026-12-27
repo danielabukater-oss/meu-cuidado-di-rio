@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { logEvent } from "@/lib/logger";
 import { isStandalone } from "@/lib/pwa";
 import { isNativeApp } from "@/lib/native-health";
 
@@ -11,6 +12,7 @@ type W = Window & { __bip?: BIPEvent | null; __bipSubs?: Set<() => void> };
 
 export const INSTALL_CAPTURE_SCRIPT = `(function(){var w=window;w.__bipSubs=w.__bipSubs||new Set();w.addEventListener('beforeinstallprompt',function(e){e.preventDefault();w.__bip=e;w.__bipSubs.forEach(function(f){f()})});w.addEventListener('appinstalled',function(){w.__bip=null;w.__bipInstalled=true;w.__bipSubs.forEach(function(f){f()})});})();`;
 
+export type InstallResult = "aceito" | "cancelado" | "falhou";
 export type InstallPlatform =
   | "installed"
   | "ios"
@@ -52,7 +54,6 @@ export function useInstall() {
     w.__bipSubs ??= new Set();
     const f = () => {
       force((n) => n + 1);
-      if ((w as W & { __bipInstalled?: boolean }).__bipInstalled) setPlatform("installed");
     };
     w.__bipSubs.add(f);
     return () => void w.__bipSubs?.delete(f);
@@ -65,14 +66,22 @@ export function useInstall() {
     for (let i = 0; i < 10 && !w?.__bip; i++) await new Promise((r) => setTimeout(r, 250));
     return !!w?.__bip;
   };
-  const promptInstall = async (): Promise<boolean> => {
+  /** "aceito" = o celular começou a instalar (o ícone pode levar até 1 minuto). */
+  const promptInstall = async (): Promise<InstallResult> => {
     const e = w?.__bip;
-    if (!e) return false;
-    await e.prompt();
-    const c = await e.userChoice;
+    if (!e) return "falhou";
+    let r: InstallResult = "falhou";
+    try {
+      await e.prompt();
+      r = (await e.userChoice).outcome === "accepted" ? "aceito" : "cancelado";
+    } catch {
+      /* o navegador recusou: a tela mostra os passos pelo menu */
+    }
     if (w) w.__bip = null;
     force((n) => n + 1);
-    return c.outcome === "accepted";
+    void logEvent("info", "Ação: instalar o app", { extra: { resultado: r, onde: platform } });
+    return r;
   };
-  return { platform, canPrompt, waitPrompt, promptInstall };
+  const installed = !!(w as (W & { __bipInstalled?: boolean }) | undefined)?.__bipInstalled;
+  return { installed, platform, canPrompt, waitPrompt, promptInstall };
 }
