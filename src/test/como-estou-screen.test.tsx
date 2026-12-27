@@ -367,6 +367,13 @@ describe("Perfil", () => {
     db["profiles"] = [{ id: "u1", full_name: "Maria Silva", consent_at: "2026-01-01T00:00:00Z" }];
     db["people"] = [{ id: "j1", owner_id: "u1", name: "João", position: 1 }];
     await open("/configuracoes");
+    const abre = await screen.findByRole(
+      "button",
+      { name: /O que cada pessoa vê/ },
+      { timeout: 5000 },
+    );
+    expect(screen.queryByRole("button", { name: "Exames: João" })).toBeNull();
+    await click(abre);
     const cell = await screen.findByRole("button", { name: "Exames: João" }, { timeout: 5000 });
     expect(cell.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "Exames: Maria Silva" })).toBeTruthy();

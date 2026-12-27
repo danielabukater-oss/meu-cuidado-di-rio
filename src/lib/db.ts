@@ -172,6 +172,19 @@ export async function deleteWhere(table: string, match: Record<string, string>):
   check(error, `apagar ${table}`);
 }
 
+/** Muda as linhas do próprio usuário que batem com todos os campos. */
+export async function updateWhere(
+  table: string,
+  match: Record<string, string>,
+  values: Record<string, unknown>,
+): Promise<void> {
+  const owner = await myId();
+  let q = from(table).update(values).eq("owner_id", owner);
+  for (const [k, v] of Object.entries(match)) q = q.eq(k, v);
+  const { error } = await q;
+  check(error, `mudar ${table}`);
+}
+
 /**
  * Soma `delta` ao estoque de um remédio lendo o valor atual do banco (não o da tela),
  * para dois toques seguidos não descontarem duas vezes do mesmo número.

@@ -1,7 +1,8 @@
 import { useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Plus } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Plus } from "lucide-react";
 import { BigButton, ErrorBox } from "@/components/big-ui";
+import { useOpen } from "@/components/compact";
 import { MODS } from "@/lib/modules";
 import { usePeople } from "@/lib/person-data";
 import { MAX_EXTRA_PEOPLE } from "@/lib/person";
@@ -39,6 +40,7 @@ export function PeopleMatrix({ onOpen }: { onOpen: (who: string) => void }) {
   ];
 
   const many = people.length > 2;
+  const [open, setOpen] = useOpen(false, "perfil-ve");
 
   const flip = (id: string | null, k: ModId) => {
     setErr(null);
@@ -57,23 +59,23 @@ export function PeopleMatrix({ onOpen }: { onOpen: (who: string) => void }) {
     <section className="space-y-2 rounded-3xl border-2 bg-card p-3" aria-labelledby="matriz">
       <div className="px-1">
         <h2 id="matriz" className="text-xl font-bold leading-tight">
-          O que cada pessoa vê
+          Pessoas
         </h2>
         <p className="text-base leading-snug text-muted-foreground">
-          Toque para ligar ou desligar. No nome, abre o cadastro.
+          Toque no nome para abrir o cadastro.
         </p>
       </div>
       <div
         className={`grid items-center gap-1 [grid-template-columns:var(--normal)] ${many ? "letrao:[grid-template-columns:var(--grande)]" : ""}`}
         style={
           {
-            "--normal": `minmax(min-content, ${many ? 1.5 : 1.2}fr) repeat(${people.length}, minmax(0, 1fr))`,
+            "--normal": `${open ? `minmax(min-content, ${many ? 1.5 : 1.2}fr) ` : ""}repeat(${people.length}, minmax(0, 1fr))`,
             // Letra grande com 3 ou 4 pessoas: o nome da parte fica em cima dos botões dela.
             "--grande": `repeat(${people.length}, minmax(0, 1fr))`,
           } as CSSProperties
         }
       >
-        <span className={many ? "letrao:hidden" : ""} />
+        {open ? <span className={many ? "letrao:hidden" : ""} /> : null}
         {people.map((p, i) => (
           <button
             key={p.id ?? "eu"}
@@ -84,7 +86,7 @@ export function PeopleMatrix({ onOpen }: { onOpen: (who: string) => void }) {
           >
             <span
               aria-hidden
-              className={`flex size-11 items-center justify-center rounded-full text-xl ${FACE[i % FACE.length]}`}
+              className={`flex size-11 items-center justify-center rounded-full text-xl letrao:size-9 ${FACE[i % FACE.length]}`}
             >
               {p.full.trim().charAt(0).toUpperCase()}
             </span>
@@ -93,7 +95,25 @@ export function PeopleMatrix({ onOpen }: { onOpen: (who: string) => void }) {
             </span>
           </button>
         ))}
-        {MODS.map((m) => (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="press col-span-full my-1 flex min-h-14 items-center gap-2 rounded-2xl border-2 px-3 py-1 text-left"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-bold leading-tight">O que cada pessoa vê</span>
+            <span className="block text-base leading-tight text-muted-foreground">
+              {open ? "Toque para ligar ou desligar" : "Toque para abrir e escolher"}
+            </span>
+          </span>
+          {open ? (
+            <ChevronUp className="size-7 shrink-0" aria-hidden />
+          ) : (
+            <ChevronDown className="size-7 shrink-0" aria-hidden />
+          )}
+        </button>
+        {(open ? MODS : []).map((m) => (
           <div key={m.key} className="contents">
             <span
               className={`pl-1 text-base font-bold leading-tight ${many ? "letrao:col-span-full letrao:pt-2" : ""}`}

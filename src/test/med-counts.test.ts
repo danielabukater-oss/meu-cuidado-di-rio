@@ -38,6 +38,17 @@ describe("contagem de remédios", () => {
   it("anotada neste minuto já conta, mesmo com o relógio da tela atrasado", () => {
     expect(summarize(build([ibu], [took("Ibuprofeno", "2026-12-26T21:41")])).takenAll).toBe(1);
   });
+  it("só quando precisar anotado no dia seguinte não é resposta tardia", () => {
+    const d = buildDoses(
+      [ibu, { ...los, startDate: "2026-12-25" }],
+      [took("Ibuprofeno", "2026-12-25T22:17"), took("Losartana", "2026-12-25T22:00")],
+      "2026-12-25",
+      "2026-12-25",
+      now,
+    );
+    expect(d.find((x) => x.name === "Ibuprofeno")?.late).toBe(false);
+    expect(d.find((x) => x.name === "Losartana" && x.time === "22:00")?.late).toBe(true);
+  });
   it("dose com horário tomada antes da hora conta na hora", () => {
     const l = [took("Losartana", "2026-12-26T08:00"), took("Losartana", "2026-12-26T22:00")];
     expect(summarize(build([los], l))).toMatchObject({ expected: 2, taken: 2, adherence: 100 });

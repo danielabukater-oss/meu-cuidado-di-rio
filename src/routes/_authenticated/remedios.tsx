@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { Loading, BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { EasyTime } from "@/components/easy-time";
+import { AsNeeded } from "@/components/as-needed";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
 import { DayRow, ROWS } from "@/components/day-rows";
@@ -138,8 +139,8 @@ const lista = (xs: string[]) =>
   xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}` : (xs[0] ?? "");
 
 /** Registro avulso de remédio "só quando precisar" (hora exata em que tomou). */
-function asNeededEntry(r: MedRow, today: string): DoseEntry {
-  const sf = nowKey(new Date());
+function asNeededEntry(r: MedRow, today: string, at?: string): DoseEntry {
+  const sf = at ?? nowKey(new Date());
   return {
     key: `${r.id}|${sf}`,
     medId: r.id,
@@ -148,7 +149,7 @@ function asNeededEntry(r: MedRow, today: string): DoseEntry {
     pills: Number(r.pills) || 1,
     purpose: r.purpose,
     scheduledFor: sf,
-    date: today,
+    date: at ? sf.slice(0, 10) : today,
     time: sf.slice(11),
     label: "",
     state: "pending",
@@ -223,7 +224,7 @@ function useAnswerFlow(logs: DoseLog[]) {
       })),
       a,
     );
-    const late = doses.some((d) => d.date < today);
+    const late = doses.some((d) => d.date < today && !d.asNeeded);
     const corr = doses.some((d) => d.state === "taken" || d.state === "skipped");
     if (!ok) setMsg({ ok: false, t: "Não consegui salvar. Confira a internet e toque de novo." });
     else
@@ -364,15 +365,6 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
   }
 
   const overdue = todayDoses.filter((d) => d.state === "pending" && d.time <= nowHM);
-  const lastAsNeeded = (id: string) =>
-    logs
-      .filter(
-        (l) => l.medicationId === id && l.status === "taken" && l.scheduledFor.startsWith(today),
-      )
-      .map((l) => l.scheduledFor)
-      .sort()
-      .at(-1);
-
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill} voice={!wizard}>
       <DataState
@@ -425,37 +417,14 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
           </section>
 
           {asNeeded.length ? (
-            <section aria-label="Só quando precisar" className="space-y-2">
-              <h2 className="flex items-center gap-2 text-lg font-bold">
-                <HandHelping className="size-6" aria-hidden /> Só quando precisar
-              </h2>
-              {asNeeded.map((r) => {
-                const last = lastAsNeeded(r.id);
-                return (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl border-2 bg-card px-3 py-2"
-                  >
-                    <p className="min-w-0 text-lg font-bold leading-tight">
-                      {r.name}
-                      <span className="block text-base font-normal">
-                        {last
-                          ? `Tomou hoje às ${brTime(last.slice(11))}`
-                          : [r.dosage, r.purpose].filter(Boolean).join(" · ")}
-                      </span>
-                    </p>
-                    <button
-                      type="button"
-                      aria-label={`Tomei agora: ${r.name}`}
-                      className="press flex min-h-14 shrink-0 items-center gap-1 rounded-2xl bg-secondary px-3 text-base font-bold text-secondary-foreground"
-                      onClick={() => void flow.run([asNeededEntry(r, today)], "taken", today)}
-                    >
-                      <Check className="size-6" aria-hidden /> TOMEI
-                    </button>
-                  </div>
-                );
-              })}
-            </section>
+            <AsNeeded
+              rows={asNeeded}
+              logs={logs}
+              today={today}
+              isBusy={flow.isBusy}
+              onTake={(r, at) => flow.run([asNeededEntry(r, today, at)], "taken", today)}
+              onSay={flow.setMsg}
+            />
           ) : null}
 
           {lateDays.length ? (

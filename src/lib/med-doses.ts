@@ -139,7 +139,8 @@ export function buildDoses(
       label: periodLabel(scheduledFor.slice(11, 16)),
       state,
       answeredAt,
-      late: answered && isLate(scheduledFor, answeredAt),
+      // "Quando precisar" não tem hora prevista: anotar depois não é resposta tardia.
+      late: !asNeeded && answered && isLate(scheduledFor, answeredAt),
       asNeeded,
       // Tomou antes da hora (ou agora mesmo): já aconteceu, entra nas contas.
       future: scheduledFor > nowK && !answered,

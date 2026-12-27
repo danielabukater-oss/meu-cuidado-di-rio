@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
-import { adjustStock, deleteWhere, isMissing, useList, useSave } from "@/lib/db";
+import { adjustStock, deleteWhere, updateWhere, isMissing, useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import {
   dayKey,
@@ -270,4 +270,30 @@ export function useDoseActions() {
     },
     pending: busy.length > 0,
   };
+}
+
+/** "Só quando precisar": corrige o dia e a hora em que tomou (mesma anotação, estoque igual). */
+export function useDoseMove() {
+  const qc = useQueryClient();
+  return useCallback(
+    async (medicationId: string, oldAt: string, newAt: string) => {
+      await updateWhere(
+        "dose_logs",
+        { medication_id: medicationId, scheduled_for: oldAt },
+        { scheduled_for: newAt },
+      );
+      qc.setQueriesData<DoseRow[]>({ queryKey: ["dose_logs"] }, (old) =>
+        Array.isArray(old)
+          ? old.map((r) =>
+              r.medication_id === medicationId && r.scheduled_for === oldAt
+                ? { ...r, scheduled_for: newAt }
+                : r,
+            )
+          : old,
+      );
+      void qc.invalidateQueries({ queryKey: ["dose_logs"] });
+      void logEvent("info", "Ação: horário de remédio corrigido");
+    },
+    [qc],
+  );
 }
