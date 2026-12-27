@@ -25,6 +25,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { Loading, BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
+import { EasyDate } from "@/components/easy-date";
 import { EasyTime } from "@/components/easy-time";
 import { AsNeeded } from "@/components/as-needed";
 import { DataState } from "@/components/data-state";
@@ -1536,33 +1537,10 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
     `press min-h-12 rounded-xl border-2 px-1 text-base font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card"}`;
   const card = "space-y-3 rounded-2xl border-2 bg-card p-3";
   const startInput = (
-    <div className="space-y-1">
-      <label htmlFor="start" className="block text-lg font-bold">
-        Começa em
-      </label>
-      <input
-        id="start"
-        type="date"
-        className={`${input} px-2`}
-        value={start}
-        onChange={(e) => setStart(e.target.value)}
-      />
-    </div>
+    <EasyDate id="start" label="Começa em" compact value={start} onChange={setStart} />
   );
   const endInput = (
-    <div className="space-y-1">
-      <label htmlFor="end" className="block text-lg font-bold">
-        Termina em
-      </label>
-      <input
-        id="end"
-        type="date"
-        className={`${input} px-2`}
-        value={end}
-        min={start}
-        onChange={(e) => setEnd(e.target.value)}
-      />
-    </div>
+    <EasyDate id="end" label="Termina em" compact side="future" value={end} onChange={setEnd} />
   );
 
   return (
@@ -1696,7 +1674,7 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3">
                 {startInput}
                 {endInput}
               </div>
@@ -1899,7 +1877,7 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
               onChange={(e) => setStock(e.target.value)}
             />
             {uso !== "period" ? (
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3">
                 {startInput}
                 {uso === "as_needed" ? endInput : null}
               </div>

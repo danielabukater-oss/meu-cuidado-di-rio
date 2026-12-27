@@ -19,6 +19,9 @@ export type VaccineRow = {
   due_on?: string | null;
   due_time?: string | null;
   place: string | null;
+  /** Pagou? (vazio = não respondeu) e quanto, em reais. */
+  paid?: boolean | null;
+  price?: number | string | null;
 };
 
 export type Dose = {

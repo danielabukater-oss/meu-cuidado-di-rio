@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Plus, Trash2, UserRound, X } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen } from "@/components/big-ui";
+import { EasyDate } from "@/components/easy-date";
 import { useList, useSave } from "@/lib/db";
 import { assessVital, bmi, saveHeight } from "@/lib/health-history";
 import { syncSoon } from "@/lib/health-link";
@@ -363,13 +364,13 @@ function Form({
           </fieldset>
         ) : null}
         <div className="space-y-4">
-          <Field
+          <EasyDate
             id="p-birth"
-            type="date"
             label="Nascimento"
+            side="past"
             readOnly={shared}
             value={d.birth}
-            onChange={(e) => set({ birth: e.target.value })}
+            onChange={(birth) => set({ birth })}
           />
           {me ? (
             <Field

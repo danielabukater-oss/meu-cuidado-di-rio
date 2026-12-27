@@ -134,13 +134,34 @@
 }
 
 /* Tudo no app (letras, ícones, botões) é medido em rem: mudar aqui muda tudo junto. */
-html { font-size: 18px; }
-html[data-font="A--"] { font-size: 14px; }
-html[data-font="A-"] { font-size: 16px; }
+html {
+  font-size: 18px;
+}
+html[data-font="A--"] {
+  font-size: 14px;
+}
+html[data-font="A-"] {
+  font-size: 16px;
+}
 /* Campo com letra menor que 16px faz o iPhone dar zoom sozinho ao tocar. */
-html[data-font^="A-"] :is(input, select, textarea) { font-size: 16px; }
-html[data-font="A+"] { font-size: 21px; }
-html[data-font="A++"] { font-size: 24px; }
+/* No iPhone o campo de data nativo encolhe e centraliza: aqui fica do tamanho dos outros. */
+input:is([type="date"], [type="time"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
+}
+html[data-font^="A-"] :is(input, select, textarea) {
+  font-size: 16px;
+}
+html[data-font="A+"] {
+  font-size: 21px;
+}
+html[data-font="A++"] {
+  font-size: 24px;
+}
 
 @layer base {
   * {
@@ -153,8 +174,14 @@ html[data-font="A++"] { font-size: 24px; }
     font-family: var(--font-sans);
     line-height: 1.5;
   }
-  :focus-visible { outline: 3px solid var(--color-ring); outline-offset: 3px; }
-  .contrast .border, .contrast .border-2 { border-width: 2px; }
+  :focus-visible {
+    outline: 3px solid var(--color-ring);
+    outline-offset: 3px;
+  }
+  .contrast .border,
+  .contrast .border-2 {
+    border-width: 2px;
+  }
 }
 
 /*
@@ -194,20 +221,51 @@ html[data-font="A++"] { font-size: 24px; }
   --m-sos-soft: oklch(1 0 0);
   --m-neutro-soft: oklch(1 0 0);
 }
-.mod-remedios { --mod: var(--m-remedios); --mod-soft: var(--m-remedios-soft); }
-.mod-como { --mod: var(--m-como); --mod-soft: var(--m-como-soft); }
-.mod-consultas { --mod: var(--m-consultas); --mod-soft: var(--m-consultas-soft); }
-.mod-exames { --mod: var(--m-exames); --mod-soft: var(--m-exames-soft); }
-.mod-familia { --mod: var(--m-familia); --mod-soft: var(--m-familia-soft); }
-.mod-vacinas { --mod: var(--m-vacinas); --mod-soft: var(--m-vacinas-soft); }
-.mod-atividades { --mod: var(--m-atividades); --mod-soft: var(--m-atividades-soft); }
-.mod-sos { --mod: var(--m-sos); --mod-soft: var(--m-sos-soft); }
-.mod-neutro { --mod: var(--m-neutro); --mod-soft: var(--m-neutro-soft); }
+.mod-remedios {
+  --mod: var(--m-remedios);
+  --mod-soft: var(--m-remedios-soft);
+}
+.mod-como {
+  --mod: var(--m-como);
+  --mod-soft: var(--m-como-soft);
+}
+.mod-consultas {
+  --mod: var(--m-consultas);
+  --mod-soft: var(--m-consultas-soft);
+}
+.mod-exames {
+  --mod: var(--m-exames);
+  --mod-soft: var(--m-exames-soft);
+}
+.mod-familia {
+  --mod: var(--m-familia);
+  --mod-soft: var(--m-familia-soft);
+}
+.mod-vacinas {
+  --mod: var(--m-vacinas);
+  --mod-soft: var(--m-vacinas-soft);
+}
+.mod-atividades {
+  --mod: var(--m-atividades);
+  --mod-soft: var(--m-atividades-soft);
+}
+.mod-sos {
+  --mod: var(--m-sos);
+  --mod-soft: var(--m-sos-soft);
+}
+.mod-neutro {
+  --mod: var(--m-neutro);
+  --mod-soft: var(--m-neutro-soft);
+}
 
 /* Peças que usam a cor da parte do app (--mod) */
 .mod-solid {
   background: var(--mod);
-  background-image: linear-gradient(140deg, color-mix(in oklch, var(--mod) 88%, white), var(--mod) 65%);
+  background-image: linear-gradient(
+    140deg,
+    color-mix(in oklch, var(--mod) 88%, white),
+    var(--mod) 65%
+  );
   color: oklch(0.99 0 0);
 }
 /* Cartões coloridos da tela inicial: fundo na cor da parte, borda e sombra. */
@@ -216,17 +274,47 @@ html[data-font="A++"] { font-size: 24px; }
   border-color: color-mix(in oklch, var(--mod) 55%, white);
   box-shadow: 0 6px 16px -8px color-mix(in oklch, var(--mod) 60%, transparent);
 }
-.contrast .mod-tile { background-image: none; border-color: var(--mod); box-shadow: none; }
-.contrast .mod-solid { background-image: none; }
-.mod-icon { box-shadow: 0 6px 14px -6px color-mix(in oklch, var(--mod) 70%, transparent); }
-.mod-tint { background: var(--mod-soft); }
-.mod-text { color: var(--mod); }
-.mod-edge { border-color: var(--mod); }
+.contrast .mod-tile {
+  background-image: none;
+  border-color: var(--mod);
+  box-shadow: none;
+}
+.contrast .mod-solid {
+  background-image: none;
+}
+.mod-icon {
+  box-shadow: 0 6px 14px -6px color-mix(in oklch, var(--mod) 70%, transparent);
+}
+.mod-tint {
+  background: var(--mod-soft);
+}
+.mod-text {
+  color: var(--mod);
+}
+.mod-edge {
+  border-color: var(--mod);
+}
 
 /* Resposta ao toque: o botão "afunda" um pouco, confirmando que foi tocado. */
 @media (prefers-reduced-motion: no-preference) {
-  .press { transition: transform 120ms ease, box-shadow 120ms ease; }
-  .press:active { transform: translateY(2px) scale(0.99); }
-  @keyframes sos-pulse { 0%, 100% { box-shadow: 0 0 0 0 oklch(0.5 0.2 27 / 0.45); } 50% { box-shadow: 0 0 0 14px oklch(0.5 0.2 27 / 0); } }
-  .sos-pulse { animation: sos-pulse 2.4s ease-in-out infinite; }
+  .press {
+    transition:
+      transform 120ms ease,
+      box-shadow 120ms ease;
+  }
+  .press:active {
+    transform: translateY(2px) scale(0.99);
+  }
+  @keyframes sos-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 oklch(0.5 0.2 27 / 0.45);
+    }
+    50% {
+      box-shadow: 0 0 0 14px oklch(0.5 0.2 27 / 0);
+    }
+  }
+  .sos-pulse {
+    animation: sos-pulse 2.4s ease-in-out infinite;
+  }
 }

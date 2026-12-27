@@ -5,7 +5,6 @@
 import { doctorOptions, groupDoctors, type Doctor } from "@/lib/doctors";
 import {
   doctorKey,
-  fmtMoney,
   history,
   parseNotes,
   spanText,
@@ -170,9 +169,5 @@ export function apptSummary(list: Appt[], view: ApptView, now: Date): string[] {
         .map((d) => `${d.label} (${d.n})`)
         .join(", ")}.`,
     );
-  const prices = list
-    .map((a) => parseNotes(a.notes).after?.price)
-    .filter((x): x is number => x != null);
-  if (prices.length) out.push(`Gasto anotado: ${fmtMoney(prices.reduce((x, y) => x + y, 0))}.`);
   return out;
 }

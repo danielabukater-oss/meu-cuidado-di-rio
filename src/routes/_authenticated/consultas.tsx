@@ -28,7 +28,11 @@ import {
 import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
+import { EasyDate } from "@/components/easy-date";
 import { EasyTime } from "@/components/easy-time";
+import { SpendCard } from "@/components/spend-card";
+import { quickFuture } from "@/lib/easy-date";
+import { apptSpend } from "@/lib/spend";
 import { More, useFirst } from "@/components/compact";
 import { DayRow, Pick, ROWS } from "@/components/day-rows";
 import { shortTime } from "@/lib/med-doses";
@@ -446,6 +450,8 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
       ) : (
         <p className="text-lg">{head}</p>
       )}
+
+      <SpendCard items={apptSpend(list)} by="Por médico" />
 
       {byYear(shown).map((m) => (
         <section key={m.year} className="space-y-2">
@@ -1139,13 +1145,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
     }))
     .concat([{ label: "Outro dia", on: other, pick: () => setOtherDay(true) }]);
   const dateField = (
-    <Field
-      id="reg-date"
-      type="date"
-      label="Dia da consulta"
-      value={date}
-      onChange={(e) => setDate(e.target.value)}
-    />
+    <EasyDate id="reg-date" label="Dia da consulta" side="past" value={date} onChange={setDate} />
   );
   /** Respostas prontas (um toque) e, embaixo, espaço para escrever. */
   const quick = (
@@ -1226,13 +1226,13 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
               </button>
             ))}
           </div>
-          <Field
+          <EasyDate
             id="returnDate"
-            type="date"
             label="Dia do retorno"
+            side="future"
             value={returnDate}
-            onChange={(e) => {
-              setReturnDate(e.target.value);
+            onChange={(d) => {
+              setReturnDate(d);
               setReturnIn("");
             }}
           />
@@ -1814,15 +1814,13 @@ function NovaForm({
         className={wizard ? "hidden" : "space-y-3 [[data-only]~&]:hidden"}
         noValidate
       >
-        <Field
+        <EasyDate
           id="date"
-          name="date"
-          type="date"
           label="Dia"
+          quick={quickFuture(dayKeyOf(new Date()))}
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={setDate}
         />
-        {date ? <p className="-mt-3 text-lg first-letter:uppercase">{fmtDay(date)}</p> : null}
         <EasyTime value={time} onChange={setTime} />
         <More
           sub={

@@ -148,6 +148,7 @@ export const NAV: L1Item[] = [
         ["remedios", "Remédios"],
         ["como", "Como estou"],
         ["consultas", "Consultas"],
+        ["vacinas", "Vacinas"],
         ["atividades", "Exercício"],
       ] as const
     ).map(([k, label]) => ({
@@ -235,8 +236,8 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
   }
 }
 
-export type ReportType = "remedios" | "como" | "consultas" | "atividades";
-const REPORT_TYPES: ReportType[] = ["remedios", "como", "consultas", "atividades"];
+export type ReportType = "remedios" | "como" | "consultas" | "vacinas" | "atividades";
+const REPORT_TYPES: ReportType[] = ["remedios", "como", "consultas", "vacinas", "atividades"];
 
 /** Tipo de relatório pedido (links antigos: Adesão = Remédios, Semanal = Como estou). */
 export function reportType(search: Record<string, unknown>): ReportType {

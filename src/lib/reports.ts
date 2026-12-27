@@ -34,14 +34,18 @@ import {
 } from "@/lib/month-grid";
 import type { VitalReading } from "@/lib/native-health";
 import { buildPdf, buildXlsx, type Cell, type PdfBlock, type Sheet } from "@/lib/report-files";
+import { paidLabel } from "@/lib/paid";
+import { apptSpend, inRange, spendSummary, vaccineSpend, type Spend } from "@/lib/spend";
+import type { VaccineRow } from "@/lib/vaccines";
 import { ACTS, actOf, actStatus, actSummary, parseActPlace } from "@/lib/activities";
 
-export type AreaKey = "remedios" | "como" | "consultas" | "atividades" | "familia";
+export type AreaKey = "remedios" | "como" | "consultas" | "vacinas" | "atividades" | "familia";
 
 export const AREAS: { key: AreaKey; title: string; mod: AreaKey | "como" }[] = [
   { key: "remedios", title: "Remédios", mod: "remedios" },
   { key: "como", title: "Como estou", mod: "como" },
   { key: "consultas", title: "Consultas", mod: "consultas" },
+  { key: "vacinas", title: "Vacinas", mod: "vacinas" },
   { key: "atividades", title: "Exercício e amigos", mod: "atividades" },
   { key: "familia", title: "Família", mod: "familia" },
 ];
@@ -58,6 +62,8 @@ export type Chart = {
   /** true = linha do tempo (dia/semana/mês); senão, comparação entre itens. */
   time?: boolean;
   unit?: string;
+  /** Valores em reais. */
+  money?: boolean;
   /** Só na tela: no PDF, o calendário do mês já mostra isso. */
   screenOnly?: boolean;
   items: { label: string; value: number }[];
@@ -461,10 +467,8 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   const done = inPeriod.filter((a) => visitStatus(a, now) === "realizada");
   const pending = inPeriod.filter((a) => visitStatus(a, now) === "pendente");
-  const paidTotal = inPeriod.reduce((sum, a) => {
-    const af = parseNotes(a.notes).after;
-    return af?.price != null && af.paid !== false ? sum + af.price : sum;
-  }, 0);
+  const spend = apptSpend(inPeriod);
+  const paidTotal = spendSummary(spend, "", "").total;
   const next = appts
     .filter((a) => !isPast(a, now))
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
@@ -534,6 +538,7 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
         title: "Consultas por médico",
         items: docs.slice(0, 8).map((d) => ({ label: d.doctor, value: d.total })),
       },
+      ...spendCharts(spend, "Gasto por médico"),
     ],
     sheets: [
       {
@@ -596,6 +601,70 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
         rows: docRows.map((r) => [r[0] ?? "", r[2] ?? "", r[3] ?? "", r[4] ?? "", r[5] ?? ""]),
       },
     ],
+  };
+}
+
+/** Gráficos de gasto: por médico ou vacina e, se passar de um mês, mês a mês. */
+function spendCharts(items: Spend[], by: string): Chart[] {
+  if (!items.length) return [];
+  const s = spendSummary(items, "", "");
+  const months = s.byMonth.filter((m) => m.label).reverse();
+  return [
+    { title: by, money: true, items: s.byName.slice(0, 8) },
+    ...(months.length > 1
+      ? [
+          {
+            title: "Gasto por mês",
+            money: true,
+            time: true,
+            items: months.map((m) => ({
+              label: `${m.label.slice(5)}/${m.label.slice(2, 4)}`,
+              value: m.value,
+            })),
+          },
+        ]
+      : []),
+  ];
+}
+
+// ---------- Vacinas ----------
+
+/** Vacinas tomadas no período (com data), quanto gastou e as marcadas. */
+export function vaccinesReport(rows: VaccineRow[], days: number, now = new Date()): Report {
+  const to = dKey(now);
+  const from = dKey(new Date(now.getTime() - (days - 1) * DAY));
+  const list = rows
+    .filter((r) => r.status === "tomou" && !!r.taken_on && inRange(r.taken_on, from, to))
+    .sort((a, b) => (a.taken_on ?? "").localeCompare(b.taken_on ?? ""));
+  const undated = rows.filter((r) => r.status === "tomou" && !r.taken_on).length;
+  const next = rows
+    .filter((r) => r.status === "marcada" && !!r.due_on)
+    .sort((a, b) => (a.due_on ?? "").localeCompare(b.due_on ?? ""));
+  const spend = vaccineSpend(list);
+  const total = spendSummary(spend, "", "").total;
+  const line = (r: VaccineRow) => [
+    fmtDate(r.taken_on ?? ""),
+    r.name,
+    r.dose ?? "",
+    r.place ?? "",
+    paidLabel(r) || (r.paid === false ? "De graça" : ""),
+  ];
+  const head = ["Dia", "Vacina", "Dose", "Lugar", "Valor pago"];
+  return {
+    area: "vacinas",
+    title: "Relatório de vacinas",
+    period: periodText(days, now),
+    summary: [
+      `${list.length} ${list.length === 1 ? "vacina tomada" : "vacinas tomadas"} no período.`,
+      ...(total > 0 ? [`Total pago em vacinas: ${fmtMoney(total)}.`] : []),
+      next[0]
+        ? `Próxima marcada: ${next[0].name}, ${fmtDate(next[0].due_on ?? "")}.`
+        : "Nenhuma vacina marcada.",
+      ...(undated ? [`${undated} sem data anotada (não entram no período).`] : []),
+    ],
+    charts: spendCharts(spend, "Gasto por vacina"),
+    sheets: [{ name: "Vacinas", rows: [head, ...list.map(line)] }],
+    tables: [{ heading: "Vacinas do período", head, rows: list.map(line) }],
   };
 }
 
@@ -869,7 +938,7 @@ export function reportPdf(r: Report, person: string | undefined, now = new Date(
         kind: "bars" as const,
         title: c.title,
         items: c.items,
-        ...(c.unit ? { unit: c.unit } : {}),
+        ...(c.money ? { unit: " reais" } : c.unit ? { unit: c.unit } : {}),
       })),
     ...r.tables.flatMap((t) => [
       { kind: "heading" as const, text: t.heading },

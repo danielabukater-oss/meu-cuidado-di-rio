@@ -157,7 +157,7 @@ describe("Navegação simples", () => {
         "/relatorios",
         "Relatórios",
         "Partes de Relatórios",
-        ["Remédios", "Como estou", "Consultas", "Exercício"],
+        ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício"],
       ],
     ] as const) {
       await open(path);

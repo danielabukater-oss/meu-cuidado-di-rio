@@ -16,10 +16,16 @@ import { z } from "zod";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success, bigBtn } from "@/components/big-ui";
 import { More, useFirst } from "@/components/compact";
 import { DayRow, Pick, ROWS } from "@/components/day-rows";
+import { EasyDate } from "@/components/easy-date";
 import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DeleteButton } from "@/components/delete-button";
+import { PaidField } from "@/components/paid-field";
+import { SpendCard } from "@/components/spend-card";
 import { useList, useSave } from "@/lib/db";
+import { quickFuture, quickPast, type Quick } from "@/lib/easy-date";
+import { NO_PAID, badPaid, paidCols, paidFrom, paidLabel, type Paid } from "@/lib/paid";
+import { vaccineSpend } from "@/lib/spend";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
 import { logEvent } from "@/lib/logger";
 import { useActivePerson } from "@/lib/person-data";
@@ -141,7 +147,7 @@ function Agendar({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
   const [busy, setBusy] = useState(false);
 
   /** Tomou no dia marcado (ou hoje, se tomou antes do dia). */
-  const took = async (v: Visit) => {
+  const took = async (v: Visit, paid: Paid) => {
     const day = v.day > today ? today : v.day;
     setBusy(true);
     setMsg(null);
@@ -152,6 +158,7 @@ function Agendar({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
           id: r.id,
           status: "tomou",
           taken_on: day,
+          ...paidCols(paid, r.id),
           ...(b ? { code: `${b}@${day}` } : {}),
         });
       }
@@ -226,9 +233,7 @@ function Agendar({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
                   ))}
                 </ul>
                 <div className="grid gap-2">
-                  <BigButton loading={busy} onClick={() => void took(v)}>
-                    <Check aria-hidden /> Já tomou
-                  </BigButton>
+                  <TookButton v={v} busy={busy} onTook={(p) => void took(v, p)} />
                   {v.day >= today ? (
                     <BigButton variant="outline" onClick={() => remind(v)}>
                       <BellRing aria-hidden /> Lembrar no celular
@@ -251,6 +256,41 @@ function Agendar({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
     </div>
   );
 }
+
+/** "Já tomou" → pergunta se pagou (pode pular) → salva. */
+function TookButton({ v, busy, onTook }: { v: Visit; busy: boolean; onTook: (p: Paid) => void }) {
+  const [ask, setAsk] = useState(false);
+  const [paid, setPaid] = useState<Paid>(NO_PAID);
+  const [err, setErr] = useState<string | null>(null);
+  const items = itemsOf(v.rows);
+  if (!ask)
+    return (
+      <BigButton onClick={() => setAsk(true)}>
+        <Check aria-hidden /> Já tomou
+      </BigButton>
+    );
+  return (
+    <div className="space-y-3 rounded-2xl border-2 mod-edge p-3">
+      <PaidField id={`pago-${v.key}`} value={paid} onChange={setPaid} items={items} />
+      {err ? <ErrorBox>{err}</ErrorBox> : null}
+      <BigButton
+        loading={busy}
+        onClick={() => {
+          const e = badPaid(
+            paid,
+            items.map((i) => i.key),
+          );
+          setErr(e);
+          if (!e) onTook(paid);
+        }}
+      >
+        <Check aria-hidden /> Salvar como tomada
+      </BigButton>
+    </div>
+  );
+}
+
+const itemsOf = (rows: VaccineRow[]) => rows.map((r) => ({ key: r.id, name: r.name }));
 
 /** Põe na agenda do celular: avisa 1 dia antes e na hora (sem hora, às 8h). */
 function remind(v: Visit) {
@@ -290,12 +330,20 @@ function AgendarForm({
   const [tookToday, setTookToday] = useState(false);
   const [time, setTime] = useState(edit?.time ?? "");
   const [place, setPlace] = useState(edit?.place ?? "");
+  const [paid, setPaid] = useState<Paid>(NO_PAID);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!who.ready) return <Loading />;
   const past = !!day && (day < today || (day === today && tookToday));
   const groups = edit ? [] : optionGroups(who.birth, rows, today);
   const n = edit ? edit.rows.length : picked.length + (other.trim() ? 1 : 0);
+
+  const payItems = edit
+    ? itemsOf(edit.rows)
+    : [
+        ...picked.map((o) => ({ key: o.key, name: o.name })),
+        ...(other.trim() ? [{ key: "outra", name: other.trim() }] : []),
+      ];
 
   const submit = async () => {
     const extra = other.trim();
@@ -307,18 +355,25 @@ function AgendarForm({
           ? "Escolha o dia."
           : who.birth && day < who.birth
             ? "Esse dia é antes do nascimento. Confira."
-            : null;
+            : past
+              ? badPaid(
+                  paid,
+                  payItems.map((i) => i.key),
+                )
+              : null;
     setErr(e);
     if (e) return;
     setBusy(true);
     const when = past
       ? { status: "tomou", taken_on: day, due_on: null, due_time: null }
       : { status: "marcada", taken_on: null, due_on: day, due_time: time || null };
+    const money = (key: string) => (past ? paidCols(paid, key) : {});
     const list = edit
       ? edit.rows.map((r) => {
           const b = baseOf(r.code);
           return {
             id: r.id,
+            ...money(r.id),
             ...(b ? { code: codeFor({ code: null, base: b }, past ? day : null) } : {}),
           };
         })
@@ -328,8 +383,9 @@ function AgendarForm({
             code: codeFor(o, past ? day : null),
             name: o.name,
             dose: o.dose,
+            ...money(o.key),
           })),
-          ...(extra ? [{ code: null, name: extra, dose: null }] : []),
+          ...(extra ? [{ code: null, name: extra, dose: null, ...money("outra") }] : []),
         ];
     try {
       for (const r of list) await save.mutateAsync({ ...r, ...when, place: place.trim() || null });
@@ -392,15 +448,14 @@ function AgendarForm({
         </fieldset>
       )}
 
-      <Field
+      <EasyDate
         id="ag-dia"
-        type="date"
-        label="Dia"
-        hint="Pode ser um dia que já passou."
+        label="Dia (pode ser um que já passou)"
+        quick={quickFuture(today)}
+        birth={past ? who.birth : null}
         value={day}
-        onChange={(e) => setDay(e.target.value)}
+        onChange={setDay}
       />
-      {day ? <p className="-mt-2 text-lg first-letter:uppercase">{sayDay(day)}</p> : null}
       {day === today ? (
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="Hoje">
           <button
@@ -425,6 +480,14 @@ function AgendarForm({
         <p className="rounded-2xl border-2 mod-edge mod-tint p-3 text-lg">
           Vai para o <b>Histórico</b> como tomada.
         </p>
+      ) : null}
+      {past ? (
+        <PaidField
+          id="ag-pago"
+          value={paid}
+          onChange={setPaid}
+          items={payItems.length ? payItems : [{ key: "", name: "" }]}
+        />
       ) : null}
       <More
         title={past ? "Onde tomou" : "Horário e lugar"}
@@ -591,7 +654,12 @@ function Registrar({ rows }: { rows: VaccineRow[] }) {
         setKeep((k) => [...k, g.at]);
         void bulk([g]);
       }}
-      onDate={(i, d) => run(() => save.mutateAsync({ id: i.row?.id, taken_on: d }))}
+      onEdit={(id, p) => run(() => save.mutateAsync({ id, ...p }))}
+      onSameDay={(ids, d) =>
+        run(async () => {
+          for (const id of ids) await save.mutateAsync({ id, taken_on: d });
+        })
+      }
     />
   );
   const past = [...s.todo, ...s.before];
@@ -731,7 +799,8 @@ function GroupCard({
   birth,
   onMark,
   onAll,
-  onDate,
+  onEdit,
+  onSameDay,
 }: {
   g: Group;
   extra?: string | undefined;
@@ -740,10 +809,21 @@ function GroupCard({
   birth: string;
   onMark: (i: Item, s: "tomou" | "nao") => void;
   onAll: () => void;
-  onDate: (i: Item, d: string | null) => Promise<boolean>;
+  onEdit: (id: string, p: RowPatch) => Promise<boolean>;
+  onSameDay: (ids: string[], d: string) => Promise<boolean>;
 }) {
   const took = g.items.filter((i) => i.state === "tomou").length;
   const left = bulkOf([g]).length;
+  const rows = g.items.flatMap((i) => (i.row?.status === "tomou" ? [i.row] : []));
+  const undated = rows.filter((r) => !r.taken_on).map((r) => r.id);
+  // Doses da mesma idade costumam ser no mesmo dia: os dias já usados viram atalho.
+  const quick: Quick[] = [
+    ...(g.at === 0 ? [{ label: "Dia do nascimento", day: birth }] : []),
+    ...[...new Set(rows.flatMap((r) => (r.taken_on ? [r.taken_on] : [])))]
+      .filter((d) => g.at !== 0 || d !== birth)
+      .slice(0, 2)
+      .map((d) => ({ label: brDay(d), day: d })),
+  ];
   return (
     <More
       title={g.title}
@@ -753,6 +833,17 @@ function GroupCard({
         <BigButton variant="outline" className="min-h-14" disabled={busy} onClick={onAll}>
           <Check aria-hidden /> Tomou todas
         </BigButton>
+      ) : null}
+      {undated.length > 1 ? (
+        <SameDay
+          key={g.at}
+          n={undated.length}
+          id={`mesmo-${g.at}`}
+          quick={quick}
+          birth={birth}
+          today={today}
+          onSave={(d) => onSameDay(undated, d)}
+        />
       ) : null}
       <ul className="-mb-3 divide-y-2">
         {g.items.map((i) => (
@@ -798,12 +889,12 @@ function GroupCard({
               </button>
             </div>
             {i.row?.status === "tomou" ? (
-              <DateLine
+              <DoseLine
                 label={`${i.name}, ${i.dose}`}
-                value={i.row.taken_on}
-                min={birth}
-                max={today}
-                onSave={(d) => onDate(i, d)}
+                r={i.row}
+                birth={birth}
+                quick={quick}
+                onSave={(p) => onEdit(i.row?.id ?? "", p)}
               />
             ) : null}
           </li>
@@ -813,52 +904,90 @@ function GroupCard({
   );
 }
 
-/** "Colocar a data" / "Em 12/03/2024": abre a data ali mesmo. */
-function DateLine({
+type RowPatch = Record<string, string | number | boolean | null>;
+
+/** "Em 12/03/2024 · R$ 150,00" ou "Colocar dia e valor": abre ali mesmo. */
+function DoseLine({
   label,
-  value,
-  min,
-  max,
+  r,
+  birth,
+  quick,
   onSave,
 }: {
   label: string;
-  value: string | null;
-  min: string;
-  max: string;
-  onSave: (d: string | null) => Promise<boolean>;
+  r: VaccineRow;
+  birth: string;
+  quick: Quick[];
+  onSave: (p: RowPatch) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
-  const [d, setD] = useState(value ?? "");
+  const info = [r.taken_on ? `Em ${brDay(r.taken_on)}` : "", paidLabel(r)]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Dia e valor de ${label}`}
+        className="press flex min-h-12 items-center gap-2 text-left text-lg font-bold text-primary underline"
+        onClick={() => setOpen(!open)}
+      >
+        <Pencil className="size-5 shrink-0" aria-hidden />
+        {info || "Colocar dia e valor (se quiser)"}
+      </button>
+      {open ? (
+        <EditRow
+          r={r}
+          birth={birth}
+          quick={quick}
+          onSave={async (p) => {
+            if (await onSave(p)) setOpen(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Várias doses marcadas sem data: põe o mesmo dia em todas de uma vez. */
+function SameDay({
+  id,
+  n,
+  quick,
+  birth,
+  today,
+  onSave,
+}: {
+  id: string;
+  n: number;
+  quick: Quick[];
+  birth: string;
+  today: string;
+  onSave: (d: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState("");
   const [err, setErr] = useState<string | null>(null);
   if (!open)
     return (
-      <button
-        type="button"
-        aria-label={`Data de ${label}`}
-        className="press flex min-h-12 items-center gap-2 text-lg font-bold text-primary underline"
-        onClick={() => {
-          setD(value ?? "");
-          setErr(null);
-          setOpen(true);
-        }}
-      >
-        <Pencil className="size-5" aria-hidden />
-        {value ? `Em ${brDay(value)}` : "Colocar a data (se souber)"}
-      </button>
+      <BigButton variant="outline" className="min-h-14" onClick={() => setOpen(true)}>
+        <CalendarDays aria-hidden /> Mesmo dia nas {n}
+      </BigButton>
     );
   return (
-    <div className="space-y-2">
-      <DayField id={`data-${label}`} value={d} onChange={setD} />
+    <div className="space-y-3 rounded-2xl border-2 mod-edge p-3">
+      <DayField id={id} value={d} onChange={setD} birth={birth} quick={quick} />
       {err ? <ErrorBox>{err}</ErrorBox> : null}
       <BigButton
         className="min-h-14"
         onClick={async () => {
-          const e = badDay(d, min, max, true);
+          const e = badDay(d, birth, today, false);
           setErr(e);
-          if (!e && (await onSave(d || null))) setOpen(false);
+          if (!e && (await onSave(d))) setOpen(false);
         }}
       >
-        <Check aria-hidden /> Salvar data
+        <Check aria-hidden /> Salvar nas {n}
       </BigButton>
     </div>
   );
@@ -868,23 +997,27 @@ function DayField({
   id,
   value,
   onChange,
+  birth,
+  quick,
 }: {
   id: string;
   value: string;
   onChange: (v: string) => void;
+  birth?: string | null | undefined;
+  quick?: Quick[] | undefined;
 }) {
+  const today = isoDay(new Date());
   return (
-    <label className="block" htmlFor={id}>
-      <span className="mb-1 block text-lg font-bold">Dia em que tomou</span>
-      <input
-        id={id}
-        type="date"
-        value={value}
-        max={isoDay(new Date())}
-        onChange={(e) => onChange(e.target.value)}
-        className="min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg"
-      />
-    </label>
+    <EasyDate
+      id={id}
+      label="Dia em que tomou"
+      side="past"
+      quick={quick?.length ? quick : quickPast(today)}
+      birth={birth}
+      max={today}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
 function badDay(d: string, min: string | null, max: string, optional: boolean): string | null {
@@ -911,6 +1044,7 @@ function RepeatCard({
   const due = r.marked?.due_on ?? null;
   const [d, setD] = useState(due && due <= today ? due : today);
   const [err, setErr] = useState<string | null>(null);
+  const [paid, setPaid] = useState<Paid>(NO_PAID);
   const no = r.state === "nao";
   return (
     <More
@@ -929,11 +1063,12 @@ function RepeatCard({
       </p>
       {open ? (
         <>
-          <DayField id={`rep-${r.base}`} value={d} onChange={setD} />
+          <DayField id={`rep-${r.base}`} value={d} onChange={setD} birth={birth} />
+          <PaidField id={`rep-pago-${r.base}`} value={paid} onChange={setPaid} />
           {err ? <ErrorBox>{err}</ErrorBox> : null}
           <BigButton
             onClick={async () => {
-              const e = badDay(d, birth, today, false);
+              const e = badDay(d, birth, today, false) ?? badPaid(paid);
               setErr(e);
               if (e) return;
               await run(async () => {
@@ -944,6 +1079,7 @@ function RepeatCard({
                   dose: null,
                   status: "tomou",
                   taken_on: d,
+                  ...paidCols(paid),
                 });
                 if (r.noRow) await remove.mutateAsync(r.noRow.id);
               });
@@ -999,6 +1135,7 @@ function OutraVacina({ rows, startOpen = false }: { rows: VaccineRow[]; startOpe
   const [dose, setDose] = useState("");
   const [place, setPlace] = useState("");
   const [d, setD] = useState(today);
+  const [paid, setPaid] = useState<Paid>(NO_PAID);
   const [msg, setMsg] = useState<Msg>(null);
   const known = OTHERS.find((x) => x.name === pick);
   const submit = async () => {
@@ -1007,7 +1144,7 @@ function OutraVacina({ rows, startOpen = false }: { rows: VaccineRow[]; startOpe
       ? "Escolha qual vacina."
       : n.length < 2
         ? "Escreva o nome da vacina."
-        : badDay(d, null, today, false);
+        : (badDay(d, null, today, false) ?? badPaid(paid));
     if (e) return setMsg({ ok: false, t: e });
     const marked = known?.base ? rows.find((r) => r.code === `${known.base}@marcada`) : undefined;
     try {
@@ -1019,11 +1156,13 @@ function OutraVacina({ rows, startOpen = false }: { rows: VaccineRow[]; startOpe
         place: place.trim() || null,
         status: "tomou",
         taken_on: d,
+        ...paidCols(paid),
       });
       void logEvent("info", "Ação: vacina registrada");
       setPick("");
       setName("");
       setDose("");
+      setPaid(NO_PAID);
       setMsg({ ok: true, t: `${n}: anotada em ${brDay(d)}.` });
     } catch (x) {
       setMsg({ ok: false, t: failText(x) });
@@ -1065,6 +1204,7 @@ function OutraVacina({ rows, startOpen = false }: { rows: VaccineRow[]; startOpe
           />
         ) : null}
         <DayField id="vac-dia" value={d} onChange={setD} />
+        <PaidField id="vac-pago" value={paid} onChange={setPaid} />
         <More title="Dose e lugar" sub="Se quiser">
           <Field
             id="vac-dose"
@@ -1094,6 +1234,7 @@ function OutraVacina({ rows, startOpen = false }: { rows: VaccineRow[]; startOpe
 
 function Historico({ rows }: { rows: VaccineRow[] }) {
   const { save, remove } = useSave("vaccines");
+  const who = useWho();
   const [openId, setOpenId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const took = rows
@@ -1117,6 +1258,7 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
       <h2 className="text-xl font-bold">
         {took.length} {took.length === 1 ? "dose tomada" : "doses tomadas"}
       </h2>
+      <SpendCard items={vaccineSpend(took)} by="Por vacina" />
       {err ? <ErrorBox>{err}</ErrorBox> : null}
       <ul className="space-y-2">
         {list.map((r) => {
@@ -1135,7 +1277,7 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
                     {r.dose ? <span className="font-normal"> · {r.dose}</span> : null}
                   </span>
                   <span className="block text-base">
-                    {[r.taken_on ? brDay(r.taken_on) : "Sem data", r.place]
+                    {[r.taken_on ? brDay(r.taken_on) : "Sem data", r.place, paidLabel(r)]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
@@ -1146,6 +1288,7 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
                 <div className="space-y-3 border-t-2 p-3">
                   <EditRow
                     r={r}
+                    birth={who.birth}
                     onSave={async (p) => {
                       setErr(null);
                       try {
@@ -1171,20 +1314,28 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
   );
 }
 
+/** Dia, valor e lugar de uma dose já tomada (Registrar e Histórico). */
 function EditRow({
   r,
+  birth = null,
+  quick,
   onSave,
 }: {
   r: VaccineRow;
-  onSave: (p: Record<string, string | null>) => Promise<void>;
+  birth?: string | null;
+  quick?: Quick[];
+  onSave: (p: RowPatch) => Promise<void>;
 }) {
   const [d, setD] = useState(r.taken_on ?? "");
   const [place, setPlace] = useState(r.place ?? "");
+  const [paid, setPaid] = useState<Paid>(paidFrom(r));
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const rep = baseOf(r.code);
   return (
-    <>
-      <DayField id={`ed-${r.id}`} value={d} onChange={setD} />
+    <div className="space-y-3">
+      <DayField id={`ed-${r.id}`} value={d} onChange={setD} birth={birth} quick={quick} />
+      <PaidField id={`pago-${r.id}`} value={paid} onChange={setPaid} />
       <Field
         id={`lugar-${r.id}`}
         label="Onde tomou"
@@ -1195,19 +1346,22 @@ function EditRow({
       {err ? <ErrorBox>{err}</ErrorBox> : null}
       <BigButton
         className="min-h-14"
+        loading={busy}
         onClick={() => {
-          const e = badDay(d, null, isoDay(new Date()), !rep);
+          const e = badDay(d, birth, isoDay(new Date()), !rep) ?? badPaid(paid);
           setErr(e);
-          if (!e)
-            void onSave({
-              taken_on: d || null,
-              place: place.trim() || null,
-              ...(rep ? { code: `${rep}@${d}` } : {}),
-            });
+          if (e) return;
+          setBusy(true);
+          void onSave({
+            taken_on: d || null,
+            place: place.trim() || null,
+            ...paidCols(paid),
+            ...(rep ? { code: `${rep}@${d}` } : {}),
+          }).finally(() => setBusy(false));
         }}
       >
         <Check aria-hidden /> Salvar
       </BigButton>
-    </>
+    </div>
   );
 }

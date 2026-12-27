@@ -14,7 +14,7 @@ export const TITULAR = "titular";
 export const ALL_MODS: ModId[] = MODS.map((m) => m.key);
 
 /** Partes que têm relatório (área Relatórios). */
-export const REPORT_MODS = ["remedios", "como", "consultas", "atividades"] as const;
+export const REPORT_MODS = ["remedios", "como", "consultas", "vacinas", "atividades"] as const;
 export type ReportMod = (typeof REPORT_MODS)[number];
 
 /** Partes que ficam na barra de baixo (além de Relatórios). */

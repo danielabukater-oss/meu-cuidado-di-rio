@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen } from "@/components/big-ui";
+import { EasyDate } from "@/components/easy-date";
 import { cleanPhone, NoSession, profileQuery, saveProfile } from "@/lib/profile";
 import { logEvent } from "@/lib/logger";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +21,7 @@ function Welcome() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [step, setStep] = useState<1 | 2>(1);
+  const [birthDay, setBirthDay] = useState<string | null>(null);
   const [err, setErr] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [fail, setFail] = useState<null | "erro" | "sessao">(null);
@@ -91,12 +93,13 @@ function Welcome() {
           autoComplete="name"
           error={err["name"]}
         />
-        <Field
+        <EasyDate
           id="birth"
           name="birth"
-          type="date"
           label="Data de nascimento (opcional)"
-          defaultValue={p?.birth_date ?? ""}
+          side="past"
+          value={birthDay ?? p?.birth_date ?? ""}
+          onChange={setBirthDay}
         />
         <Field
           id="ename"

@@ -61,7 +61,6 @@ describe("histórico de consultas", () => {
   it("resumo", () => {
     const r = apptSummary(apptsOfView(all, "registros", NOW), "registros", NOW);
     expect(r[0]).toBe("3 consultas: 1 realizada, 1 não realizada, 1 esperando registro.");
-    expect(r).toContain("Gasto anotado: R$ 200,00.");
     expect(r.some((t) => t.startsWith("Última realizada: Dra. Ana, há"))).toBe(true);
     const ag = apptSummary(apptsOfView(all, "agendadas", NOW), "agendadas", NOW);
     expect(ag[0]).toBe("2 consultas marcadas.");

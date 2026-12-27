@@ -18,7 +18,7 @@ describe("navegação em 2 níveis", () => {
       "Como estou": ["Registrar", "Sintomas", "Evolução"],
       Consultas: ["Próximas", "Agendar", "Histórico"],
       Exercício: ["Meta", "Registrar", "Histórico"],
-      Relatórios: ["Remédios", "Como estou", "Consultas", "Exercício"],
+      Relatórios: ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício"],
       Vacinas: ["Agendar", "Registrar", "Histórico"],
     });
   });

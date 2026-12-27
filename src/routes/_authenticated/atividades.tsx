@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
+import { EasyDate } from "@/components/easy-date";
 import { DataState } from "@/components/data-state";
 import { EasyTime } from "@/components/easy-time";
 import { PeriodBar } from "@/components/health-history-ui";
@@ -694,13 +695,14 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
           </button>
         </div>
         {other ? (
-          <input
-            type="date"
-            aria-label="Outro dia"
+          <EasyDate
+            id="act-outro"
+            label="Outro dia"
+            hideLabel
+            side="future"
             min={dayKey(today)}
             value={day}
-            onChange={(e) => e.target.value && setDay(e.target.value)}
-            className="min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-xl"
+            onChange={(d) => d && setDay(d)}
           />
         ) : null}
       </fieldset>

@@ -414,7 +414,11 @@ export function routeVoice(text: string): VoiceRoute | undefined {
       ? { to: "/vacinas", search: { v: "agendar", nova: 1 }, say: "Vamos marcar a vacina" }
       : { to: "/vacinas", search: { v: "registrar" }, say: "Abrindo as vacinas" };
   if (/\b(relatorio|relatorios|pdf|excel|planilha|graficos?)\b/.test(t))
-    return { to: "/relatorios", say: "Abrindo os relatórios" };
+    return {
+      to: "/relatorios",
+      ...(/\bvacinas?\b/.test(t) ? { search: { p: "vacinas" } } : {}),
+      say: "Abrindo os relatórios",
+    };
   const add =
     /\b(cadastr\w*|adicion\w*|coloc\w*|inclu\w*|nov[oa]|comecei|registr\w*|bot\w*|anot\w*)\b/.test(
       t,

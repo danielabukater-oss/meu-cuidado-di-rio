@@ -17,10 +17,10 @@ import {
 import { useVisibleMods } from "@/lib/visible-mods-data";
 
 // Relatórios em 3 níveis: Relatórios (barra de baixo) → tipo (Remédios, Como estou,
-// Consultas, Exercício) → período (7, 30, 90 dias ou Outras datas). Ver src/lib/nav.ts.
+// Consultas, Vacinas, Exercício) → período (7, 30, 90 dias ou Outras datas). Ver src/lib/nav.ts.
 export const Route = createFileRoute("/_authenticated/relatorios")({
   validateSearch: z.object({
-    p: z.enum(["remedios", "como", "consultas", "atividades", "familia"]).optional(),
+    p: z.enum(["remedios", "como", "consultas", "vacinas", "atividades", "familia"]).optional(),
     /** Período: 7, 30 ou 0 (outro período, escolher as datas). */
     d: z.number().optional(),
     /** Antigo (Semanal/Adesão/Exportar): links antigos continuam abrindo. */

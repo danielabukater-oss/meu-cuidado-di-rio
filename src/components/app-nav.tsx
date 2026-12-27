@@ -118,7 +118,7 @@ export function ChipRow({
   // 4 ou mais: quantas couberem por linha (com letra grande, quebra em mais linhas).
   const cols =
     items.length > 3
-      ? "repeat(auto-fit, minmax(4.3rem, 1fr))"
+      ? `repeat(auto-fit, minmax(${items.length === 5 ? 6 : 4.3}rem, 1fr))`
       : `repeat(${items.length}, minmax(0, 1fr))`;
   return (
     <nav aria-label={label} className={`mod-${mod} px-4 pt-3`}>

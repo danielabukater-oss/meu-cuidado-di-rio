@@ -83,5 +83,11 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - O app não manda vacinar nem calcula dose de resgate: o que a rotina não aplica mais aparece em "De quando era menor", com a orientação de perguntar no posto.
 - Abas: Agendar (dia futuro = `marcada`, com `due_on`/`due_time`; dia passado ou "Já tomou" = `tomou`, vai para o Histórico), Registrar (calendário pela idade + Outra vacina) e Histórico. Vacina marcada aparece no Início; quando a parte está ligada, fica no rodapé depois de Consultas.
 - As opções de Agendar vêm de `optionGroups`: da idade agora, próximas, de quando era menor e todas as outras.
+- Valor pago (`paid`, `price`): "Pagou?" em todo jeito de registrar dose tomada (`paid-field.tsx`, `src/lib/paid.ts`).
 - Rede de Apoio não é parte ligável: fica só no Perfil. `/familia` continua existindo para links antigos e voz.
 - Limite de 5 pessoas (titular + 4): `MAX_EXTRA_PEOPLE` e a função `people_limit` do banco andam juntos.
+
+## Datas e gastos
+
+- Campo de data: usar sempre `EasyDate` (`src/components/easy-date.tsx`), não `type="date"`. Digita só números, completa o ano, tem atalhos e o calendário ao lado. Regras em `src/lib/easy-date.ts`.
+- "Quanto gastou" (Histórico de Consultas e de Vacinas) é o `SpendCard`; a soma vem de `src/lib/spend.ts` e é a mesma dos Relatórios. Consulta "não paga" e vacina sem valor não somam.

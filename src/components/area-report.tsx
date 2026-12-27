@@ -21,11 +21,12 @@ import { useActivePerson } from "@/lib/person-data";
 import { logEvent } from "@/lib/logger";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import { ChoiceFold, FilterBy, PeriodFold } from "@/components/report-filters";
-import { doctorKey } from "@/lib/appointments";
+import { doctorKey, fmtMoney } from "@/lib/appointments";
 import { doctorChips } from "@/lib/appt-history";
 import { ACTS, actOf } from "@/lib/activities";
 import { spanDays } from "@/lib/report-period";
 import type { Appt } from "@/lib/appointments";
+import type { VaccineRow } from "@/lib/vaccines";
 import {
   activitiesReport,
   apptsReport,
@@ -35,6 +36,7 @@ import {
   medsReport,
   reportPdf,
   reportXlsx,
+  vaccinesReport,
   whatsappText,
   type ActivityRep,
   type AreaKey,
@@ -94,6 +96,7 @@ export function AreaData({
   if (area === "remedios") return <MedsArea days={days} extra={extra} />;
   if (area === "como") return <HealthArea days={days} extra={extra} />;
   if (area === "consultas") return <ApptsArea days={days} until={until} extra={extra} />;
+  if (area === "vacinas") return <VaccinesArea days={days} until={until} extra={extra} />;
   if (area === "atividades") return <ActsArea days={days} until={until} extra={extra} />;
   return <FamilyArea extra={extra} />;
 }
@@ -178,6 +181,19 @@ function ApptsArea({ days, until, extra }: { days: number; until?: string | unde
   return (
     <DataState q={q}>
       <ReportView report={apptsReport(upTo(list, until), days, endAt(until))} extra={filters} />
+    </DataState>
+  );
+}
+
+function VaccinesArea({
+  days,
+  until,
+  extra,
+}: { days: number; until?: string | undefined } & Extra) {
+  const q = useList<VaccineRow>("vaccines", { order: "taken_on", ascending: false, limit: 500 });
+  return (
+    <DataState q={q}>
+      <ReportView report={vaccinesReport(q.data ?? [], days, endAt(until))} extra={extra} />
     </DataState>
   );
 }
@@ -395,7 +411,9 @@ export function ChartCard({ chart }: { chart: Chart }) {
   const has = items.some((i) => i.value > 0);
   const fmt = (v: unknown) =>
     typeof v === "number" && v > 0
-      ? `${Number.isInteger(v) ? v : v.toFixed(1).replace(".", ",")}${chart.unit ?? ""}`
+      ? chart.money
+        ? fmtMoney(v)
+        : `${Number.isInteger(v) ? v : v.toFixed(1).replace(".", ",")}${chart.unit ?? ""}`
       : "";
   // Resumo do gráfico fechado: o maior valor.
   const top = has ? items.reduce((a, b) => (b.value > a.value ? b : a)) : undefined;
@@ -430,14 +448,20 @@ export function ChartCard({ chart }: { chart: Chart }) {
                   key={i.label}
                   className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-2 text-lg"
                 >
-                  <span className="truncate font-bold">{i.label}</span>
+                  <span
+                    className={`font-bold ${chart.money ? "break-words leading-tight" : "truncate"}`}
+                  >
+                    {i.label}
+                  </span>
                   <span className="h-5 overflow-hidden rounded-full bg-muted" aria-hidden>
                     <span
                       className="mod-solid block h-full"
                       style={{ width: `${(i.value / max) * 100}%` }}
                     />
                   </span>
-                  <span className="w-14 text-right">{fmt(i.value) || "0"}</span>
+                  <span className={`text-right ${chart.money ? "" : "w-14"}`}>
+                    {fmt(i.value) || "0"}
+                  </span>
                 </li>
               );
             })}
