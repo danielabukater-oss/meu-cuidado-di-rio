@@ -12,7 +12,14 @@ type W = Window & { __bip?: BIPEvent | null; __bipSubs?: Set<() => void> };
 export const INSTALL_CAPTURE_SCRIPT = `(function(){var w=window;w.__bipSubs=w.__bipSubs||new Set();w.addEventListener('beforeinstallprompt',function(e){e.preventDefault();w.__bip=e;w.__bipSubs.forEach(function(f){f()})});w.addEventListener('appinstalled',function(){w.__bip=null;w.__bipInstalled=true;w.__bipSubs.forEach(function(f){f()})});})();`;
 
 export type InstallPlatform =
-  "installed" | "ios" | "ios-other-browser" | "inapp" | "android" | "desktop";
+  | "installed"
+  | "ios"
+  | "ios-other-browser"
+  | "inapp"
+  | "android"
+  | "desktop"
+  | "firefox-android"
+  | "firefox-desktop";
 
 export function detectPlatform(ua: string, standalone: boolean, native: boolean): InstallPlatform {
   if (standalone || native) return "installed";
@@ -20,7 +27,10 @@ export function detectPlatform(ua: string, standalone: boolean, native: boolean)
   if (/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)|GSA\//i.test(ua)) return "inapp";
   const ios = /iphone|ipad|ipod/i.test(ua);
   if (ios) return /CriOS|FxiOS|EdgiOS/i.test(ua) ? "ios-other-browser" : "ios";
-  if (/android/i.test(ua)) return "android";
+  // Firefox instala pelo menu dele; não tem o convite automático do Chrome.
+  const firefox = /Firefox\//i.test(ua) && !/Seamonkey/i.test(ua);
+  if (/android/i.test(ua)) return firefox ? "firefox-android" : "android";
+  if (firefox) return "firefox-desktop";
   return "desktop";
 }
 

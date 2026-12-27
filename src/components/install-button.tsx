@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Smartphone,
   MoreVertical,
+  AppWindow,
   Copy,
   X,
 } from "lucide-react";
@@ -15,8 +16,8 @@ import { useInstall } from "@/lib/install";
 import { isPreview } from "@/lib/pwa";
 
 /**
- * "Baixar o app no celular". Funciona em cada situação:
- * Android/Chrome abre a instalação; iPhone mostra os passos do Safari;
+ * "Instalar o app". Funciona em cada situação:
+ * Android/Chrome abre a instalação; Firefox mostra os passos do menu dele; iPhone mostra os passos do Safari;
  * dentro do WhatsApp/Instagram explica como abrir no navegador.
  */
 export function InstallButton({ big = false }: { big?: boolean }) {
@@ -130,10 +131,68 @@ export function InstallButton({ big = false }: { big?: boolean }) {
           )}
         </ol>
       ) : show && platform === "ios-other-browser" ? (
-        <p className={box}>
-          No iPhone, só o <b>Safari</b> instala apps. Abra este endereço no Safari e toque de novo
-          em Instalar o app.
-        </p>
+        <ol className={box}>
+          {step(
+            <Share aria-hidden />,
+            <>
+              Toque em <b>Compartilhar</b> no navegador.
+            </>,
+          )}
+          {step(
+            <SquarePlus aria-hidden />,
+            <>
+              Role e toque em <b>“Adicionar à Tela de Início”</b>.
+            </>,
+          )}
+          {step(
+            <Smartphone aria-hidden />,
+            <>
+              Não apareceu? Abra este endereço no <b>Safari</b> e toque em <b>Instalar o app</b>.
+            </>,
+          )}
+        </ol>
+      ) : show && platform === "firefox-android" ? (
+        <ol className={box}>
+          {step(
+            <MoreVertical aria-hidden />,
+            <>
+              No <b>Firefox</b>, toque nos <b>três pontinhos</b>, na barra do endereço.
+            </>,
+          )}
+          {step(
+            <Download aria-hidden />,
+            <>
+              Toque em <b>“Instalar”</b> ou <b>“Adicionar à tela inicial”</b>. Se não aparecer,
+              toque antes em <b>“Mais”</b>.
+            </>,
+          )}
+          {step(
+            <CheckCircle2 aria-hidden />,
+            <>
+              Toque em <b>“Adicionar”</b>. O ícone do Cuidar+ aparece na tela do celular.
+            </>,
+          )}
+        </ol>
+      ) : show && platform === "firefox-desktop" ? (
+        <ol className={box}>
+          {step(
+            <AppWindow aria-hidden />,
+            <>
+              No <b>Firefox do Windows</b>, clique no ícone de <b>aplicativo</b>, no fim da barra do
+              endereço.
+            </>,
+          )}
+          {step(
+            <CheckCircle2 aria-hidden />,
+            <>O Cuidar+ aparece na barra de tarefas e no menu Iniciar.</>,
+          )}
+          {step(
+            <Smartphone aria-hidden />,
+            <>
+              O ícone não apareceu? Atualize o Firefox. No Mac e no Linux, use o <b>Chrome</b>.
+            </>,
+          )}
+        </ol>
       ) : show ? (
         <ol className={box}>
           {step(
@@ -172,19 +231,27 @@ export function InstallCard() {
       return false;
     }
   });
-  if (hidden || !canPrompt || platform === "installed") return null;
+  // O Firefox não avisa se já instalou: oferece os passos até a pessoa tocar no X.
+  const firefox = platform === "firefox-android";
+  if (hidden || platform === "installed" || (!canPrompt && !firefox)) return null;
   return (
     <section
       aria-label="Instalar o app"
-      className="mt-3 flex items-center gap-1 rounded-2xl border-2 bg-card p-1.5"
+      className="mt-3 flex items-start gap-1 rounded-2xl border-2 bg-card p-1.5"
     >
-      <button
-        type="button"
-        className="press flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-secondary px-3 text-lg font-bold text-secondary-foreground"
-        onClick={() => void promptInstall()}
-      >
-        <Download className="size-6 shrink-0" aria-hidden /> Instalar o app
-      </button>
+      {firefox ? (
+        <div className="min-w-0 flex-1">
+          <InstallButton />
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="press flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-secondary px-3 text-lg font-bold text-secondary-foreground"
+          onClick={() => void promptInstall()}
+        >
+          <Download className="size-6 shrink-0" aria-hidden /> Instalar o app
+        </button>
+      )}
       <button
         type="button"
         aria-label="Agora não"
