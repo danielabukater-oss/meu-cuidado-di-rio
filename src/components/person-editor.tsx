@@ -265,7 +265,7 @@ function Form({
           medido_em: new Date().toISOString(),
           origem: "manual",
         });
-        if (me && !shared) syncSoon();
+        syncSoon();
       }
       void logEvent("info", "Ação: cadastro de pessoa salvo");
       onClose(

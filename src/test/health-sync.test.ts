@@ -296,3 +296,41 @@ describe("sono, aparelhos e nomes", () => {
     expect(planImport([], [own])).toEqual([]);
   });
 });
+
+describe("de quem é este celular", () => {
+  it("o resumo do dia de cada pessoa tem id próprio e volta igual para o celular", async () => {
+    const { toStoredId, toPhoneId } = await import("@/lib/health-link");
+    const lia = "0a1b2c3d-0000-4000-8000-000000000000";
+    expect(toStoredId("dia:passos:2026-12-27", null)).toBe("dia:passos:2026-12-27");
+    expect(toStoredId("dia:passos:2026-12-27", lia)).not.toBe("dia:passos:2026-12-27");
+    expect(toPhoneId(toStoredId("dia:passos:2026-12-27", lia))).toBe("dia:passos:2026-12-27");
+    expect(toPhoneId("bp1")).toBe("bp1");
+  });
+  it("celular que mudou de pessoa não leva as medições de antes", async () => {
+    const w = world({
+      samples: [
+        {
+          dataType: "weight",
+          value: 70,
+          startDate: at(20, 8),
+          endDate: at(20, 8),
+          platformId: "a",
+          sourceId: S,
+          unit: "kilogram",
+        },
+        {
+          dataType: "weight",
+          value: 71,
+          startDate: at(24, 8),
+          endDate: at(24, 8),
+          platformId: "b",
+          sourceId: S,
+          unit: "kilogram",
+        },
+      ] as HealthSample[],
+    });
+    const r = await w.go({ from: at(24, 0) });
+    expect(r.got.peso).toBe(1);
+    expect(w.rows.map((x) => x.valor)).toEqual([71]);
+  });
+});

@@ -319,12 +319,15 @@ export async function runSync(o: {
   /** Avisa cada envio, para guardar que já foi. */
   onSent?: (id: string) => void;
   days?: number;
+  /** Não olha antes disto (dia em que o celular passou a ser de outra pessoa). */
+  from?: string | undefined;
   now?: Date;
 }): Promise<SyncResult> {
   const now = o.now ?? new Date();
   const start = new Date(now);
   start.setDate(start.getDate() - (o.days ?? 30) + 1);
   start.setHours(0, 0, 0, 0);
+  if (o.from && new Date(o.from) > start) start.setTime(+new Date(o.from));
   const result: SyncResult = { at: now.toISOString(), got: {}, sent: {}, errors: [] };
   const send = o.send.filter((k) => HEALTH_KINDS[k].write);
   const db = await o.db.list(start.toISOString());
@@ -365,7 +368,9 @@ export async function runSync(o: {
   const tall = [...(phone.altura ?? [])].sort((a, b) => b.medido_em.localeCompare(a.medido_em))[0];
   if (tall) result.height = tall.valor;
 
-  const rows = planImport(db, Object.values(phone).flat(), o.ignored);
+  const rows = planImport(db, Object.values(phone).flat(), o.ignored).filter(
+    (r) => !o.from || +new Date(r.medido_em) >= +new Date(o.from),
+  );
   if (rows.length) {
     await o.db.add(rows);
     for (const r of rows) result.got[r.tipo] = (result.got[r.tipo] ?? 0) + 1;

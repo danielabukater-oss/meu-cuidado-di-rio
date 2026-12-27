@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   ChevronDown,
   Contrast,
+  HeartPulse,
   LogOut,
   Pencil,
   Siren,
@@ -25,9 +26,7 @@ import { UpdateButton } from "@/components/update-button";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { logEvent } from "@/lib/logger";
-import { isNativeApp } from "@/lib/native-health";
 import { setActivePerson } from "@/lib/person";
-import { useActivePerson } from "@/lib/person-data";
 import { sharedAccount, setSharedAccount } from "@/lib/shared-account";
 import { FONT_SIZES, profileQuery, saveProfile } from "@/lib/profile";
 import { z } from "zod";
@@ -38,7 +37,8 @@ const LINHAS = {
   junto: [],
   rede: ["sos", "familia"],
   leitura: [],
-  aplicativo: ["app", "celular", "registros", "privacidade", "conta"],
+  celular: [],
+  aplicativo: ["app", "registros", "privacidade", "conta"],
 } as const;
 type Linha = keyof typeof LINHAS;
 type Item = (typeof LINHAS)["aplicativo"][number];
@@ -121,7 +121,6 @@ function Perfil() {
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const search = Route.useSearch();
-  const person = useActivePerson();
   const aba = search.aba;
   const quem =
     search.quem ?? (aba === "dados" || aba === "saude" || aba === "eu" ? "eu" : undefined);
@@ -235,6 +234,17 @@ function Perfil() {
         >
           <div className="p-3">
             <CareTogether />
+          </div>
+        </Grande>
+
+        <Grande
+          title="Saúde do celular"
+          icon={<HeartPulse />}
+          color="bg-green-100 text-green-800"
+          {...abre("celular")}
+        >
+          <div className="p-3">
+            <HealthSync />
           </div>
         </Grande>
 
@@ -368,7 +378,6 @@ function Perfil() {
               <UpdateButton />
             </>,
           )}
-          {!person && isNativeApp() ? item("celular", "Saúde do celular", <HealthSync />) : null}
           {/* Cuidar junto: apagar tudo de uma vez só no próprio cadastro. */}
           {!sharedAccount() ? item("registros", "Apagar anotações", <MyRecords />) : null}
           {item(

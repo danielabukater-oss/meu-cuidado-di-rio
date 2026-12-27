@@ -17,10 +17,29 @@ import {
 } from "@/lib/native-health";
 import { readKind, runSync, type Db, type DbReading, type SyncResult } from "@/lib/health-sync";
 
+/** De quem é este celular: a pessoa que recebe e envia as medições. */
+export type PhoneOwner = {
+  /** Conta dona do cadastro (a minha ou a de quem me convidou para cuidar junto). */
+  account: string;
+  /** null = titular do cadastro. */
+  person: string | null;
+  name: string;
+  /** Começo do dia em que passou a ser desta pessoa: o que veio antes fica com a anterior. */
+  since?: string;
+};
+
+// Cada pessoa tem o próprio resumo do dia (passos, sono): o id leva um pedaço do id dela.
+// Sem isso, dois celulares da mesma conta gravariam um por cima do outro.
+const mark = (person: string | null) => (person ? `p${person.slice(0, 8)}|` : "");
+export const toStoredId = (id: string, person: string | null) => mark(person) + id;
+export const toPhoneId = (id: string) => id.replace(/^p[0-9a-f]{8}\|/, "");
+
 export type HealthLink = {
   /** Conta que ligou: outra pessoa que entre neste celular não recebe os dados. */
   owner: string;
   on: boolean;
+  /** Sem escolha (ligações antigas) = titular da própria conta. */
+  target?: PhoneOwner;
   receive: VitalKind[];
   send: VitalKind[];
   /** O celular não autorizou (a pessoa pode mudar depois). */
@@ -81,22 +100,25 @@ let busy = false;
 
 const uid = async () => (await supabase.auth.getSession()).data.session?.user.id ?? "";
 
-/** Só as medições da dona do celular (a titular): as de um filho não vão para a saúde dela. */
-function database(owner: string): Db {
+/** Só as medições da pessoa dona do celular: as dos outros não vão para a saúde dela. */
+function database(owner: string, person: string | null): Db {
   return {
     list: async (since) => {
       const out: DbReading[] = [];
       for (let page = 0; page < 20; page++) {
-        const { data, error } = await supabase
-          .from("vital_signs")
-          .select("*")
-          .eq("owner_id", owner)
-          .is("person_id", null)
+        const all = supabase.from("vital_signs").select("*").eq("owner_id", owner);
+        const { data, error } = await (
+          person ? all.eq("person_id", person) : all.is("person_id", null)
+        )
           .gte("medido_em", since)
           .order("medido_em", { ascending: false })
           .range(page * 1000, page * 1000 + 999);
         if (error) throw new Error(error.message);
-        out.push(...((data ?? []) as unknown as DbReading[]));
+        out.push(
+          ...((data ?? []) as unknown as DbReading[]).map((r) =>
+            r.id_externo ? { ...r, id_externo: toPhoneId(r.id_externo) } : r,
+          ),
+        );
         if ((data ?? []).length < 1000) break;
       }
       return out;
@@ -107,13 +129,14 @@ function database(owner: string): Db {
         const { error } = await supabase.from("vital_signs").upsert(
           rows.slice(i, i + 200).map((r) => ({
             owner_id: owner,
+            person_id: person,
             tipo: r.tipo,
             valor: r.valor,
             valor2: r.valor2 ?? null,
             unidade: r.unidade,
             medido_em: r.medido_em,
             origem: r.origem,
-            id_externo: r.id_externo ?? null,
+            id_externo: r.id_externo ? toStoredId(r.id_externo, person) : null,
             fonte: r.fonte ?? null,
             aparelho: r.aparelho ?? null,
             detalhe: r.detalhe ?? null,
@@ -131,6 +154,7 @@ function database(owner: string): Db {
 export async function connectHealth(
   receive: VitalKind[] = EMPTY_LINK.receive,
   send: VitalKind[] = EMPTY_LINK.send,
+  target?: PhoneOwner,
 ): Promise<boolean> {
   const H = await healthPlugin();
   const writes = send.filter((k) => HEALTH_KINDS[k].write);
@@ -147,12 +171,29 @@ export async function connectHealth(
   const owner = await uid();
   // Outra conta neste celular começa do zero.
   const base = readLink().owner === owner ? {} : { log: [], okAt: null, sent: [], ignored: [] };
-  patchLink({ ...base, owner, on: some, receive, send: writes, denied });
+  patchLink({
+    ...base,
+    ...(target ? { target } : {}),
+    owner,
+    on: some,
+    receive,
+    send: writes,
+    denied,
+  });
   void logEvent("info", "Ação: integração com saúde", {
     extra: { ligou: some, receber: receive.length, enviar: writes.length },
   });
   return some;
 }
+/** Este celular passou a ser de outra pessoa: vale de hoje em diante, sem levar o que já entrou. */
+export function changePhoneOwner(t: Omit<PhoneOwner, "since">, now = new Date()) {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  patchLink({ target: { ...t, since: day.toISOString() }, okAt: null });
+  void logEvent("info", "Ação: celular passou para outra pessoa");
+  void syncNow();
+}
+
 /** Lista do que está no celular, mais novas primeiro (cartão "Saúde do celular"). */
 export async function readFromPhone(days = 30): Promise<VitalReading[]> {
   const H = await healthPlugin();
@@ -181,7 +222,8 @@ export async function syncNow(): Promise<SyncResult | null> {
     const away = link.okAt ? Math.ceil((Date.now() - +new Date(link.okAt)) / 86400000) + 2 : 30;
     result = await runSync({
       phone: await healthPlugin(),
-      db: database(owner),
+      db: database(link.target?.account ?? owner, link.target?.person ?? null),
+      from: link.target?.since,
       origem: originOf(nativePlatform()),
       receive: link.receive.filter((k) => !link.denied.receive.includes(k)),
       send: link.send.filter((k) => !link.denied.send.includes(k)),
@@ -220,5 +262,7 @@ export function syncSoon() {
 
 /** A pessoa apagou aqui algo que veio do celular: não trazer de novo. */
 export function forgetReading(r: Pick<VitalReading, "id_externo">) {
-  if (r.id_externo) patchLink({ ignored: [...readLink().ignored, r.id_externo].slice(-2000) });
+  if (r.id_externo) {
+    patchLink({ ignored: [...readLink().ignored, toPhoneId(r.id_externo)].slice(-2000) });
+  }
 }

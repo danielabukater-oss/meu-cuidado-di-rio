@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { HeartPulse, RefreshCw, Link2, Settings2 } from "lucide-react";
+import { Check, RefreshCw, Link2, Settings2, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
 import {
   healthStatus,
@@ -8,16 +9,31 @@ import {
   type HealthStatus,
   type VitalReading,
 } from "@/lib/native-health";
-import { connectHealth, readFromPhone, syncNow } from "@/lib/health-link";
+import {
+  changePhoneOwner,
+  connectHealth,
+  readFromPhone,
+  syncNow,
+  useHealthLink,
+  type PhoneOwner,
+} from "@/lib/health-link";
+import { usePeople } from "@/lib/person-data";
+import { titularQuery } from "@/lib/profile";
+import { sharedAccount } from "@/lib/shared-account";
 
 const nomeApp = (p: HealthStatus["platform"]) => (p === "ios" ? "Apple Saúde" : "Health Connect");
 
-/** Seção "Saúde do celular" em Ajustes: conecta e busca medições da Apple Saúde / Health Connect. */
+/** Perfil → Saúde do celular: de quem é este celular, conecta e busca medições da Apple Saúde / Health Connect. */
 export function HealthSync() {
   const [st, setSt] = useState<HealthStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [readings, setReadings] = useState<VitalReading[]>([]);
+  const link = useHealthLink();
+  const { data: titular } = useQuery(titularQuery());
+  const { q: people, list } = usePeople();
+  const [pick, setPick] = useState<string | null>(null);
+  const [ask, setAsk] = useState<Omit<PhoneOwner, "since"> | null>(null);
 
   useEffect(() => {
     void healthStatus().then(setSt);
@@ -25,29 +41,50 @@ export function HealthSync() {
 
   if (!st) return null;
 
-  if (st.platform === "web") {
+  if (st.platform === "web")
     return (
-      <section className="mod-como space-y-3 rounded-2xl border-2 mod-edge p-4">
-        <h2 className="flex items-center gap-2 text-2xl font-bold">
-          <HeartPulse className="mod-text size-8" aria-hidden /> Saúde do celular
-        </h2>
-        <p className="text-lg">
-          Para trocar medições com a Apple Saúde ou o Health Connect, use o app Cuidar+ baixado no
-          celular. Aqui no navegador isso não é permitido pelo celular.
+      <div className="space-y-3 text-lg">
+        <p>
+          Aqui você escolhe <b>de quem é o celular</b>: só essa pessoa recebe as medições do Samsung
+          Health.
         </p>
-      </section>
+        <p>
+          O navegador não tem acesso à saúde do celular. Abra esta mesma parte no{" "}
+          <b>app Android do Cuidar+</b> (o arquivo APK). No iPhone ainda não funciona.
+        </p>
+      </div>
     );
-  }
+  if (!titular?.id || people.isLoading) return null;
+
+  // Pessoas do cadastro aberto; a ligação guarda a conta, para não confundir com outro cadastro.
+  const options: Omit<PhoneOwner, "since">[] = [
+    { account: titular.id, person: null, name: titular.full_name || "Eu" },
+    ...list.map((p) => ({ account: titular.id, person: p.id as string | null, name: p.name })),
+  ];
+  const keyOf = (o: Pick<PhoneOwner, "account" | "person">) => `${o.account}:${o.person ?? ""}`;
+  // Ligação de outra conta que entrou neste celular não vale. Sem escolha antiga = titular.
+  const linked = link.on && (sharedAccount()?.me ?? titular.id) === link.owner;
+  const current = linked
+    ? (link.target ?? { account: link.owner, person: null, name: "você" })
+    : null;
+  const chosen = current
+    ? keyOf(current)
+    : (pick ?? (options.length === 1 ? keyOf(options[0]!) : null));
+  const target = options.find((o) => keyOf(o) === chosen);
+  const currentName = target?.name ?? current?.name ?? "";
 
   const conectar = async () => {
+    if (!current && !target) return setMsg({ ok: false, text: "Escolha de quem é este celular." });
     setBusy(true);
     setMsg(null);
     try {
-      const r = { ok: await connectHealth() };
+      const r = {
+        ok: await connectHealth(undefined, undefined, current ? undefined : target),
+      };
       if (r.ok) void syncNow();
       setMsg(
         r.ok
-          ? { ok: true, text: `Pronto! Cuidar+ conectado ao ${nomeApp(st.platform)}.` }
+          ? { ok: true, text: `Pronto! As medições deste celular vão para ${currentName}.` }
           : {
               ok: false,
               text: `Nenhuma permissão foi dada. Toque de novo e marque "Permitir tudo".`,
@@ -81,10 +118,7 @@ export function HealthSync() {
   };
 
   return (
-    <section className="mod-como space-y-3 rounded-2xl border-2 mod-edge p-4">
-      <h2 className="flex items-center gap-2 text-2xl font-bold">
-        <HeartPulse className="mod-text size-8" aria-hidden /> {nomeApp(st.platform)}
-      </h2>
+    <section className="space-y-3">
       {!st.available ? (
         <ErrorBox>
           {st.platform === "android"
@@ -93,17 +127,75 @@ export function HealthSync() {
         </ErrorBox>
       ) : (
         <>
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-bold">De quem é este celular?</legend>
+            <div className="grid grid-cols-2 gap-2 letrao:grid-cols-1">
+              {options.map((o) => {
+                const on = keyOf(o) === chosen;
+                return (
+                  <button
+                    key={keyOf(o)}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={busy}
+                    className={`press flex min-h-14 items-center justify-center gap-1 break-words rounded-xl border-2 px-2 text-lg font-bold leading-tight ${on ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}
+                    onClick={() => {
+                      setMsg(null);
+                      if (!current) setPick(keyOf(o));
+                      else setAsk(on ? null : o);
+                    }}
+                  >
+                    {on ? <Check className="size-5 shrink-0" aria-hidden /> : null}
+                    {o.name}
+                  </button>
+                );
+              })}
+            </div>
+            {current && !target ? (
+              <p className="text-lg">
+                Hoje está ligado a <b>{current.name}</b>, que não está neste cadastro.
+              </p>
+            ) : null}
+          </fieldset>
+          {ask ? (
+            <div role="alert" className="space-y-3 rounded-2xl border-2 border-primary p-3">
+              <p className="text-lg">
+                <b>Passar este celular para {ask.name}?</b> As medições de hoje em diante vão para{" "}
+                {ask.name}. As antigas ficam com {currentName}.
+              </p>
+              <BigButton
+                onClick={() => {
+                  changePhoneOwner(ask);
+                  setReadings([]);
+                  setMsg({ ok: true, text: `Pronto! Agora este celular é de ${ask.name}.` });
+                  setAsk(null);
+                }}
+              >
+                <Check aria-hidden /> Sim, passar
+              </BigButton>
+              <BigButton variant="outline" onClick={() => setAsk(null)}>
+                <X aria-hidden /> Não
+              </BigButton>
+            </div>
+          ) : null}
           <p className="text-lg">
             Pressão, glicemia, batimentos, saturação, temperatura e peso vão e voltam entre os dois
             apps.
           </p>
           {msg ? msg.ok ? <Success>{msg.text}</Success> : <ErrorBox>{msg.text}</ErrorBox> : null}
-          <BigButton loading={busy} onClick={() => void conectar()}>
-            <Link2 aria-hidden /> Conectar
+          <BigButton
+            variant={current ? "outline" : "primary"}
+            loading={busy}
+            onClick={() => void conectar()}
+          >
+            <Link2 aria-hidden />{" "}
+            {current ? "Conectar de novo" : `Conectar ao ${nomeApp(st.platform)}`}
           </BigButton>
-          <BigButton variant="outline" loading={busy} onClick={() => void buscar()}>
-            <RefreshCw aria-hidden /> Buscar medições agora
-          </BigButton>
+          {current ? (
+            <BigButton variant="outline" loading={busy} onClick={() => void buscar()}>
+              <RefreshCw aria-hidden /> Buscar medições agora
+            </BigButton>
+          ) : null}
           {st.platform === "android" ? (
             <BigButton variant="outline" onClick={() => void openHealthSettings()}>
               <Settings2 aria-hidden /> Abrir Health Connect
