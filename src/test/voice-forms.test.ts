@@ -45,6 +45,8 @@ describe("assistente: dia falado", () => {
 
 describe("pedido por voz abre o assistente certo", () => {
   it("consulta, família e atividade", () => {
+    expect(routeVoice("estou com coriza")?.search).toEqual({ v: "sentir", voz: 1 });
+    expect(routeVoice("minha garganta está ruim")?.search).toEqual({ v: "sentir", voz: 1 });
     expect(routeVoice("quero marcar uma consulta")?.search).toEqual({ v: "nova", voz: 1 });
     expect(routeVoice("cadastrar um contato da família")).toMatchObject({
       to: "/familia",

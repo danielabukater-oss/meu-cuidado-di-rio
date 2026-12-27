@@ -480,7 +480,7 @@ export function routeVoice(text: string): VoiceRoute | undefined {
   if (/\b(historico|anotacoes|evolucao)\b/.test(t))
     return { to: "/como-estou", search: { v: "historico" }, say: "Abrindo o histórico" };
   if (
-    /\b(dor|dores|doi|doendo|dolorid\w*|sinto|sentindo|tontura|tont[oa]|enjoo|enjoad[oa]|vomit\w*|febre|tosse|cansad\w*|cansaco|falta de ar|triste|insonia|mal|bem|dormi|como estou)\b/.test(
+    /\b(dor|dores|doi|doendo|dolorid\w*|sinto|sentindo|tontura|tont[oa]|enjoo|enjoad[oa]|vomit\w*|febre|tosse|garganta|coriza|nariz|cansad\w*|cansaco|falta de ar|triste|insonia|mal|bem|dormi|como estou)\b/.test(
       t,
     )
   )

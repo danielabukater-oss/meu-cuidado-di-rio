@@ -148,6 +148,10 @@ tabela("sintomas", (t) => parseMulti(t, SINT), [
   ["dor nas costas, não, dor de barriga", ["Dor de barriga"]],
   ["não consigo respirar direito", ["Falta de ar"]],
   ["dor nos joelho", ["Dor no joelho"]],
+  ["estou com dor de garganta e coriza", ["Dor de garganta", "Coriza"]],
+  ["minha garganta tá doendo", ["Dor de garganta"]],
+  ["ela está com febre e o nariz escorrendo", ["Febre", "Coriza"]],
+  ["não tenho coriza, só dor na garganta", ["Dor de garganta"]],
 ]);
 
 tabela("escolhas", (t) => parseChoice(t, USO), [
