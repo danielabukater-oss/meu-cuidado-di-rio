@@ -18,7 +18,7 @@ describe("navegação em 2 níveis", () => {
       Consultas: ["Próximas", "Agendar", "Histórico"],
       Exercício: ["Meta", "Registrar", "Histórico"],
       Relatórios: ["Remédios", "Como estou", "Consultas", "Exercício"],
-      "Rede de Apoio": ["Família", "Emergência"],
+      Vacinas: ["Calendário", "Registrar", "Histórico"],
     });
   });
 
@@ -43,7 +43,8 @@ describe("navegação em 2 níveis", () => {
     });
     expect(resolveNav("/relatorios", { v: "semanal" })).toEqual({ l1: "relatorios", l2: "como" });
     expect(resolveNav("/relatorios", {})).toEqual({ l1: "relatorios", l2: "remedios" });
-    expect(resolveNav("/familia", { voz: 1 })).toEqual({ l1: "rede", l2: "familia" });
+    expect(resolveNav("/vacinas", {})).toEqual({ l1: "vacinas", l2: "calendario" });
+    expect(resolveNav("/familia", { voz: 1 })).toBeNull();
     expect(resolveNav("/configuracoes", {})).toBeNull();
     expect(resolveNav("/app", {})).toBeNull();
     expect(resolveNav("/exames", {})).toBeNull();

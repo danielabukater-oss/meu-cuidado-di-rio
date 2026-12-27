@@ -16,7 +16,7 @@ const SHORT: Partial<Record<ModId, string>> = {
   como: "Como estou",
   consultas: "Consultas",
   exames: "Exames",
-  familia: "Rede de Apoio",
+  vacinas: "Vacinas",
   atividades: "Exercício",
 };
 const FACE = [
@@ -24,6 +24,7 @@ const FACE = [
   "bg-green-100 text-green-800",
   "bg-amber-100 text-amber-900",
   "bg-purple-100 text-purple-800",
+  "bg-pink-100 text-pink-800",
 ];
 
 /** Quem usa a conta (colunas) e o que cada um vê no app (linhas). Cada toque já salva. */
@@ -44,6 +45,8 @@ export function PeopleMatrix({ onOpen }: { onOpen: (who: string) => void }) {
   ];
 
   const many = people.length > 2;
+  // Com 5 colunas não sobra lugar ao lado: o nome da parte vai em cima, como na letra grande.
+  const five = people.length > 4;
   const [open, setOpen] = useState(false);
 
   const flip = (id: string | null, k: ModId) => {
@@ -73,13 +76,13 @@ export function PeopleMatrix({ onOpen }: { onOpen: (who: string) => void }) {
         className={`grid items-center gap-1 [grid-template-columns:var(--normal)] ${many ? "letrao:[grid-template-columns:var(--grande)]" : ""}`}
         style={
           {
-            "--normal": `${open ? `minmax(min-content, ${many ? 1.5 : 1.2}fr) ` : ""}repeat(${people.length}, minmax(0, 1fr))`,
-            // Letra grande com 3 ou 4 pessoas: o nome da parte fica em cima dos botões dela.
+            "--normal": `${open && !five ? `minmax(min-content, ${many ? 1.5 : 1.2}fr) ` : ""}repeat(${people.length}, minmax(0, 1fr))`,
+            // Letra grande com 3 a 5 pessoas: o nome da parte fica em cima dos botões dela.
             "--grande": `repeat(${people.length}, minmax(0, 1fr))`,
           } as CSSProperties
         }
       >
-        {open ? <span className={many ? "letrao:hidden" : ""} /> : null}
+        {open && !five ? <span className={many ? "letrao:hidden" : ""} /> : null}
         {people.map((p, i) => (
           <button
             key={p.id ?? "eu"}
@@ -120,7 +123,7 @@ export function PeopleMatrix({ onOpen }: { onOpen: (who: string) => void }) {
         {(open ? MODS : []).map((m) => (
           <div key={m.key} className="contents">
             <span
-              className={`pl-1 text-base font-bold leading-tight ${many ? "letrao:col-span-full letrao:pt-2" : ""}`}
+              className={`pl-1 text-base font-bold leading-tight ${five ? "col-span-full pt-2" : many ? "letrao:col-span-full letrao:pt-2" : ""}`}
             >
               {SHORT[m.key] ?? m.title}
             </span>

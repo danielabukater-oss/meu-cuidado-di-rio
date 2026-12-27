@@ -377,7 +377,7 @@ describe("Perfil", () => {
     const cell = await screen.findByRole("button", { name: "Exames: João" }, { timeout: 5000 });
     expect(cell.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "Exames: Maria Silva" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Contatos e SOS" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Rede de Apoio" })).toBeTruthy();
     await click(screen.getByRole("button", { name: "Abrir o cadastro de Maria Silva" }));
     const nome = (await screen.findByLabelText("Nome")) as HTMLInputElement;
     expect(nome.value).toBe("Maria Silva");

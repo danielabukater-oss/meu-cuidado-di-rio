@@ -7,6 +7,7 @@ import {
   HeartPulse,
   LogOut,
   Pencil,
+  Phone,
   Siren,
   Smartphone,
   Trash2,
@@ -252,8 +253,8 @@ function Perfil() {
         </Grande>
 
         <Grande
-          title="Contatos e SOS"
-          icon={<Siren />}
+          title="Rede de Apoio"
+          icon={<Phone />}
           color="bg-red-100 text-red-800"
           {...abre("rede")}
         >

@@ -173,6 +173,8 @@ html[data-font="A++"] { font-size: 24px; }
   --m-exames: oklch(0.53 0.15 55);
   --m-exames-soft: oklch(0.95 0.06 75);
   --m-familia: oklch(0.5 0.19 265);
+  --m-vacinas: oklch(0.5 0.19 265);
+  --m-vacinas-soft: oklch(0.94 0.05 265);
   --m-familia-soft: oklch(0.94 0.05 265);
   --m-atividades: oklch(0.52 0.21 355);
   --m-atividades-soft: oklch(0.94 0.05 355);
@@ -187,6 +189,7 @@ html[data-font="A++"] { font-size: 24px; }
   --m-consultas-soft: oklch(1 0 0);
   --m-exames-soft: oklch(1 0 0);
   --m-familia-soft: oklch(1 0 0);
+  --m-vacinas-soft: oklch(1 0 0);
   --m-atividades-soft: oklch(1 0 0);
   --m-sos-soft: oklch(1 0 0);
   --m-neutro-soft: oklch(1 0 0);
@@ -196,6 +199,7 @@ html[data-font="A++"] { font-size: 24px; }
 .mod-consultas { --mod: var(--m-consultas); --mod-soft: var(--m-consultas-soft); }
 .mod-exames { --mod: var(--m-exames); --mod-soft: var(--m-exames-soft); }
 .mod-familia { --mod: var(--m-familia); --mod-soft: var(--m-familia-soft); }
+.mod-vacinas { --mod: var(--m-vacinas); --mod-soft: var(--m-vacinas-soft); }
 .mod-atividades { --mod: var(--m-atividades); --mod-soft: var(--m-atividades-soft); }
 .mod-sos { --mod: var(--m-sos); --mod-soft: var(--m-sos-soft); }
 .mod-neutro { --mod: var(--m-neutro); --mod-soft: var(--m-neutro-soft); }

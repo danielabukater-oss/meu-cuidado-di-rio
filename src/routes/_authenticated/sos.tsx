@@ -255,7 +255,7 @@ function Sos() {
         {!contato ? (
           <p className="rounded-2xl border-2 p-4 text-lg">
             Nenhum contato de emergência cadastrado. Peça a um familiar para cadastrar em Perfil →
-            Família.
+            Rede de Apoio.
           </p>
         ) : null}
         <p className="text-center text-lg font-bold">Em perigo de vida, ligue 192.</p>

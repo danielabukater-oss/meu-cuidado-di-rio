@@ -19,6 +19,7 @@ const TABLES = new Set([
   "symptom_logs",
   "vital_signs",
   "activities",
+  "vaccines",
 ]);
 
 const ls = () => {

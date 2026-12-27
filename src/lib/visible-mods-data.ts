@@ -7,8 +7,9 @@ import { activePersonId, peopleOn, usePersonKey } from "./person";
 import { sharedAccount } from "./shared-account";
 import { logEvent, reportBackendError } from "./logger";
 import {
-  parseVisibleMap,
+  readSavedMap,
   setVisibleFor,
+  toSaved,
   visibleFor,
   type ModId,
   type VisibleMap,
@@ -21,14 +22,14 @@ const QK = ["abas"] as const;
 function readLocal(): VisibleMap | undefined {
   try {
     const s = globalThis.localStorage?.getItem(LOCAL);
-    return s ? parseVisibleMap(JSON.parse(s)) : undefined;
+    return s ? readSavedMap(JSON.parse(s)) : undefined;
   } catch {
     return undefined;
   }
 }
 function writeLocal(map: VisibleMap) {
   try {
-    globalThis.localStorage?.setItem(LOCAL, JSON.stringify(map));
+    globalThis.localStorage?.setItem(LOCAL, JSON.stringify(toSaved(map)));
   } catch {
     /* sem espaço: fica só na conta */
   }
@@ -41,7 +42,7 @@ async function loadMap(): Promise<VisibleMap> {
   const { data } = await supabase.auth.getSession();
   const meta = data.session?.user.user_metadata as Record<string, unknown> | undefined;
   if (!data.session) return readLocal() ?? {};
-  const map = parseVisibleMap(meta?.[META]);
+  const map = readSavedMap(meta?.[META]);
   writeLocal(map);
   return map;
 }
@@ -80,7 +81,7 @@ export function useSaveVisibleMods() {
     qc.setQueryData(QK, next);
     const send = queue.then(async () => {
       const latest = qc.getQueryData<VisibleMap>(QK) ?? next;
-      const { error } = await supabase.auth.updateUser({ data: { [META]: latest } });
+      const { error } = await supabase.auth.updateUser({ data: { [META]: toSaved(latest) } });
       if (error) {
         reportBackendError("salvar partes que aparecem", error);
         qc.setQueryData(QK, await loadMap());

@@ -27,6 +27,7 @@ import { Route as AuthenticatedFamiliaRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedRemediosRouteImport } from './routes/_authenticated/remedios'
 import { Route as AuthenticatedSosRouteImport } from './routes/_authenticated/sos'
+import { Route as AuthenticatedVacinasRouteImport } from './routes/_authenticated/vacinas'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -118,6 +119,11 @@ const AuthenticatedSosRoute = AuthenticatedSosRouteImport.update({
   path: '/sos',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedVacinasRoute = AuthenticatedVacinasRouteImport.update({
+  id: '/vacinas',
+  path: '/vacinas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -137,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/remedios': typeof AuthenticatedRemediosRoute
   '/sos': typeof AuthenticatedSosRoute
+  '/vacinas': typeof AuthenticatedVacinasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -156,6 +163,7 @@ export interface FileRoutesByTo {
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/remedios': typeof AuthenticatedRemediosRoute
   '/sos': typeof AuthenticatedSosRoute
+  '/vacinas': typeof AuthenticatedVacinasRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -177,6 +185,7 @@ export interface FileRoutesById {
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/remedios': typeof AuthenticatedRemediosRoute
   '/_authenticated/sos': typeof AuthenticatedSosRoute
+  '/_authenticated/vacinas': typeof AuthenticatedVacinasRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -198,6 +207,7 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/remedios'
     | '/sos'
+    | '/vacinas'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -217,6 +227,7 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/remedios'
     | '/sos'
+    | '/vacinas'
   id:
     | '__root__'
     | '/'
@@ -237,6 +248,7 @@ export interface FileRouteTypes {
     | '/_authenticated/relatorios'
     | '/_authenticated/remedios'
     | '/_authenticated/sos'
+    | '/_authenticated/vacinas'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -375,6 +387,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/vacinas': {
+      id: '/_authenticated/vacinas'
+      path: '/vacinas'
+      fullPath: '/vacinas'
+      preLoaderRoute: typeof AuthenticatedVacinasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
@@ -392,6 +411,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedRemediosRoute: typeof AuthenticatedRemediosRoute
   AuthenticatedSosRoute: typeof AuthenticatedSosRoute
+  AuthenticatedVacinasRoute: typeof AuthenticatedVacinasRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -408,6 +428,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedRemediosRoute: AuthenticatedRemediosRoute,
   AuthenticatedSosRoute: AuthenticatedSosRoute,
+  AuthenticatedVacinasRoute: AuthenticatedVacinasRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

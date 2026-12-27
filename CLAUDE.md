@@ -76,3 +76,10 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - `src/lib/query-cache.ts` guarda no celular a última lista vista e mostra enquanto busca a nova. Nunca incluir remédios, doses nem ficha de saúde (risco de dose repetida ou alergia desatualizada).
 - Formulário de edição espera `isFetchedAfterMount`: parte do banco, não do guardado. Sair da conta ou trocar de cadastro chama `clearSaved()`.
+
+## Vacinas
+
+- Calendário do SUS em `src/lib/vaccines.ts` (idades em meses, com fonte e data no topo). Só mudar conferindo a Instrução Normativa mais nova do Ministério da Saúde, e atualizar `CALENDAR_DATE` e o teste das idades.
+- O app não manda vacinar nem calcula dose de resgate: o que a rotina não aplica mais aparece em "De quando era menor", com a orientação de perguntar no posto.
+- Rede de Apoio não é parte ligável: fica só no Perfil. `/familia` continua existindo para links antigos e voz.
+- Limite de 5 pessoas (titular + 4): `MAX_EXTRA_PEOPLE` e a função `people_limit` do banco andam juntos.

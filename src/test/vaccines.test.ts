@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import {
+  ADULT,
+  CHILD,
+  addMonths,
+  ageMonths,
+  bulkOf,
+  schedule,
+  split,
+  type VaccineRow,
+} from "@/lib/vaccines";
+
+const T = "2026-12-27";
+const row = (code: string, status: "tomou" | "nao" = "tomou", taken_on: string | null = null) =>
+  ({ id: code, code, name: code, dose: null, status, taken_on, place: null }) satisfies VaccineRow;
+const all = (birth: string, rows: VaccineRow[] = []) =>
+  schedule(birth, rows, T).groups.flatMap((g) => g.items);
+const st = (birth: string, code: string, rows: VaccineRow[] = []) =>
+  all(birth, rows).find((i) => i.code === code)?.state;
+const rep = (birth: string, base: string, rows: VaccineRow[] = []) =>
+  schedule(birth, rows, T).repeats.find((r) => r.base === base);
+
+describe("calendário de vacinação", () => {
+  it("idades do calendário oficial de 2026 (doses em meses)", () => {
+    const at = (p: string) => CHILD.filter((d) => d.code.startsWith(p)).map((d) => d.at);
+    expect(at("penta")).toEqual([2, 4, 6]);
+    expect(at("vip")).toEqual([2, 4, 6, 15, 48]);
+    expect(at("rota")).toEqual([2, 4]);
+    expect(at("pneumo")).toEqual([2, 4, 12]);
+    expect(at("menc")).toEqual([3, 5]);
+    expect(at("acwy")).toEqual([12, 132]);
+    expect(at("fa")).toEqual([9, 48]);
+    expect(at("scr")).toEqual([12, 15]);
+    expect(at("dtp")).toEqual([15, 48]);
+    expect(at("var")).toEqual([15, 48]);
+    expect(at("hepa")).toEqual([15]);
+    expect(at("hpv")).toEqual([108]);
+    expect(at("dengue")).toEqual([120, 123]);
+    expect(new Set(CHILD.map((d) => d.code)).size).toBe(CHILD.length);
+    expect(new Set(ADULT.map((d) => d.code)).size).toBe(ADULT.length);
+  });
+
+  it("idade em meses e soma de meses no fim do mês", () => {
+    expect(ageMonths("2026-10-27", T)).toBe(2);
+    expect(ageMonths("2026-10-28", T)).toBe(1);
+    expect(ageMonths("2026-01-31", "2026-02-28")).toBe(1);
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
+    expect(addMonths("2023-11-15", 48)).toBe("2027-11-15");
+  });
+
+  it("bebê de 2 meses: as de 2 meses faltam e as de 3 vêm depois", () => {
+    const b = "2026-10-27";
+    expect(st(b, "penta-1")).toBe("falta");
+    expect(st(b, "menc-1")).toBe("proxima");
+    expect(st(b, "hepb-0")).toBe("antes");
+    expect(st(b, "penta-1", [row("penta-1")])).toBe("tomou");
+    expect(st(b, "penta-1", [row("penta-1", "nao")])).toBe("nao");
+  });
+
+  it("criança de 3 anos: reforços dos 4 anos ainda vêm; rotavírus já é de antes", () => {
+    const b = "2023-06-01";
+    for (const c of ["vip-r2", "dtp-r2", "fa-2", "var-2"]) expect(st(b, c)).toBe("proxima");
+    expect(st(b, "rota-1")).toBe("antes");
+    expect(st(b, "hepa")).toBe("falta");
+  });
+
+  it("8 anos: o que a rotina não aplica mais é 'de antes', não 'falta'", () => {
+    const b = "2018-05-01";
+    expect(st(b, "penta-1")).toBe("antes");
+    expect(st(b, "scr-1")).toBe("falta");
+    expect(st(b, "hpv")).toBe("proxima");
+    const s = split(schedule(b, [], T).groups);
+    const bulk = bulkOf([...s.todo, ...s.before]).map((i) => i.code);
+    expect(bulk).toContain("penta-1");
+    expect(bulk).not.toContain("covid-1");
+    expect(bulk).not.toContain("hpv");
+    expect(rep(b, "gripe")).toBeUndefined();
+  });
+
+  it("cada dose fica em um lugar só", () => {
+    const g = schedule("2018-05-01", [row("bcg"), row("hepb-0")], T).groups;
+    const s = split(g);
+    expect(s.todo.length + s.next.length + s.before.length + s.done.length).toBe(g.length);
+    expect(s.done.map((x) => x.title)).toEqual(["Ao nascer"]);
+  });
+
+  it("dT: a cada 10 anos, contando da última", () => {
+    expect(rep("1985-03-10", "dt")?.state).toBe("falta");
+    const r = rep("1985-03-10", "dt", [row("dt@2020-05-10", "tomou", "2020-05-10")]);
+    expect([r?.state, r?.due]).toEqual(["proxima", "2030-05-10"]);
+    expect(rep("2018-05-01", "dt")).toBeUndefined();
+    expect(rep("2013-03-01", "dt")?.state).toBe("proxima");
+  });
+
+  it("gripe todo ano: de 6 meses a 5 anos e de 60 em diante", () => {
+    expect(rep("2023-06-01", "gripe")?.state).toBe("falta");
+    expect(rep("2023-06-01", "gripe", [row("gripe@2026-04-10", "tomou", "2026-04-10")])?.due).toBe(
+      "2027-04-10",
+    );
+    expect(rep("1985-03-10", "gripe")).toBeUndefined();
+    expect(rep("1960-03-10", "gripe")?.state).toBe("falta");
+    expect(rep("1960-03-10", "covid")?.state).toBe("falta");
+  });
+
+  it("adulto: tríplice viral com 1 dose depois dos 30 e nada de vacina de bebê", () => {
+    const c = all("1985-03-10").map((i) => i.code);
+    expect(c).toContain("scr-1");
+    expect(c).not.toContain("scr-2");
+    expect(c).not.toContain("bcg");
+    expect(all("2000-01-01").map((i) => i.code)).toContain("scr-2");
+    expect(all("1950-01-01").map((i) => i.code)).not.toContain("fa-1");
+  });
+});

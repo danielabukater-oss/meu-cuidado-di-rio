@@ -1,13 +1,13 @@
 // Navegação simples em 2 níveis.
 // Nível 1: barra fixa embaixo (Remédios, Como estou, Consultas, Exercício, Relatórios).
 // Nível 2: até 3 abas logo abaixo do título da parte aberta. Só 1 item de cada nível ativo.
-// Rede de Apoio abre pela tela inicial (não fica na barra). Só entra aqui o que já funciona.
+// Vacinas abre pela tela inicial (não fica na barra). A Rede de Apoio fica dentro do Perfil.
 // Funções puras (testadas em src/test/nav.test.ts).
 
 import type { ModId } from "./visible-mods";
 import { reportModsFor } from "./visible-mods";
 
-export type L1Key = "remedios" | "como" | "consultas" | "atividades" | "relatorios" | "rede";
+export type L1Key = "remedios" | "como" | "consultas" | "atividades" | "relatorios" | "vacinas";
 
 export type NavTarget = { to: string; search?: Record<string, string | number> };
 
@@ -140,17 +140,27 @@ export const NAV: L1Item[] = [
     })),
   },
   {
-    key: "rede",
+    // Só pela tela inicial: a barra já tem 5 itens.
+    key: "vacinas",
     bar: false,
-    label: "Rede de Apoio",
-    mod: "familia",
-    part: "familia",
+    label: "Vacinas",
+    mod: "vacinas",
+    part: "vacinas",
     sub: [
-      { key: "familia", label: "Família", target: { to: "/familia", search: { v: "familia" } } },
       {
-        key: "emergencia",
-        label: "Emergência",
-        target: { to: "/familia", search: { v: "emergencia" } },
+        key: "calendario",
+        label: "Calendário",
+        target: { to: "/vacinas", search: { v: "calendario" } },
+      },
+      {
+        key: "registrar",
+        label: "Registrar",
+        target: { to: "/vacinas", search: { v: "registrar" } },
+      },
+      {
+        key: "historico",
+        label: "Histórico",
+        target: { to: "/vacinas", search: { v: "historico" } },
       },
     ],
   },
@@ -220,8 +230,11 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
       };
     case "/relatorios":
       return { l1: "relatorios", l2: reportType(search) };
-    case "/familia":
-      return { l1: "rede", l2: v === "emergencia" ? "emergencia" : "familia" };
+    case "/vacinas":
+      return {
+        l1: "vacinas",
+        l2: v === "registrar" || v === "historico" ? v : "calendario",
+      };
     default:
       return null;
   }

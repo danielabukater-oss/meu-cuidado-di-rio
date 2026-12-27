@@ -6,8 +6,10 @@ import {
   parseVisibleMap,
   pathAllowed,
   pruneVisibleMap,
+  readSavedMap,
   reportModsFor,
   setVisibleFor,
+  toSaved,
   visibleFor,
 } from "@/lib/visible-mods";
 import { cleanPhone } from "@/lib/profile";
@@ -40,6 +42,13 @@ describe("partes que aparecem por pessoa", () => {
     const v = visibleFor(setVisibleFor({}, null, ["exames"]), null);
     expect(navModsFor(v)).toEqual([]);
     expect(pathAllowed("/relatorios", v)).toBe(false);
+  });
+
+  it("escolha antiga ganha Vacinas ligada; depois de salvar, vale o que a pessoa escolheu", () => {
+    expect(readSavedMap({ p1: ["como", "familia"] })).toEqual({ p1: ["como", "vacinas"] });
+    expect(readSavedMap(toSaved({ p1: ["como"] }))).toEqual({ p1: ["como"] });
+    expect(readSavedMap(null)).toEqual({});
+    expect(pathAllowed("/vacinas", ["como"])).toBe(false);
   });
 
   it("escolher todas volta ao padrão e lista vazia vira todas", () => {

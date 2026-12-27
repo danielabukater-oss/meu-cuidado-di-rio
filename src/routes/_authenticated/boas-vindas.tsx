@@ -116,7 +116,7 @@ function Welcome() {
         <fieldset className="space-y-2">
           <legend className="text-lg font-bold">O que vai aparecer no app?</legend>
           <p className="text-base text-muted-foreground">
-            Toque para tirar o que não vai usar. Dá para mudar depois em Perfil → App e conta.
+            Toque para tirar o que não vai usar. Dá para mudar depois no Perfil.
           </p>
           <ModsPicker value={mods} onChange={setMods} />
         </fieldset>

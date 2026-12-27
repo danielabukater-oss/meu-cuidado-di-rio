@@ -3,17 +3,25 @@ import {
   HeartPulse,
   CalendarDays,
   FileSearch,
-  Users,
+  Syringe,
   Footprints,
   Siren,
   type LucideIcon,
 } from "lucide-react";
 
 export type ModKey =
-  "remedios" | "como" | "consultas" | "exames" | "familia" | "atividades" | "sos" | "neutro";
+  | "remedios"
+  | "como"
+  | "consultas"
+  | "exames"
+  | "familia"
+  | "atividades"
+  | "vacinas"
+  | "sos"
+  | "neutro";
 
 export type Mod = {
-  key: Exclude<ModKey, "neutro">;
+  key: Exclude<ModKey, "neutro" | "familia">;
   title: string;
   /** Nome curto do botão na tela Início. */
   short: string;
@@ -21,7 +29,7 @@ export type Mod = {
   hint: string;
   icon: LucideIcon;
   /** Rota pronta; quando ausente, abre "Em breve". */
-  to?: "/sos" | "/atividades" | "/remedios" | "/como-estou" | "/consultas" | "/familia" | "/exames";
+  to?: "/sos" | "/atividades" | "/remedios" | "/como-estou" | "/consultas" | "/vacinas" | "/exames";
 };
 
 // Mesma ordem, cor e ícone em todo o app.
@@ -59,12 +67,12 @@ export const MODS: Mod[] = [
     to: "/exames",
   },
   {
-    key: "familia",
-    title: "Rede de Apoio",
-    short: "Rede de Apoio",
-    hint: "Família e emergência",
-    icon: Users,
-    to: "/familia",
+    key: "vacinas",
+    title: "Vacinas",
+    short: "Vacinas",
+    hint: "O que já tomou e o que falta",
+    icon: Syringe,
+    to: "/vacinas",
   },
   {
     key: "atividades",

@@ -174,10 +174,10 @@ describe("Navegação simples", () => {
     }
   }, 90000);
 
-  it("Rede de Apoio com Família e Emergência; Exames sem abas", async () => {
-    await open("/familia");
-    const nav2 = await level2("Partes de Rede de Apoio");
-    expect(texts(nav2)).toEqual(["Família", "Emergência"]);
+  it("Vacinas com Calendário, Registrar e Histórico; Exames sem abas", async () => {
+    await open("/vacinas");
+    const nav2 = await level2("Partes de Vacinas");
+    expect(texts(nav2)).toEqual(["Calendário", "Registrar", "Histórico"]);
     cleanup();
     await open("/exames");
     await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
@@ -226,7 +226,7 @@ describe("Relatórios", () => {
 });
 
 describe("Exercício e Rede de Apoio", () => {
-  it("Meta, Registrar e Histórico; Família abre na Rede de Apoio", async () => {
+  it("Meta, Registrar e Histórico; Rede de Apoio abre no Perfil", async () => {
     await open("/atividades");
     await screen.findByRole("link", { name: "Meta", current: "page" }, { timeout: 5000 });
     expect(screen.getByRole("heading", { name: "Exercício e amigos" })).toBeTruthy();
@@ -244,19 +244,15 @@ describe("Exercício e Rede de Apoio", () => {
     expect(await screen.findByRole("button", { name: /Caminhada/ })).toBeTruthy();
     cleanup();
 
+    // Rede de Apoio fica no Perfil: o link antigo abre lá.
     await open("/familia");
-    await screen.findByRole("link", { name: "Família", current: "page" }, { timeout: 5000 });
     await act(async () => {
       fireEvent.click(
         await screen.findByRole("button", { name: /Adicionar pessoa/ }, { timeout: 5000 }),
       );
     });
+    expect(screen.getByRole("button", { name: "Rede de Apoio", expanded: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Filha" })).toBeTruthy();
-    cleanup();
-
-    await open("/familia?v=emergencia");
-    await screen.findByRole("link", { name: "Emergência", current: "page" }, { timeout: 5000 });
-    expect(screen.getByRole("link", { name: /SOS — pedir ajuda/ })).toBeTruthy();
   }, 60000);
 });
 

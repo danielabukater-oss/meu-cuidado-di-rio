@@ -5,7 +5,7 @@ import {
   Footprints,
   HeartPulse,
   Pill,
-  Users,
+  Syringe,
   type LucideIcon,
 } from "lucide-react";
 import { l1For, l1Target, l2For, navItem, resolveNav, type L1Key, type NavTarget } from "@/lib/nav";
@@ -17,7 +17,7 @@ const ICON: Record<L1Key, LucideIcon> = {
   consultas: CalendarDays,
   atividades: Footprints,
   relatorios: BarChart3,
-  rede: Users,
+  vacinas: Syringe,
 };
 
 // Destinos vêm da configuração testada (src/lib/nav.ts); o cast evita amarrar o tipo de cada rota.

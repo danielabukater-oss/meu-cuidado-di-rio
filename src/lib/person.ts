@@ -1,4 +1,4 @@
-// Várias pessoas na mesma conta (ex.: a mãe e 3 filhos): até 4 no total, contando a titular.
+// Várias pessoas na mesma conta (ex.: a mãe e 3 filhos): até 5 no total, contando a titular.
 // A pessoa escolhida fica guardada no celular; cada registro novo vai com o person_id dela.
 // "Titular" (a dona da conta) = person_id vazio — assim os registros antigos continuam dela.
 // Só liga quando o banco já tem a tabela people (supabase/migrations); antes disso nada muda.
@@ -9,8 +9,8 @@ const KEY = "cuidar-pessoa";
 const ON = "cuidar-pessoas-on";
 const EVT = "cuidar-pessoa";
 
-/** Até 4 pessoas por conta: a titular + 3. */
-export const MAX_EXTRA_PEOPLE = 3;
+/** Até 5 pessoas por conta: a titular + 4. O banco também confere (people_limit). */
+export const MAX_EXTRA_PEOPLE = 4;
 
 /** Tabelas em que cada registro é de uma pessoa. */
 export const PERSON_TABLES = new Set([
@@ -19,6 +19,7 @@ export const PERSON_TABLES = new Set([
   "vital_signs",
   "appointments",
   "activities",
+  "vaccines",
 ]);
 
 export type Person = {

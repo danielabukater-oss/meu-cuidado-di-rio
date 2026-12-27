@@ -200,6 +200,8 @@ tabela("pedidos em qualquer tela", destino, [
   ["me mostra o relatório", "/relatorios"],
   ["quero ver o pdf dos remédios", "/relatorios"],
   ["entender meu exame de sangue", "/exames"],
+  ["ver as vacinas da minha filha", "/vacinas:calendario"],
+  ["ele tomou a vacina da gripe", "/vacinas:calendario"],
   ["aumentar a letra", "/configuracoes"],
   ["voltar para o início", "/app"],
   ["abacaxi", undefined],

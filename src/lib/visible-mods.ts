@@ -44,6 +44,25 @@ export function parseVisibleMap(raw: unknown): VisibleMap {
   return out;
 }
 
+/** Versão guardada com o mapa: 2 = já conhece Vacinas. */
+export const MAP_VERSION = 2;
+
+/** Lê o que está salvo. Escolhas feitas antes de existir Vacinas ganham a parte nova ligada. */
+export function readSavedMap(raw: unknown): VisibleMap {
+  const v = (raw as { _v?: unknown } | null)?._v;
+  if (!raw || typeof raw !== "object" || (typeof v === "number" && v >= MAP_VERSION))
+    return parseVisibleMap(raw);
+  return parseVisibleMap(
+    Object.fromEntries(
+      Object.entries(raw as Record<string, unknown>).map(([k, l]) => [
+        k,
+        Array.isArray(l) && l.some(isMod) ? [...l, "vacinas"] : l,
+      ]),
+    ),
+  );
+}
+export const toSaved = (map: VisibleMap) => ({ ...map, _v: MAP_VERSION });
+
 const keyOf = (personId: string | null | undefined) => personId || TITULAR;
 
 /** Partes que aparecem para a pessoa (null = titular). */
@@ -89,7 +108,7 @@ const ROUTE_MOD: Record<string, ModId> = {
   "/como-estou": "como",
   "/consultas": "consultas",
   "/exames": "exames",
-  "/familia": "familia",
+  "/vacinas": "vacinas",
   "/atividades": "atividades",
 };
 

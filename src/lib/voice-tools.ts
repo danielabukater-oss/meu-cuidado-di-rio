@@ -370,6 +370,7 @@ export type VoiceRoute = {
     | "/atividades"
     | "/relatorios"
     | "/exames"
+    | "/vacinas"
     | "/sos"
     | "/configuracoes";
   search?: Record<string, string | number>;
@@ -378,7 +379,7 @@ export type VoiceRoute = {
 };
 
 const ROUTE_WORDS =
-  "remedio remedios comprimido consulta consultas medico medica doutor doutora pressao glicemia glicose batimento batimentos saturacao temperatura medir medicao caminhada ginastica academia atividade exercicio familia familiar contato telefone socorro emergencia relatorio relatorios exame exames historico cadastrar cadastro adicionar marcar agendar tomei tomar perfil contraste cardiologista dentista tontura cabeca costas febre tosse pilates fisioterapia hidroginastica passeio".split(
+  "remedio remedios comprimido consulta consultas medico medica doutor doutora pressao glicemia glicose batimento batimentos saturacao temperatura medir medicao caminhada ginastica academia atividade exercicio familia familiar contato telefone socorro emergencia relatorio relatorios exame exames historico cadastrar cadastro adicionar marcar agendar tomei tomar perfil contraste cardiologista dentista tontura cabeca costas febre tosse pilates fisioterapia hidroginastica passeio vacina vacinas".split(
     " ",
   );
 const ACT =
@@ -406,6 +407,11 @@ export function routeVoice(text: string): VoiceRoute | undefined {
       classifyEmergency(t) === "maxima")
   )
     return { to: "/sos", say: "Abrindo o SOS" };
+  // "Tomou a vacina da gripe" não é remédio; "vacina" junto de consulta continua consulta.
+  if (/\b(vacin\w*|caderneta|carteirinha de vacina\w*)\b/.test(t) && !/\bconsulta/.test(t))
+    return /\b(hoje|ontem|registr\w*|anot\w*|acabou de)\b/.test(t)
+      ? { to: "/vacinas", search: { v: "registrar" }, say: "Vamos anotar a vacina" }
+      : { to: "/vacinas", search: { v: "calendario" }, say: "Abrindo as vacinas" };
   if (/\b(relatorio|relatorios|pdf|excel|planilha|graficos?)\b/.test(t))
     return { to: "/relatorios", say: "Abrindo os relatórios" };
   const add =
@@ -490,7 +496,7 @@ export function routeVoice(text: string): VoiceRoute | undefined {
       say: "Vamos anotar como você está",
     };
   if (/\b(familia|filh[oa]|net[oa]|contatos?|rede de apoio|ligar para)\b/.test(t))
-    return { to: "/familia", say: "Abrindo a família" };
+    return { to: "/familia", say: "Abrindo a rede de apoio" };
   if (/\b(amig[oa]s?)\b/.test(t)) return { to: "/atividades", say: "Abrindo exercício e amigos" };
   if (/\b(letra|ajustes?|configura\w*|perfil|contraste)\b/.test(t))
     return { to: "/configuracoes", say: "Abrindo os ajustes" };
