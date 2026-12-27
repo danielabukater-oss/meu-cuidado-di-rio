@@ -154,6 +154,12 @@ export function CareTogether() {
     return q.isError ? (
       <ErrorBox>Não consegui carregar. Confira a internet e abra de novo.</ErrorBox>
     ) : null;
+  if (!q.data.ready)
+    return (
+      <p className="text-lg">
+        Falta ligar esta parte no banco de dados. Depois disso, feche e abra o app.
+      </p>
+    );
   const { given, joined, me } = q.data;
 
   const invite = async () => {

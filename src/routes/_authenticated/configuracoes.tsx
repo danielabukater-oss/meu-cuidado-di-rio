@@ -29,7 +29,6 @@ import { isNativeApp } from "@/lib/native-health";
 import { setActivePerson } from "@/lib/person";
 import { useActivePerson } from "@/lib/person-data";
 import { sharedAccount, setSharedAccount } from "@/lib/shared-account";
-import { useCareLinks } from "@/lib/share-data";
 import { FONT_SIZES, profileQuery, saveProfile } from "@/lib/profile";
 import { z } from "zod";
 
@@ -123,7 +122,6 @@ function Perfil() {
   const [leaving, setLeaving] = useState(false);
   const search = Route.useSearch();
   const person = useActivePerson();
-  const { data: care } = useCareLinks();
   const aba = search.aba;
   const quem =
     search.quem ?? (aba === "dados" || aba === "saude" || aba === "eu" ? "eu" : undefined);
@@ -229,18 +227,16 @@ function Perfil() {
           }}
         />
 
-        {care?.ready ? (
-          <Grande
-            title="Cuidar junto"
-            icon={<Users />}
-            color="bg-blue-100 text-blue-800"
-            {...abre("junto")}
-          >
-            <div className="p-3">
-              <CareTogether />
-            </div>
-          </Grande>
-        ) : null}
+        <Grande
+          title="Cuidar junto"
+          icon={<Users />}
+          color="bg-blue-100 text-blue-800"
+          {...abre("junto")}
+        >
+          <div className="p-3">
+            <CareTogether />
+          </div>
+        </Grande>
 
         <Grande
           title="Contatos e SOS"
