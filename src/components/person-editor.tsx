@@ -9,8 +9,9 @@ import { heightOf, useHealthProfile } from "@/lib/health-profile";
 import { logEvent } from "@/lib/logger";
 import type { VitalReading } from "@/lib/native-health";
 import { activePersonId, setActivePerson, type Person } from "@/lib/person";
+import { sharedAccount } from "@/lib/shared-account";
 import { usePeople } from "@/lib/person-data";
-import { profileQuery, saveProfile } from "@/lib/profile";
+import { saveProfile, titularQuery } from "@/lib/profile";
 
 const RELATIONS = [
   "Filho",
@@ -133,7 +134,7 @@ type Weight = VitalReading & { id: string; person_id: string | null };
 
 /** Cadastro único: o mesmo para a titular ("eu"), para outra pessoa da conta e para uma nova. */
 export function PersonEditor({ who, onClose }: { who: string; onClose: (msg?: string) => void }) {
-  const { data: p } = useQuery(profileQuery);
+  const { data: p } = useQuery(titularQuery());
   const health = useHealthProfile();
   const { q, list } = usePeople();
   const weights = useList<Weight>("vital_signs", {
@@ -203,6 +204,7 @@ function Form({
 }) {
   const qc = useQueryClient();
   const health = useHealthProfile();
+  const shared = me && sharedAccount() !== null;
   const people = useSave("people");
   const vitals = useSave("vital_signs");
   const [d, setD] = useState(start);
@@ -234,7 +236,8 @@ function Form({
       };
       let id = person?.id ?? null;
       if (me) {
-        await saveProfile({ full_name: name, birth_date: d.birth || null });
+        // Cuidar junto: o nome e o nascimento da titular só ela muda, na conta dela.
+        if (!shared) await saveProfile({ full_name: name, birth_date: d.birth || null });
         await health.save({
           ...body,
           phone: d.phone.replace(/\D/g, "") || null,
@@ -243,7 +246,7 @@ function Form({
           health_plan_number: d.planNumber.trim() || null,
           emergency_notes: d.notes.trim() || null,
         });
-        saveHeight(cm);
+        if (!shared) saveHeight(cm);
         await qc.invalidateQueries({ queryKey: ["profile"] });
       } else {
         const row = { ...body, name, relation: d.relation, birth_date: d.birth || null };
@@ -262,7 +265,7 @@ function Form({
           medido_em: new Date().toISOString(),
           origem: "manual",
         });
-        if (me) syncSoon();
+        if (me && !shared) syncSoon();
       }
       void logEvent("info", "Ação: cadastro de pessoa salvo");
       onClose(
@@ -315,7 +318,9 @@ function Form({
 
   return (
     <Screen
-      title={me ? "Meu cadastro" : (person?.name ?? "Nova pessoa")}
+      title={
+        me ? (shared ? start.name || "Cadastro" : "Meu cadastro") : (person?.name ?? "Nova pessoa")
+      }
       back
       mod="neutro"
       icon={UserRound}
@@ -332,6 +337,8 @@ function Form({
         <Field
           id="p-name"
           label="Nome"
+          readOnly={shared}
+          hint={shared ? "Só quem é dono da conta muda o nome e o nascimento." : undefined}
           value={d.name}
           onChange={(e) => set({ name: e.target.value })}
         />
@@ -358,6 +365,7 @@ function Form({
             id="p-birth"
             type="date"
             label="Nascimento"
+            readOnly={shared}
             value={d.birth}
             onChange={(e) => set({ birth: e.target.value })}
           />

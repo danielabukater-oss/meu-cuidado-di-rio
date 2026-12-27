@@ -30,7 +30,7 @@ const levelText: Record<Level, string> = {
 
 function Sos() {
   const { data: p, isLoading } = useQuery(profileQuery);
-  const health = useHealthProfile().data;
+  const health = useHealthProfile(true).data;
   const family = useList<Contact>("emergency_contacts", { order: "priority", ascending: true });
   const [count, setCount] = useState<number | null>(null);
   const [fired, setFired] = useState<{ level: Level; said?: string } | null>(null);

@@ -7,8 +7,9 @@ import { isMissing, useList, useSave } from "@/lib/db";
 import { toMedication, useMeds, type MedRow } from "@/lib/meds-data";
 import { personDay, shortNames } from "@/lib/person-day";
 import { usePeople } from "@/lib/person-data";
+import { sharedAccount } from "@/lib/shared-account";
 import { logEvent } from "@/lib/logger";
-import { profileQuery } from "@/lib/profile";
+import { titularQuery } from "@/lib/profile";
 import {
   MAX_EXTRA_PEOPLE,
   activePersonId,
@@ -51,7 +52,7 @@ const DAY_ICON = { late: "⚠️", next: "⏰", done: "✅" } as const;
 
 function PersonCards({ list }: { list: Person[] }) {
   const now = useNow();
-  const { data: me } = useQuery(profileQuery);
+  const { data: me } = useQuery(titularQuery());
   const meds = useList<MedRow & { person_id: string | null }>("medications", {
     order: "name",
     ascending: true,
@@ -60,7 +61,7 @@ function PersonCards({ list }: { list: Person[] }) {
   const { logs } = useMeds(1);
   const id = activePersonId();
   const all = [
-    { id: null as string | null, name: me?.full_name || "Eu", rel: "Eu" },
+    { id: null as string | null, name: me?.full_name || "Eu", rel: sharedAccount() ? "" : "Eu" },
     ...list.map((p) => ({ id: p.id as string | null, name: p.name, rel: p.relation ?? "" })),
   ];
   const names = shortNames(all.map((p) => p.name));

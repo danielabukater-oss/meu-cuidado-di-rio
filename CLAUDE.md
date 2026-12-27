@@ -65,3 +65,9 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - À vista só o obrigatório; o resto em `More` ("Mais detalhes") de `src/components/compact.tsx`.
 - Lista comprida usa `useFirst` (poucos itens e "Ver mais").
 - Botão ou opção no lugar de campo de texto sempre que der.
+
+## Cuidar junto (duas contas no mesmo cadastro)
+
+- Quem aceita o convite usa o próprio e-mail e lê/grava no cadastro de quem convidou. Todo acesso ao banco passa por `ownerFor` (`src/lib/shared-account.ts`, usado em `src/lib/db.ts`); nunca usar o id da conta logada direto em dado de saúde.
+- Nome da titular nas telas e relatórios: `titularQuery()`. `profileQuery` é só de quem está logado (letra, saudação, SOS).
+- SOS e contatos de emergência são sempre da pessoa logada. Quem libera o acesso é o banco: `care_links` + `can_access`, só pelas funções `share_create`, `share_info` e `share_accept`.

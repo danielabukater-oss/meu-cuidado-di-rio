@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useList, useSave } from "@/lib/db";
 import { readHeight, saveHeight } from "@/lib/health-history";
+import { sharedAccount } from "@/lib/shared-account";
 import { useActivePerson } from "@/lib/person-data";
 
 export type HealthProfile = {
@@ -32,8 +33,11 @@ export const EMPTY_HEALTH: HealthProfile = {
 };
 
 /** Ficha de saúde do idoso logado (uma linha por pessoa). */
-export function useHealthProfile() {
-  const q = useList<HealthProfile & { id: string }>("health_profiles", { limit: 1 });
+export function useHealthProfile(own = false) {
+  const q = useList<HealthProfile & { id: string }>("health_profiles", {
+    limit: 1,
+    ...(own ? { own } : {}),
+  });
   const { upsert } = useSave("health_profiles");
   // A altura guardada no celular não avisa a tela: este contador redesenha depois de salvar.
   const [, bump] = useState(0);
@@ -57,7 +61,7 @@ export function useHealthProfile() {
         await people.save.mutateAsync({ id: person.id, height_cm: cm });
         return;
       }
-      saveHeight(cm);
+      if (!sharedAccount()) saveHeight(cm);
       bump((n) => n + 1);
       // Cria a ficha se ela ainda não existe; se falhar, a tela avisa.
       await upsert.mutateAsync({
@@ -70,7 +74,7 @@ export function useHealthProfile() {
 
 export function heightOf(h?: Pick<HealthProfile, "height_cm"> | null): number | null {
   const n = Number(h?.height_cm);
-  return n >= 100 && n <= 230 ? n : readHeight();
+  return n >= 100 && n <= 230 ? n : sharedAccount() ? null : readHeight();
 }
 
 /** "A+ (positivo)" */

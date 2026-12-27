@@ -2,14 +2,14 @@ import { useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronUp, Plus } from "lucide-react";
 import { BigButton, ErrorBox } from "@/components/big-ui";
-import { useOpen } from "@/components/compact";
 import { MODS } from "@/lib/modules";
 import { usePeople } from "@/lib/person-data";
 import { MAX_EXTRA_PEOPLE } from "@/lib/person";
 import { shortNames } from "@/lib/person-day";
-import { profileQuery } from "@/lib/profile";
+import { titularQuery } from "@/lib/profile";
+import { sharedAccount } from "@/lib/shared-account";
 import { ALL_MODS, visibleFor, type ModId } from "@/lib/visible-mods";
-import { useSaveVisibleMods, useVisibleMap } from "@/lib/visible-mods-data";
+import { useSaveVisibleMods, useVisibleMap, visibleKey } from "@/lib/visible-mods-data";
 
 const SHORT: Partial<Record<ModId, string>> = {
   remedios: "Remédios",
@@ -29,22 +29,26 @@ const FACE = [
 /** Quem usa a conta (colunas) e o que cada um vê no app (linhas). Cada toque já salva. */
 export function PeopleMatrix({ onOpen }: { onOpen: (who: string) => void }) {
   const { q, list } = usePeople();
-  const { data: me } = useQuery(profileQuery);
+  const { data: me } = useQuery(titularQuery());
   const { data: map } = useVisibleMap();
   const save = useSaveVisibleMods();
   const [err, setErr] = useState<string | null>(null);
   const names = shortNames(list.map((p) => p.name));
   const people = [
-    { id: null as string | null, name: "Eu", full: me?.full_name ?? "Eu" },
+    {
+      id: null as string | null,
+      name: sharedAccount() ? (me?.full_name?.split(" ")[0] ?? "Titular") : "Eu",
+      full: me?.full_name ?? "Eu",
+    },
     ...list.map((p, i) => ({ id: p.id as string | null, name: names[i] ?? p.name, full: p.name })),
   ];
 
   const many = people.length > 2;
-  const [open, setOpen] = useOpen(false, "perfil-ve");
+  const [open, setOpen] = useState(false);
 
   const flip = (id: string | null, k: ModId) => {
     setErr(null);
-    const now = visibleFor(map ?? {}, id);
+    const now = visibleFor(map ?? {}, visibleKey(id));
     const on = now.includes(k);
     if (on && now.length === 1) return setErr("Deixe pelo menos uma parte ligada.");
     const next = on
@@ -121,7 +125,7 @@ export function PeopleMatrix({ onOpen }: { onOpen: (who: string) => void }) {
               {SHORT[m.key] ?? m.title}
             </span>
             {people.map((p) => {
-              const on = visibleFor(map ?? {}, p.id).includes(m.key);
+              const on = visibleFor(map ?? {}, visibleKey(p.id)).includes(m.key);
               return (
                 <button
                   key={p.id ?? "eu"}

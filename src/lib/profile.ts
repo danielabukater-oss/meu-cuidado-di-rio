@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { sharedAccount } from "./shared-account";
 import { logEvent, reportBackendError } from "./logger";
 
 /** Id da conta logada. Lê a sessão guardada no celular (não depende da internet). */
@@ -46,6 +47,31 @@ export const profileQuery = queryOptions({
     );
   },
 });
+
+/**
+ * Nome e nascimento da titular do cadastro aberto. No cadastro da própria conta é o mesmo perfil;
+ * em "cuidar junto" é o de quem convidou (nunca o nome da convidada nos dados de outra pessoa).
+ */
+export function titularQuery() {
+  const s = sharedAccount();
+  return queryOptions({
+    queryKey: s ? ["profile", "titular", s.owner] : ["profile", "titular"],
+    queryFn: async () => {
+      const id = s?.owner ?? (await currentUserId());
+      if (!id) return null;
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id,full_name,birth_date")
+        .eq("id", id)
+        .maybeSingle();
+      if (error) {
+        reportBackendError("carregar titular", error);
+        throw error;
+      }
+      return data ?? { id, full_name: s?.name ?? null, birth_date: null };
+    },
+  });
+}
 
 export async function saveProfile(patch: Record<string, string | boolean | null>) {
   const uid = await currentUserId();

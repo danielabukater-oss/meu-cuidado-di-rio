@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { activePersonId, peopleOn, usePersonKey } from "./person";
+import { sharedAccount } from "./shared-account";
 import { logEvent, reportBackendError } from "./logger";
 import {
   parseVisibleMap,
@@ -33,6 +34,9 @@ function writeLocal(map: VisibleMap) {
   }
 }
 
+/** Titular de outra família (cuidar junto) tem escolha separada da minha. */
+export const visibleKey = (personId: string | null) => personId ?? sharedAccount()?.owner ?? null;
+
 async function loadMap(): Promise<VisibleMap> {
   const { data } = await supabase.auth.getSession();
   const meta = data.session?.user.user_metadata as Record<string, unknown> | undefined;
@@ -58,7 +62,7 @@ export function useVisibleMods(): ModId[] {
   usePersonKey();
   const { data } = useVisibleMap();
   const id = peopleOn() ? activePersonId() : null;
-  return visibleFor(data ?? {}, id);
+  return visibleFor(data ?? {}, visibleKey(id));
 }
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -72,7 +76,7 @@ export function useSaveVisibleMods() {
   return async (personId: string | null, list: ModId[]) => {
     await qc.cancelQueries({ queryKey: QK });
     const current = qc.getQueryData<VisibleMap>(QK) ?? (await loadMap());
-    const next = setVisibleFor(current, personId, list);
+    const next = setVisibleFor(current, visibleKey(personId), list);
     qc.setQueryData(QK, next);
     const send = queue.then(async () => {
       const latest = qc.getQueryData<VisibleMap>(QK) ?? next;
@@ -84,7 +88,7 @@ export function useSaveVisibleMods() {
       }
       writeLocal(latest);
       void logEvent("info", "Ação: partes que aparecem alteradas", {
-        extra: { quantas: next[personId || "titular"]?.length ?? 0 },
+        extra: { quantas: next[visibleKey(personId) || "titular"]?.length ?? 0 },
       });
     });
     queue = send.catch(() => undefined);

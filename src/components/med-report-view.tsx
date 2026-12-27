@@ -6,7 +6,7 @@ import { More, useFirst } from "@/components/compact";
 import { DataState } from "@/components/data-state";
 import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/components/med-ui";
 import { logEvent } from "@/lib/logger";
-import { profileQuery } from "@/lib/profile";
+import { titularQuery } from "@/lib/profile";
 import { useActivePerson } from "@/lib/person-data";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import { useMedsRange } from "@/lib/meds-data";
@@ -46,7 +46,7 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
   // PDF pronto esperando mais um toque para abrir o WhatsApp.
   const [tap, setTap] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const { data: p } = useQuery(profileQuery);
+  const { data: p } = useQuery(titularQuery());
   const who = useActivePerson();
   const { meds, doses, allMedications, logs, rows } = useMedsRange(f.from, f.to);
   const list = useMemo(

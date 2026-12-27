@@ -1,8 +1,11 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { captureInvite } from "./lib/shared-account";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
+  // Link do convite: guarda o código antes de qualquer tela mudar o endereço.
+  if (typeof window !== "undefined") captureInvite();
   // One client per request: a module-level QueryClient leaks cached data between SSR requests.
   const queryClient = new QueryClient();
 

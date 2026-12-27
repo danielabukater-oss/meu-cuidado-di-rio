@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { reportBackendError } from "@/lib/logger";
 import { personScope, usePersonKey } from "@/lib/person";
+import { ownerFor } from "@/lib/shared-account";
 
 // Acesso às tabelas das etapas 2–7 (supabase/migrations).
 // Nem todas estão nos tipos gerados do Supabase; por isso o acesso aqui é sem tipos.
@@ -47,6 +48,8 @@ export async function myId(): Promise<string> {
   if (!id) throw new Error("sem sessão");
   return id;
 }
+/** Conta dona do cadastro aberto (a própria ou a de quem convidou). */
+const ownerOf = async (table: string) => ownerFor(table, await myId());
 
 export type ListOpts = {
   order?: string;
@@ -55,6 +58,8 @@ export type ListOpts = {
   filters?: Filter[];
   /** Busca tudo em páginas de 1000 (o servidor devolve no máximo 1000 por vez). */
   all?: boolean;
+  /** Da conta logada, mesmo com o cadastro de outra família aberto (SOS). */
+  own?: boolean;
   /** De todas as pessoas da conta, não só da escolhida. */
   everyone?: boolean;
 };
@@ -70,7 +75,7 @@ export function useList<T extends Row>(table: string, opts: ListOpts = {}, enabl
     enabled,
     retry: (n, e) => !(e instanceof TableMissing) && n < 2,
     queryFn: async () => {
-      const owner = await myId();
+      const owner = opts.own ? await myId() : await ownerOf(table);
       const scope = opts.everyone ? null : personScope(table);
       const base = () => {
         let q = from(table).select("*").eq("owner_id", owner);
@@ -105,7 +110,7 @@ export function useSave(table: string) {
   const done = () => void qc.invalidateQueries({ queryKey: [table] });
   const save = useMutation({
     mutationFn: async (v: Record<string, unknown>) => {
-      const owner = await myId();
+      const owner = await ownerOf(table);
       const scope = personScope(table);
       const row = {
         owner_id: owner,
@@ -129,7 +134,7 @@ export function useSave(table: string) {
   /** Apaga vários de uma vez (em lotes de 100), só do próprio usuário. */
   const removeMany = useMutation({
     mutationFn: async (ids: string[]) => {
-      const owner = await myId();
+      const owner = await ownerOf(table);
       for (let i = 0; i < ids.length; i += 100) {
         const { error } = await from(table)
           .delete()
@@ -148,7 +153,7 @@ export function useSave(table: string) {
       rows: Record<string, unknown>[];
       onConflict: string;
     }) => {
-      const owner = await myId();
+      const owner = await ownerOf(table);
       const scope = personScope(table);
       const { error } = await from(table).upsert(
         rows.map((r) => ({ owner_id: owner, ...(scope?.id ? { person_id: scope.id } : {}), ...r })),
@@ -165,7 +170,7 @@ export const isMissing = (e: unknown) => e instanceof TableMissing;
 
 /** Apaga as linhas do próprio usuário que batem com todos os campos (ex.: uma resposta de dose). */
 export async function deleteWhere(table: string, match: Record<string, string>): Promise<void> {
-  const owner = await myId();
+  const owner = await ownerOf(table);
   let q = from(table).delete().eq("owner_id", owner);
   for (const [k, v] of Object.entries(match)) q = q.eq(k, v);
   const { error } = await q;
@@ -178,7 +183,7 @@ export async function updateWhere(
   match: Record<string, string>,
   values: Record<string, unknown>,
 ): Promise<void> {
-  const owner = await myId();
+  const owner = await ownerOf(table);
   let q = from(table).update(values).eq("owner_id", owner);
   for (const [k, v] of Object.entries(match)) q = q.eq(k, v);
   const { error } = await q;

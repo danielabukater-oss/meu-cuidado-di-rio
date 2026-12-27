@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { BigButton, ErrorBox, Field, Success } from "@/components/big-ui";
 import { logEvent, reportBackendError } from "@/lib/logger";
 import { canEnterApp } from "@/lib/auth-session";
+import { pendingInvite } from "@/lib/shared-account";
 import { siteUrl } from "@/lib/site";
 
 export const Route = createFileRoute("/entrar")({
@@ -134,6 +135,11 @@ function AuthPage() {
     <main className="mx-auto max-w-xl px-4 py-8">
       <Logo size={52} className="mb-6" />
       <h1 className="mb-6 text-3xl font-bold">{title}</h1>
+      {pendingInvite() && !done ? (
+        <p className="mb-5 rounded-2xl border-2 border-primary bg-card p-3 text-lg font-bold">
+          Você recebeu um convite para cuidar junto. Entre com o seu e-mail ou crie a sua conta.
+        </p>
+      ) : null}
       {done ? (
         <div className="space-y-6">
           <Success>{done}</Success>

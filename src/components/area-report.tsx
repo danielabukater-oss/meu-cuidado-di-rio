@@ -16,7 +16,7 @@ import { DataState } from "@/components/data-state";
 import { useList } from "@/lib/db";
 import { useMeds } from "@/lib/meds-data";
 import { normalizeRows } from "@/lib/symptom-report";
-import { profileQuery } from "@/lib/profile";
+import { titularQuery } from "@/lib/profile";
 import { useActivePerson } from "@/lib/person-data";
 import { logEvent } from "@/lib/logger";
 import { addDays, dayKey } from "@/lib/med-schedule";
@@ -265,7 +265,7 @@ export function ReportView({
   extra,
   children,
 }: { report: Report; children?: ReactNode } & Extra) {
-  const { data: p } = useQuery(profileQuery);
+  const { data: p } = useQuery(titularQuery());
   const who = useActivePerson();
   const person = who?.name ?? p?.full_name ?? undefined;
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);

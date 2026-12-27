@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { profileQuery } from "@/lib/profile";
 import { PeopleProbe } from "@/components/people";
+import { CareProbe } from "@/components/care-together";
 import { HealthAutoSync } from "@/components/health-auto-sync";
 import { MedAlerts } from "@/components/med-alerts";
 import { BottomBar } from "@/components/app-nav";
@@ -37,6 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <PeopleProbe />
+      <CareProbe />
       <MedAlerts />
       <HealthAutoSync />
       <main className={loc.pathname === "/boas-vindas" ? "" : "pb-24"}>{children}</main>

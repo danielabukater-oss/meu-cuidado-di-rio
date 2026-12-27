@@ -11,8 +11,10 @@ import {
   Trash2,
   Type,
   UserRound,
+  Users,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success } from "@/components/big-ui";
+import { CareTogether } from "@/components/care-together";
 import { FamilyContacts } from "@/components/family-contacts";
 import { HealthSync } from "@/components/health-sync";
 import { InstallButton } from "@/components/install-button";
@@ -24,13 +26,17 @@ import { supabase } from "@/integrations/supabase/client";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { logEvent } from "@/lib/logger";
 import { isNativeApp } from "@/lib/native-health";
+import { setActivePerson } from "@/lib/person";
 import { useActivePerson } from "@/lib/person-data";
+import { sharedAccount, setSharedAccount } from "@/lib/shared-account";
+import { useCareLinks } from "@/lib/share-data";
 import { FONT_SIZES, profileQuery, saveProfile } from "@/lib/profile";
 import { z } from "zod";
 
 // A entrada do perfil é a matriz pessoa × parte do app; embaixo, três linhas que abrem no toque.
 // `quem` abre o cadastro único: "eu", o id de uma pessoa ou "nova".
 const LINHAS = {
+  junto: [],
   rede: ["sos", "familia"],
   leitura: [],
   aplicativo: ["app", "celular", "registros", "privacidade", "conta"],
@@ -117,6 +123,7 @@ function Perfil() {
   const [leaving, setLeaving] = useState(false);
   const search = Route.useSearch();
   const person = useActivePerson();
+  const { data: care } = useCareLinks();
   const aba = search.aba;
   const quem =
     search.quem ?? (aba === "dados" || aba === "saude" || aba === "eu" ? "eu" : undefined);
@@ -157,6 +164,8 @@ function Perfil() {
   const signOut = async () => {
     await logEvent("info", "Ação: saiu da conta");
     await supabase.auth.signOut();
+    setSharedAccount(null);
+    setActivePerson(null);
     qc.clear();
     void navigate({ to: "/" });
   };
@@ -166,6 +175,8 @@ function Perfil() {
     setBusy(false);
     if (!r.ok) return fail();
     await supabase.auth.signOut();
+    setSharedAccount(null);
+    setActivePerson(null);
     qc.clear();
     void navigate({ to: "/" });
   };
@@ -217,6 +228,19 @@ function Perfil() {
             void navigate({ to: "/configuracoes", search: { quem: who } });
           }}
         />
+
+        {care?.ready ? (
+          <Grande
+            title="Cuidar junto"
+            icon={<Users />}
+            color="bg-blue-100 text-blue-800"
+            {...abre("junto")}
+          >
+            <div className="p-3">
+              <CareTogether />
+            </div>
+          </Grande>
+        ) : null}
 
         <Grande
           title="Contatos e SOS"
@@ -349,7 +373,8 @@ function Perfil() {
             </>,
           )}
           {!person && isNativeApp() ? item("celular", "Saúde do celular", <HealthSync />) : null}
-          {item("registros", "Apagar anotações", <MyRecords />)}
+          {/* Cuidar junto: apagar tudo de uma vez só no próprio cadastro. */}
+          {!sharedAccount() ? item("registros", "Apagar anotações", <MyRecords />) : null}
           {item(
             "privacidade",
             "Privacidade",

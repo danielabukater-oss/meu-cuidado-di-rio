@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { Camera, FileSearch, FileUp, Plus, RotateCcw, ShieldCheck } from "lucide-react";
 import { BigButton, ErrorBox, Screen } from "@/components/big-ui";
-import { profileQuery } from "@/lib/profile";
+import { titularQuery } from "@/lib/profile";
 import { useActivePerson } from "@/lib/person-data";
 import { logEvent } from "@/lib/logger";
 import { readExamFile } from "@/lib/exam-reader";
@@ -41,7 +41,7 @@ const ageOf = (b?: string | null) =>
  * idade e o sexo, com um resumo simples. Tudo fica só na tela: nada é salvo.
  */
 function Exames() {
-  const { data: me } = useQuery(profileQuery);
+  const { data: me } = useQuery(titularQuery());
   const person = useActivePerson();
   const [sex, setSex] = useState<Sex | null>(null);
   const [age, setAge] = useState<string>("");

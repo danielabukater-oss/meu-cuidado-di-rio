@@ -53,7 +53,7 @@ import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
-import { profileQuery } from "@/lib/profile";
+import { titularQuery } from "@/lib/profile";
 import { groupsForDay } from "@/lib/med-schedule";
 import { useMeds } from "@/lib/meds-data";
 import { VITAL_LABEL, type VitalReading } from "@/lib/native-health";
@@ -1928,7 +1928,7 @@ function Resumo({ id }: { id: string }) {
     all: true,
   });
   const { medications, logs, meds } = useMeds(30);
-  const { data: p } = useQuery(profileQuery);
+  const { data: p } = useQuery(titularQuery());
   const a = appts.data?.find((x) => x.id === id);
   const since = Date.now() - 30 * 86400000;
   const s30 = (sym.data ?? []).filter(

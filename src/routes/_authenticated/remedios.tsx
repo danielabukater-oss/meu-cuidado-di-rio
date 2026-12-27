@@ -61,7 +61,7 @@ import {
   type AlarmSpec,
   type Platform,
 } from "@/lib/phone-alarm";
-import { profileQuery } from "@/lib/profile";
+import { profileQuery, titularQuery } from "@/lib/profile";
 import { LATE_DAYS, addSkipped, readSkipped, writeSkipped } from "@/lib/late-skip";
 import {
   addDays,
@@ -248,7 +248,8 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
   const from = addDays(today, -7);
   const to = addDays(today, 3);
   const { meds, doses, allMedications, medications, logs, rows } = useMedsRange(from);
-  const { data: p } = useQuery(profileQuery);
+  const { data: p } = useQuery(titularQuery());
+  const { data: mine } = useQuery(profileQuery);
   const nav = Route.useNavigate();
   const flow = useAnswerFlow(logs);
   const [wizard, setWizard] = useState(voz);
@@ -341,7 +342,7 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
           group={open}
           now={now}
           elderName={p?.full_name?.split(" ")[0] ?? "Seu familiar"}
-          familyPhone={p?.emergency_phone ?? null}
+          familyPhone={mine?.emergency_phone ?? null}
           onTakeAll={() =>
             answer(
               todayDoses.filter((d) => d.time === open.time && d.state === "pending"),

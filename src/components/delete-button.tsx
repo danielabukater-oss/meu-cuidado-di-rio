@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Trash2, X } from "lucide-react";
+import { Check, Trash2, X } from "lucide-react";
 import { BigButton, ErrorBox } from "@/components/big-ui";
 
 /**
@@ -8,12 +8,18 @@ import { BigButton, ErrorBox } from "@/components/big-ui";
  */
 export function DeleteButton({
   what = "este lançamento",
+  label = "Apagar",
+  ask: question,
   note,
   onDelete,
   className = "",
 }: {
   /** Ex.: "este lançamento", "esta consulta". */
   what?: string;
+  /** Texto do botão, quando não é "Apagar" (ex.: "Tirar acesso"). */
+  label?: string;
+  /** Pergunta inteira da confirmação (no lugar de "Apagar …?"). */
+  ask?: string;
   /** Aviso extra na confirmação (ex.: o que acontece com o estoque). */
   note?: string | undefined;
   onDelete: () => Promise<unknown>;
@@ -34,15 +40,15 @@ export function DeleteButton({
           setAsk(true);
         }}
       >
-        <Trash2 aria-hidden /> Apagar
+        <Trash2 aria-hidden /> {label}
       </BigButton>
     );
 
   return (
     <div role="alertdialog" aria-label="Confirmar apagar" className={`space-y-2 ${className}`}>
-      <p className="text-lg font-bold">Apagar {what}?</p>
+      <p className="text-lg font-bold">{question ?? `Apagar ${what}?`}</p>
       {note ? <p className="text-base">{note}</p> : null}
-      {fail ? <ErrorBox>Não consegui apagar. Confira a internet e tente de novo.</ErrorBox> : null}
+      {fail ? <ErrorBox>Não deu certo. Confira a internet e tente de novo.</ErrorBox> : null}
       <div className="grid grid-cols-2 gap-2">
         <BigButton
           type="button"
@@ -61,10 +67,10 @@ export function DeleteButton({
             }
           }}
         >
-          <Trash2 aria-hidden /> Apagar
+          {question ? <Check aria-hidden /> : <Trash2 aria-hidden />} {question ? "Sim" : "Apagar"}
         </BigButton>
         <BigButton type="button" variant="outline" disabled={busy} onClick={() => setAsk(false)}>
-          <X aria-hidden /> Cancelar
+          <X aria-hidden /> {question ? "Não" : "Cancelar"}
         </BigButton>
       </div>
     </div>
