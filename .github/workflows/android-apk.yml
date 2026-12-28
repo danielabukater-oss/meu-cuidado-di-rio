@@ -75,6 +75,10 @@ jobs:
   # Instala o app num Android de teste e troca medições de verdade com o Health Connect.
   teste:
     needs: apk
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [saude, widgets]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -95,6 +99,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y imagemagick >/dev/null
       - name: Trocar com o Health Connect
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -103,10 +108,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash scripts/android/teste.sh
+          script: bash scripts/android/teste.sh ${{ matrix.parte }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: telas-do-teste
+          name: telas-do-teste-${{ matrix.parte }}
           path: tela-*.png
           if-no-files-found: ignore

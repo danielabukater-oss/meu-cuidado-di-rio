@@ -6,7 +6,8 @@ fim() {
   c=$?
   echo "== REGISTRO DO APP"
   adb logcat -d -b crash | tail -50 || true
-  adb logcat -d -b events | grep -E "am_(crash|anr|kill|proc_died)" | grep cuidarmais | tail -15 || true
+  adb logcat -d -b events | grep -E "am_(crash|anr|kill|proc_died)" | grep -E "cuidarmais|outroapp" | tail -25 || true
+  adb logcat -d | grep -E "cuidarmais|outroapp|chromium|Zygote|libc  " | tail -60 || true
   adb logcat -d -s CuidarWidgets:V AppWidgetHostView:W | tail -30 || true
   for f in tela-*.png; do
     echo "FOTO $f $(convert "$f" -resize 540x -quality 60 jpg:- | base64 -w0)"
@@ -16,7 +17,17 @@ fim() {
 trap fim EXIT
 CUIDAR=br.com.cuidarmais.app
 OUTRO=br.teste.outroapp
+adb logcat -G 8M
 adb install -r cuidar.apk
+
+if [ "${1:-saude}" = widgets ]; then
+  # Coloca os cinco widgets na tela inicial, com dados de mentira, e toca neles.
+  adb shell am start -W -n "$CUIDAR/.MainActivity"
+  sleep 20
+  timeout 480 node scripts/android/teste-widgets.mjs
+  exit 0
+fi
+
 adb install -r outro.apk
 passo() { # app, etapa
   for p in $(adb shell dumpsys package "$1" | grep -o 'android.permission.health.[A-Z_0-9]*' | sort -u); do
@@ -34,10 +45,3 @@ passo() { # app, etapa
 passo $OUTRO gravar
 passo $CUIDAR trocar
 passo $OUTRO conferir
-
-# Widgets: coloca os cinco na tela inicial, com dados de mentira, e toca neles.
-adb shell am force-stop $OUTRO
-adb shell am force-stop $CUIDAR
-adb shell am start -W -n "$CUIDAR/.MainActivity"
-sleep 15
-timeout 420 node scripts/android/teste-widgets.mjs
