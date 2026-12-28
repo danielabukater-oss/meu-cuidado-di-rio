@@ -17,13 +17,25 @@ fim() {
 trap fim EXIT
 CUIDAR=br.com.cuidarmais.app
 OUTRO=br.teste.outroapp
+# Os serviços do Google deste Android se reiniciam nos primeiros minutos e derrubam junto os apps
+# abertos. Só nesse caso, abre de novo; qualquer outro fechamento continua sendo erro.
+abrir() {
+  for _ in 1 2 3; do
+    adb logcat -b events -c
+    adb shell am start -W -n "$1/br.com.cuidarmais.app.MainActivity"
+    sleep 20
+    adb shell pidof "$1" && return 0
+    adb logcat -d -b events | grep am_kill | grep "$1" | grep "depends on provider com.google.android.gms" || return 1
+    echo "Os serviços do Google derrubaram o app: abrindo de novo"
+  done
+  return 1
+}
 adb logcat -G 8M
 adb install -r cuidar.apk
 
 if [ "${1:-saude}" = widgets ]; then
   # Coloca os cinco widgets na tela inicial, com dados de mentira, e toca neles.
-  adb shell am start -W -n "$CUIDAR/.MainActivity"
-  sleep 20
+  abrir $CUIDAR
   timeout 480 node scripts/android/teste-widgets.mjs
   exit 0
 fi
@@ -35,8 +47,7 @@ passo() { # app, etapa
   done
   adb shell am force-stop $CUIDAR
   adb shell am force-stop $OUTRO
-  adb shell am start -W -n "$1/br.com.cuidarmais.app.MainActivity"
-  sleep 20
+  abrir "$1"
   adb forward --remove-all
   adb forward tcp:9222 "localabstract:webview_devtools_remote_$(adb shell pidof "$1" | tr -d '\r')"
   adb exec-out screencap -p > "tela-$2.png" || true

@@ -119,7 +119,8 @@ sh("input keyevent HOME");
 await espera(2500);
 // O celular mostra a última página: volta para a primeira.
 for (let i = 0; i < 6; i++) sh("input swipe 150 1500 900 1500 200");
-await espera(1500);
+sh("input keyevent HOME"); // sai da página do Google, à esquerda da primeira
+await espera(2000);
 const vistos = [];
 for (let i = 1; i <= 5; i++) {
   foto(i);
@@ -141,7 +142,8 @@ for (const [nome, re] of [
 
 // Toca em "Medição": o app abre com a tela e a pessoa certas.
 for (let i = 0; i < 6; i++) sh("input swipe 150 1500 900 1500 200");
-await espera(1500);
+sh("input keyevent HOME"); // sai da página do Google, à esquerda da primeira
+await espera(2000);
 for (let i = 0; i < 5 && !/text="Medição"/.test(tela()); i++) {
   sh("input swipe 900 1500 150 1500 200");
   await espera(1200);
