@@ -117,11 +117,14 @@ p.fechar();
 
 sh("input keyevent HOME");
 await espera(2500);
+// O celular mostra a última página: volta para a primeira.
+for (let i = 0; i < 6; i++) sh("input swipe 150 1500 900 1500 200");
+await espera(1500);
 const vistos = [];
 for (let i = 1; i <= 5; i++) {
   foto(i);
   vistos.push(tela());
-  sh("input swipe 900 1100 150 1100 200");
+  sh("input swipe 900 1500 150 1500 200");
   await espera(1500);
 }
 const tudo = vistos.join("\n");
@@ -137,10 +140,10 @@ for (const [nome, re] of [
   ok(nome, re.test(tudo));
 
 // Toca em "Medição": o app abre com a tela e a pessoa certas.
-for (let i = 0; i < 6; i++) sh("input swipe 150 1100 900 1100 200");
+for (let i = 0; i < 6; i++) sh("input swipe 150 1500 900 1500 200");
 await espera(1500);
 for (let i = 0; i < 5 && !/text="Medição"/.test(tela()); i++) {
-  sh("input swipe 900 1100 150 1100 200");
+  sh("input swipe 900 1500 150 1500 200");
   await espera(1200);
 }
 await tocar(/^Medição$/);

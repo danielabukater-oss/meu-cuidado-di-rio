@@ -10,6 +10,10 @@ if (!fs.existsSync(path.join(java, "MainActivity.java")))
 fs.cpSync(path.join(DE, "java"), java, { recursive: true });
 fs.cpSync(path.join(DE, "res"), path.join(APP, "res"), { recursive: true });
 
+// Prévia na lista de widgets: a logo do Cuidar+.
+fs.mkdirSync(path.join(APP, "res/drawable-nodpi"), { recursive: true });
+fs.copyFileSync("public/icon-192-v2.png", path.join(APP, "res/drawable-nodpi/w_previa.png"));
+
 const NOMES = ["Remedios", "Familia", "Proximas", "Anotar", "Semana"];
 const itens = NOMES.map((n) => {
   const k = n.toLowerCase();
