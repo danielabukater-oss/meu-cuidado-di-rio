@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_remedios_nome">Remédios de hoje</string>
+    <string name="w_remedios_desc">Mostra se a pessoa já tomou os remédios. Confere sozinho.</string>
+    <string name="w_familia_nome">Família</string>
+    <string name="w_familia_desc">Todas as pessoas do cadastro e a situação de cada uma.</string>
+    <string name="w_proximas_nome">Próximas consultas</string>
+    <string name="w_proximas_desc">Consultas, vacinas e exercícios marcados.</string>
+    <string name="w_anotar_nome">Anotar</string>
+    <string name="w_anotar_desc">Botões para anotar já na pessoa certa.</string>
+    <string name="w_semana_nome">Resumo da semana</string>
+    <string name="w_semana_desc">Remédios dos últimos 7 dias, última medição e como está.</string>
+</resources>

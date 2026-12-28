@@ -44,6 +44,7 @@ jobs:
           npx cap sync android
           cp android/app/src/main/AndroidManifest.xml /tmp/manifesto-original.xml
           node scripts/android/permissoes.mjs
+          node scripts/android/widgets.mjs
           # Cada versão gerada tem um número maior que a anterior
           sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"1.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
 

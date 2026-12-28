@@ -24,6 +24,7 @@ import { MyRecords } from "@/components/my-records";
 import { PeopleMatrix } from "@/components/people-matrix";
 import { PersonEditor } from "@/components/person-editor";
 import { UpdateButton } from "@/components/update-button";
+import { WidgetSetup, useWidgetsAqui } from "@/components/widget-setup";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { clearSaved } from "@/lib/query-cache";
@@ -40,7 +41,7 @@ const LINHAS = {
   rede: ["sos", "familia"],
   leitura: [],
   celular: [],
-  aplicativo: ["app", "registros", "privacidade", "conta"],
+  aplicativo: ["app", "widgets", "registros", "privacidade", "conta"],
 } as const;
 type Linha = keyof typeof LINHAS;
 type Item = (typeof LINHAS)["aplicativo"][number];
@@ -116,6 +117,7 @@ const fmtPhone = (d?: string | null) =>
 
 function Perfil() {
   const { data: p, isLoading } = useQuery(profileQuery);
+  const widgets = useWidgetsAqui();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
@@ -382,6 +384,7 @@ function Perfil() {
               <UpdateButton />
             </>,
           )}
+          {widgets ? item("widgets", "Widgets na tela inicial", <WidgetSetup />) : null}
           {/* Cuidar junto: apagar tudo de uma vez só no próprio cadastro. */}
           {!sharedAccount() ? item("registros", "Apagar anotações", <MyRecords />) : null}
           {item(

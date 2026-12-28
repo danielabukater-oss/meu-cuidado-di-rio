@@ -21,3 +21,10 @@ passo() { # app, etapa
 passo $OUTRO gravar
 passo $CUIDAR trocar
 passo $OUTRO conferir
+
+# Widgets: coloca os cinco na tela inicial, com dados de mentira, e toca neles.
+adb shell am force-stop $OUTRO
+adb shell am force-stop $CUIDAR
+adb shell am start -W -n "$CUIDAR/.MainActivity"
+sleep 15
+node scripts/android/teste-widgets.mjs

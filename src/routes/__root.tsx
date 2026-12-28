@@ -15,6 +15,7 @@ import { asset } from "../lib/site";
 import { installGlobalErrorCapture, logEvent } from "../lib/logger";
 import { UpdateBanner } from "../components/update-banner";
 import { INSTALL_CAPTURE_SCRIPT } from "../lib/install";
+import { sairWidgets } from "../lib/widgets";
 import { supabase } from "@/integrations/supabase/client";
 import { Home, AlertTriangle } from "lucide-react";
 
@@ -128,6 +129,7 @@ function RootComponent() {
   useEffect(() => {
     installGlobalErrorCapture();
     const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") sairWidgets();
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       void router.invalidate();
       if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
