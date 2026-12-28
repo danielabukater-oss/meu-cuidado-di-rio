@@ -27,8 +27,12 @@ const itens = NOMES.map((n) => {
 const file = path.join(APP, "AndroidManifest.xml");
 const xml = fs.readFileSync(file, "utf8");
 if (!xml.includes("</application>")) throw new Error("Manifesto sem </application>");
+// Sem ela o Android fecha o app ao agendar a conferência que depende de internet.
+const REDE = '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />';
 fs.writeFileSync(
   file,
-  xml.replace("</application>", () => `${itens.join("\n")}\n    </application>`),
+  xml
+    .replace("</application>", () => `${itens.join("\n")}\n    </application>`)
+    .replace("</manifest>", () => `${REDE}\n</manifest>`),
 );
 console.log(`Widgets no app: ${NOMES.join(", ")}.`);

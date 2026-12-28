@@ -27,4 +27,13 @@ adb shell am force-stop $OUTRO
 adb shell am force-stop $CUIDAR
 adb shell am start -W -n "$CUIDAR/.MainActivity"
 sleep 15
-node scripts/android/teste-widgets.mjs
+adb logcat -c
+falhou=0
+timeout 420 node scripts/android/teste-widgets.mjs || falhou=1
+set +x
+adb logcat -d -s AndroidRuntime:E CuidarWidgets:V AppWidgetHostView:W | tail -60
+# As telas (só dados inventados) também vão no registro, em tamanho pequeno.
+for f in tela-widget-*.png; do
+  echo "FOTO $f $(convert "$f" -resize 540x -quality 60 jpg:- | base64 -w0)"
+done
+exit $falhou
