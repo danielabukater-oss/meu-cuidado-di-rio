@@ -197,6 +197,21 @@ describe("como estou — escala 0 a 5 na tela (banco 0 a 10)", () => {
     const only = symptomReport([row({ intensity: 6 })], vit, f, new Date(2026, 11, 11), [
       "situacao",
     ]);
+    // Só medições, e só as escolhidas.
+    const med = symptomReport(
+      [row({ intensity: 6 })],
+      [
+        ...vit,
+        { tipo: "peso", valor: 78, valor2: null, unidade: "kg", medido_em: "2026-12-10T12:00:00Z" },
+      ],
+      f,
+      new Date(2026, 11, 11),
+      ["medicao"],
+      ["peso"],
+    );
+    expect(med.summary).toEqual(["Peso: média 78 kg (1 medição)."]);
+    expect(med.tables.map((x) => x.heading)).toEqual(["Medições"]);
+    expect(med.charts.map((c) => c.title)).toEqual(["Peso (média)"]);
     const t = (r: typeof all) => r.charts.map((c) => c.title);
     expect(t(all)).toContain("Regiões mais afetadas");
     expect(t(only)).not.toContain("Regiões mais afetadas");

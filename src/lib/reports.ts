@@ -13,6 +13,7 @@ import {
   KIND_TEXT,
   STATUS_TEXT,
   byDoctor,
+  doctorKey,
   fmtMoney,
   gaps,
   isPast,
@@ -36,7 +37,15 @@ import type { VitalReading } from "@/lib/native-health";
 import { buildPdf, buildXlsx, type Cell, type PdfBlock, type Sheet } from "@/lib/report-files";
 import { paidLabel } from "@/lib/paid";
 import { apptSpend, inRange, spendSummary, vaccineSpend, type Spend } from "@/lib/spend";
-import type { VaccineRow } from "@/lib/vaccines";
+import { ageText } from "@/lib/easy-date";
+import {
+  CALENDAR_DATE,
+  brMonth,
+  isPending,
+  schedule,
+  type State,
+  type VaccineRow,
+} from "@/lib/vaccines";
 import { ACTS, actOf, actStatus, actSummary, parseActPlace } from "@/lib/activities";
 
 export type AreaKey = "remedios" | "como" | "consultas" | "vacinas" | "atividades" | "familia";
@@ -64,8 +73,14 @@ export type Chart = {
   unit?: string;
   /** Valores em reais. */
   money?: boolean;
+  /** Já aparece aberto na tela. */
+  open?: boolean;
+  /** Mantém a ordem (ex.: por idade); sem isto, do maior para o menor. */
+  keep?: boolean;
   /** Só na tela: no PDF, o calendário do mês já mostra isso. */
   screenOnly?: boolean;
+  /** Só no PDF: na tela há um gráfico melhor (linha das medições). */
+  pdfOnly?: boolean;
   items: { label: string; value: number }[];
 };
 
@@ -79,7 +94,7 @@ export type Report = {
   sheets: Sheet[];
   /** Blocos extras do PDF (tabelas), depois do resumo e dos gráficos. */
   months?: PdfBlock[];
-  tables: { heading: string; head: string[]; rows: (string | number | null)[][] }[];
+  tables: { heading: string; head: string[]; rows: (string | number | null)[][]; flat?: boolean }[];
 };
 
 const DAY = 86400000;
@@ -359,22 +374,21 @@ export function healthReport(
     const name = VITAL_NAMES[k] ?? k;
     vitalSummary.push(
       k === "pressao" && avg2.length
-        ? `${name}: média ${Math.round(avg)}/${Math.round(avg2.reduce((a, v) => a + (v.valor2 ?? 0), 0) / avg2.length)} ${unit} (${list.length} medições).`
-        : `${name}: média ${String(Math.round(avg * 10) / 10).replace(".", ",")} ${unit} (${list.length} medições).`,
+        ? `${name}: média ${Math.round(avg)}/${Math.round(avg2.reduce((a, v) => a + (v.valor2 ?? 0), 0) / avg2.length)} ${unit} (${list.length} ${list.length === 1 ? "medição" : "medições"}).`
+        : `${name}: média ${String(Math.round(avg * 10) / 10).replace(".", ",")} ${unit} (${list.length} ${list.length === 1 ? "medição" : "medições"}).`,
     );
-    if (k === "pressao" || k === "glicemia")
-      charts.push({
-        title: `${name} (média${k === "pressao" ? " da máxima" : ""})`,
-        unit: ` ${unit}`,
-        time: true,
-        screenOnly: true,
-        items: bucketize(
-          list.map((v) => ({ at: new Date(v.medido_em), value: v.valor })),
-          days,
-          now,
-          "avg",
-        ),
-      });
+    charts.push({
+      title: `${name} (média${k === "pressao" ? " da máxima" : ""})`,
+      unit: ` ${unit}`,
+      time: true,
+      screenOnly: true,
+      items: bucketize(
+        list.map((v) => ({ at: new Date(v.medido_em), value: v.valor })),
+        days,
+        now,
+        "avg",
+      ),
+    });
   }
   const symRows = sym
     .slice()
@@ -473,6 +487,14 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
     .filter((a) => !isPast(a, now))
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   const docs = byDoctor(appts, now);
+  const count = (key: (a: Appt) => string) => {
+    const m = new Map<string, number>();
+    for (const a of inPeriod) m.set(key(a), (m.get(key(a)) ?? 0) + 1);
+    return [...m]
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, "pt-BR"));
+  };
+  const bySpec = count((a) => a.specialty || "Sem especialidade");
   const rows = inPeriod.map((a) => {
     const n = parseNotes(a.notes);
     const gap = g[a.id];
@@ -536,9 +558,27 @@ export function apptsReport(appts: Appt[], days: number, now = new Date()): Repo
       },
       {
         title: "Consultas por médico",
-        items: docs.slice(0, 8).map((d) => ({ label: d.doctor, value: d.total })),
+        items: count(
+          (a) => docs.find((d) => doctorKey(d.doctor) === doctorKey(a.doctor))?.doctor ?? a.doctor,
+        ).slice(0, 8),
       },
+      { title: "Consultas por especialidade", items: bySpec.slice(0, 8) },
       ...spendCharts(spend, "Gasto por médico"),
+      ...(spend.length
+        ? [
+            {
+              title: "Gasto por especialidade",
+              money: true,
+              items: spendSummary(
+                inPeriod.flatMap((a) =>
+                  apptSpend([a]).map((x) => ({ ...x, name: a.specialty || "Sem especialidade" })),
+                ),
+                "",
+                "",
+              ).byName.slice(0, 8),
+            },
+          ]
+        : []),
     ],
     sheets: [
       {
@@ -629,42 +669,249 @@ function spendCharts(items: Spend[], by: string): Chart[] {
 
 // ---------- Vacinas ----------
 
-/** Vacinas tomadas no período (com data), quanto gastou e as marcadas. */
-export function vaccinesReport(rows: VaccineRow[], days: number, now = new Date()): Report {
+/** Situação em palavras. "Sem anotação" não é "não tomou": o app não sabe. */
+function vaccineSay(i: { state: State; row?: VaccineRow }): string {
+  if (i.state === "tomou") return "Tomou";
+  if (i.state === "marcada") return "Marcada";
+  if (i.state === "proxima") return "Próxima";
+  return i.row?.status === "nao" ? "Não tomou" : "Sem anotação";
+}
+const nameList = (xs: string[], max = 6) =>
+  xs.length > max ? `${xs.slice(0, max).join("; ")}; e mais ${xs.length - max}` : xs.join("; ");
+
+/**
+ * Relatório de vacinas para o médico: a caderneta inteira até hoje (tomou, não tomou, sem
+ * anotação), as próximas e as marcadas. O período vale para "no período" e para os valores.
+ */
+export function vaccinesReport(
+  rows: VaccineRow[],
+  days: number,
+  now = new Date(),
+  birth: string | null = null,
+  today = dKey(now),
+): Report {
   const to = dKey(now);
   const from = dKey(new Date(now.getTime() - (days - 1) * DAY));
-  const list = rows
-    .filter((r) => r.status === "tomou" && !!r.taken_on && inRange(r.taken_on, from, to))
-    .sort((a, b) => (a.taken_on ?? "").localeCompare(b.taken_on ?? ""));
-  const undated = rows.filter((r) => r.status === "tomou" && !r.taken_on).length;
-  const next = rows
+  const taken = rows
+    .filter((r) => r.status === "tomou")
+    .sort(
+      (a, b) =>
+        (a.taken_on ?? "9").localeCompare(b.taken_on ?? "9") ||
+        a.name.localeCompare(b.name, "pt-BR"),
+    );
+  const inPeriod = taken.filter((r) => !!r.taken_on && inRange(r.taken_on, from, to));
+  const undated = taken.filter((r) => !r.taken_on).length;
+  const marked = rows
     .filter((r) => r.status === "marcada" && !!r.due_on)
     .sort((a, b) => (a.due_on ?? "").localeCompare(b.due_on ?? ""));
-  const spend = vaccineSpend(list);
+  const spend = vaccineSpend(inPeriod);
   const total = spendSummary(spend, "", "").total;
-  const line = (r: VaccineRow) => [
-    fmtDate(r.taken_on ?? ""),
-    r.name,
-    r.dose ?? "",
-    r.place ?? "",
-    paidLabel(r) || (r.paid === false ? "De graça" : ""),
+  const cal = birth ? schedule(birth, rows, today) : null;
+  // Até a idade de hoje.
+  const groups = (cal?.groups ?? [])
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.state !== "proxima") }))
+    .filter((g) => g.items.length);
+  const items = groups.flatMap((g) => g.items.map((i) => ({ ...i, title: g.title })));
+  const of = (say: string) => items.filter((i) => vaccineSay(i) === say);
+  const nao = of("Não tomou");
+  const sem = of("Sem anotação");
+  const ok = of("Tomou").length;
+  const repeats = cal?.repeats ?? [];
+  const next = (cal?.groups ?? []).flatMap((g) => g.items.filter((i) => i.state === "proxima"));
+  const full = (i: { name: string; dose?: string | null }) =>
+    i.dose ? `${i.name} (${i.dose.toLowerCase()})` : i.name;
+  const dayOf = (r: VaccineRow) => (r.taken_on ? fmtDate(r.taken_on) : "Sem data");
+  const ageOn = (r: VaccineRow) => (birth && r.taken_on ? ageText(birth, r.taken_on) : "");
+  const money = (r: VaccineRow) => paidLabel(r) || (r.paid === false ? "Não pagou" : "");
+
+  const attention = [
+    ...nao.map((i) => [i.name, i.dose, i.title, "Não tomou"]),
+    ...sem.map((i) => [i.name, i.dose, i.title, "Sem anotação"]),
+    ...repeats
+      .filter((r) => isPending(r.state))
+      .map((r) => [
+        r.name,
+        `Repete ${r.everyText}`,
+        r.last ? `Última: ${fmtDate(r.last)}` : "",
+        r.state === "nao" ? "Não tomou" : r.last ? "Passou do prazo" : "Sem anotação",
+      ]),
   ];
-  const head = ["Dia", "Vacina", "Dose", "Lugar", "Valor pago"];
+  const coming = [
+    ...marked.map((r) => [
+      [fmtDate(r.due_on ?? ""), r.due_time ? r.due_time.replace(":", "h") : ""]
+        .filter(Boolean)
+        .join(" às "),
+      r.name,
+      r.dose ?? "",
+      "Marcada",
+    ]),
+    ...next.map((i) => [`A partir de ${brMonth(i.due)}`, i.name, i.dose, "Pela idade"]),
+    ...repeats
+      .filter((r) => r.state === "proxima")
+      .map((r) => [
+        `A partir de ${brMonth(r.due ?? today)}`,
+        r.name,
+        `Repete ${r.everyText}`,
+        r.last ? `Última: ${fmtDate(r.last)}` : "Pela idade",
+      ]),
+  ];
+  const years = new Map<string, number>();
+  for (const r of taken)
+    if (r.taken_on) years.set(r.taken_on.slice(0, 4), (years.get(r.taken_on.slice(0, 4)) ?? 0) + 1);
+
   return {
     area: "vacinas",
     title: "Relatório de vacinas",
-    period: periodText(days, now),
+    period: `Caderneta até ${fmtDate(today)}. Período escolhido: ${periodText(days, now)}`,
     summary: [
-      `${list.length} ${list.length === 1 ? "vacina tomada" : "vacinas tomadas"} no período.`,
-      ...(total > 0 ? [`Total pago em vacinas: ${fmtMoney(total)}.`] : []),
-      next[0]
-        ? `Próxima marcada: ${next[0].name}, ${fmtDate(next[0].due_on ?? "")}.`
+      ...(birth
+        ? [
+            `Nascimento: ${fmtDate(birth)} (${ageText(birth, today)}).`,
+            `${ok} de ${items.length} doses do calendário até a idade de hoje anotadas como tomadas.`,
+            nao.length
+              ? `Não tomou (${nao.length}): ${nameList(nao.map(full))}.`
+              : "Nenhuma dose marcada como não tomada.",
+            ...(sem.length
+              ? [`Sem anotação (${sem.length}): falta conferir na caderneta de papel.`]
+              : []),
+            ...(repeats.some((r) => isPending(r.state))
+              ? [
+                  `Das que se repetem, conferir: ${repeats
+                    .filter((r) => isPending(r.state))
+                    .map(
+                      (r) =>
+                        `${r.name} (${r.last ? `última em ${fmtDate(r.last)}` : "sem registro de dose"})`,
+                    )
+                    .join("; ")}.`,
+                ]
+              : []),
+          ]
+        : [
+            `${taken.length} dose(s) anotada(s) como tomada(s).`,
+            "Falta a data de nascimento no Perfil para comparar com o calendário.",
+          ]),
+      marked[0]
+        ? `Próxima marcada: ${full(marked[0])}, ${fmtDate(marked[0].due_on ?? "")}.`
         : "Nenhuma vacina marcada.",
-      ...(undated ? [`${undated} sem data anotada (não entram no período).`] : []),
+      `No período: ${inPeriod.length} ${inPeriod.length === 1 ? "dose tomada" : "doses tomadas"}${
+        total > 0 ? `, total pago ${fmtMoney(total)}` : ""
+      }.`,
+      ...(undated ? [`${undated} dose(s) tomada(s) sem a data anotada.`] : []),
+      ...(birth
+        ? [
+            `Anotado pela família e comparado com o calendário do SUS (${CALENDAR_DATE}). Confira com a caderneta oficial.`,
+          ]
+        : []),
     ],
-    charts: spendCharts(spend, "Gasto por vacina"),
-    sheets: [{ name: "Vacinas", rows: [head, ...list.map(line)] }],
-    tables: [{ heading: "Vacinas do período", head, rows: list.map(line) }],
+    charts: [
+      ...(items.length
+        ? [
+            {
+              title: "Situação das doses",
+              open: true,
+              keep: true,
+              items: ["Tomou", "Não tomou", "Sem anotação", "Marcada"]
+                .map((label) => ({ label, value: of(label).length }))
+                .filter((x) => x.label !== "Marcada" || x.value),
+            },
+            {
+              title: "Doses tomadas por idade",
+              unit: "%",
+              open: true,
+              keep: true,
+              items: groups.map((g) => ({
+                label: g.title,
+                value: pct(g.items.filter((i) => i.state === "tomou").length, g.items.length),
+              })),
+            },
+          ]
+        : []),
+      ...(years.size
+        ? [
+            {
+              title: "Doses tomadas por ano",
+              time: true,
+              items: [...years].sort().map(([label, value]) => ({ label, value })),
+            },
+          ]
+        : []),
+      ...spendCharts(spend, "Gasto por vacina"),
+    ],
+    sheets: [
+      ...(items.length
+        ? [
+            {
+              name: "Caderneta",
+              rows: [
+                [
+                  "Idade certa",
+                  "Vacina",
+                  "Dose",
+                  "Protege contra",
+                  "Situação",
+                  "Dia",
+                  "Idade no dia",
+                ],
+                ...items.map((i) => [
+                  i.title,
+                  i.name,
+                  i.dose,
+                  i.against,
+                  vaccineSay(i),
+                  i.state === "tomou" && i.row ? dayOf(i.row) : "",
+                  i.state === "tomou" && i.row ? ageOn(i.row) : "",
+                ]),
+              ],
+            },
+          ]
+        : []),
+      {
+        name: "Tomadas",
+        rows: [
+          ["Dia", "Vacina", "Dose", "Idade no dia", "Lugar", "Valor pago"],
+          ...taken.map((r) => [dayOf(r), r.name, r.dose ?? "", ageOn(r), r.place ?? "", money(r)]),
+        ],
+      },
+      { name: "Próximas", rows: [["Quando", "Vacina", "Dose", "Observação"], ...coming] },
+    ],
+    tables: [
+      ...(attention.length
+        ? [
+            {
+              heading: "Para conferir com o médico",
+              flat: true,
+              head: ["Vacina", "Dose", "Idade certa", "Situação"],
+              rows: attention,
+            },
+          ]
+        : []),
+      {
+        heading: "Doses tomadas",
+        flat: true,
+        head: ["Dia", "Vacina", "Dose", "Idade no dia", "Lugar"],
+        rows: taken.map((r) => [dayOf(r), r.name, r.dose ?? "", ageOn(r), r.place ?? ""]),
+      },
+      ...(coming.length
+        ? [
+            {
+              heading: "Marcadas e próximas",
+              flat: true,
+              head: ["Quando", "Vacina", "Dose", "Observação"],
+              rows: coming,
+            },
+          ]
+        : []),
+      ...(spend.length
+        ? [
+            {
+              heading: "Valor pago no período",
+              flat: true,
+              head: ["Dia", "Vacina", "Valor pago"],
+              rows: inPeriod.filter((r) => r.paid).map((r) => [dayOf(r), r.name, money(r)]),
+            },
+          ]
+        : []),
+    ],
   };
 }
 
@@ -942,7 +1189,7 @@ export function reportPdf(r: Report, person: string | undefined, now = new Date(
       })),
     ...r.tables.flatMap((t) => [
       { kind: "heading" as const, text: t.heading },
-      ...splitMonths(t.rows).flatMap((m): PdfBlock[] => [
+      ...(t.flat ? [{ title: "", rows: t.rows }] : splitMonths(t.rows)).flatMap((m): PdfBlock[] => [
         ...(m.title
           ? [{ kind: "subheading" as const, text: `${m.title} (${m.rows.length})` }]
           : []),

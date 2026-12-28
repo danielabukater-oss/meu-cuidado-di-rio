@@ -91,3 +91,12 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Campo de data: usar sempre `EasyDate` (`src/components/easy-date.tsx`), não `type="date"`. Digita só números, completa o ano, tem atalhos e o calendário ao lado. Regras em `src/lib/easy-date.ts`.
 - "Quanto gastou" (Histórico de Consultas e de Vacinas) é o `SpendCard`; a soma vem de `src/lib/spend.ts` e é a mesma dos Relatórios. Consulta "não paga" e vacina sem valor não somam.
+
+## Apagar anotações
+
+- Perfil → App e conta → Apagar anotações (`src/lib/my-records.ts`) precisa listar toda tabela com dados da pessoa. Tabela nova: acrescentar em `REC_KINDS` (há teste que confere). Tomadas de remédio não têm pessoa: valem as dos remédios da pessoa escolhida.
+- Texto comprido não pode alargar a tela (o celular "dá zoom"): conferir `scrollWidth` em 320, 360 e 390 depois de escolher várias opções.
+
+## Relatório de vacinas
+
+- É para o médico: caderneta inteira até hoje, com "Tomou", "Não tomou" e "Sem anotação". Sem anotação nunca vira "não tomou". O período vale só para as doses do período e os valores.

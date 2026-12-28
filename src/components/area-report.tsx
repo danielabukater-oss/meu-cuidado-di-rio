@@ -22,7 +22,8 @@ import { logEvent } from "@/lib/logger";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import { ChoiceFold, FilterBy, PeriodFold } from "@/components/report-filters";
 import { doctorKey, fmtMoney } from "@/lib/appointments";
-import { doctorChips } from "@/lib/appt-history";
+import { doctorChips, filterDoctors, specialtyGroups } from "@/lib/appt-history";
+import type { Doctor } from "@/lib/doctors";
 import { ACTS, actOf } from "@/lib/activities";
 import { spanDays } from "@/lib/report-period";
 import type { Appt } from "@/lib/appointments";
@@ -146,31 +147,64 @@ function HealthArea({ days, extra }: { days: number } & Extra) {
   );
 }
 
+type ApptFocus = "especialidade" | "medico";
+
 function ApptsArea({ days, until, extra }: { days: number; until?: string | undefined } & Extra) {
   const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
-  const [focus, setFocus] = useState<"medico"[]>([]);
+  const saved = useList<Doctor & { id: string }>("doctors", { order: "name", ascending: true });
+  const [focus, setFocus] = useState<ApptFocus[]>([]);
   const [docs, setDocs] = useState<string[]>([]);
-  const all = q.data ?? [];
-  const list = docs.length
-    ? all.filter((a) => docs.includes(doctorKey(a.doctor) || a.doctor))
+  const [specs, setSpecs] = useState<string[]>([]);
+  const raw = q.data ?? [];
+  const groups = specialtyGroups(raw, saved.data ?? []);
+  // Consulta sem especialidade escrita: vale a do cadastro do médico.
+  const specOf = new Map(
+    groups.flatMap((g) => (g.key === "sem" ? [] : g.doctors.map((d) => [d, g.label] as const))),
+  );
+  const all = raw.map((a) =>
+    a.specialty ? a : { ...a, specialty: specOf.get(doctorKey(a.doctor)) ?? null },
+  );
+  const ofSpecs = specs.length
+    ? filterDoctors(
+        all,
+        groups.filter((g) => specs.includes(g.key)).flatMap((g) => g.doctors),
+      )
     : all;
+  const list = filterDoctors(ofSpecs, docs);
   const filters = (
     <>
       <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
         {extra}
-        <FilterBy<"medico">
-          options={[{ key: "medico", label: "Médico" }]}
+        <FilterBy<ApptFocus>
+          options={[
+            { key: "especialidade", label: "Especialidade" },
+            { key: "medico", label: "Médico" },
+          ]}
           active={focus}
           onChange={(next, removed) => {
             setFocus(next);
-            if (removed) setDocs([]);
+            if (removed === "medico") setDocs([]);
+            if (removed === "especialidade") setSpecs([]);
           }}
         />
+        {focus.includes("especialidade") ? (
+          <ChoiceFold
+            title="Especialidade"
+            all="Todas"
+            options={groups.map((g) => ({ value: g.key, label: `${g.label} (${g.n})` }))}
+            value={specs}
+            onChange={(v) => {
+              setSpecs(v);
+              // Médico de outra especialidade não fica escolhido escondido.
+              setDocs([]);
+            }}
+          />
+        ) : null}
         {focus.includes("medico") ? (
           <ChoiceFold
             title="Médico"
             all="Todos"
-            options={doctorChips(all).map((d) => ({ value: d.key, label: d.label }))}
+            options={doctorChips(ofSpecs).map((d) => ({ value: d.key, label: d.label }))}
             value={docs}
             onChange={setDocs}
           />
@@ -191,9 +225,15 @@ function VaccinesArea({
   extra,
 }: { days: number; until?: string | undefined } & Extra) {
   const q = useList<VaccineRow>("vaccines", { order: "taken_on", ascending: false, limit: 500 });
+  const person = useActivePerson();
+  const me = useQuery(titularQuery());
+  const birth = (person ? person.birth_date : me.data?.birth_date) ?? null;
   return (
-    <DataState q={q}>
-      <ReportView report={vaccinesReport(q.data ?? [], days, endAt(until))} extra={extra} />
+    <DataState q={{ isLoading: q.isLoading || (!person && me.isLoading), error: q.error }}>
+      <ReportView
+        report={vaccinesReport(q.data ?? [], days, endAt(until), birth, dayKey(new Date()))}
+        extra={extra}
+      />
     </DataState>
   );
 }
@@ -329,7 +369,10 @@ export function ReportView({
     }
   };
 
-  const charts = report.charts.map((c) => <ChartCard key={c.title} chart={c} />);
+  const card = (c: Chart) => <ChartCard key={c.title} chart={c} />;
+  const onScreen = report.charts.filter((c) => !c.pdfOnly);
+  const opened = onScreen.filter((c) => c.open).map(card);
+  const charts = onScreen.filter((c) => !c.open).map(card);
   const small = "min-h-14 flex-col gap-0 px-1 text-base";
   return (
     <div className="space-y-3">
@@ -395,8 +438,9 @@ export function ReportView({
 
       {children}
 
-      {report.charts.length > 3 ? (
-        <More title={`Gráficos (${report.charts.length})`} sub="Toque para ver">
+      {opened}
+      {charts.length > 3 ? (
+        <More title={`Gráficos (${charts.length})`} sub="Toque para ver">
           {charts}
         </More>
       ) : (
@@ -418,7 +462,11 @@ export function ChartCard({ chart }: { chart: Chart }) {
   // Resumo do gráfico fechado: o maior valor.
   const top = has ? items.reduce((a, b) => (b.value > a.value ? b : a)) : undefined;
   return (
-    <More title={chart.title} sub={top ? `${top.label}: ${fmt(top.value)}` : "Ainda sem dados"}>
+    <More
+      title={chart.title}
+      sub={chart.open ? undefined : top ? `${top.label}: ${fmt(top.value)}` : "Ainda sem dados"}
+      startOpen={!!chart.open}
+    >
       {!has ? (
         <p className="text-lg text-muted-foreground">Ainda sem dados para este gráfico.</p>
       ) : chart.time ? (
@@ -440,7 +488,7 @@ export function ChartCard({ chart }: { chart: Chart }) {
         <ul className="space-y-2" aria-label={chart.title}>
           {items
             .slice()
-            .sort((a, b) => b.value - a.value)
+            .sort((a, b) => (chart.keep ? 0 : b.value - a.value))
             .map((i) => {
               const max = Math.max(...items.map((x) => x.value), 1);
               return (

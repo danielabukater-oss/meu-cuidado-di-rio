@@ -2,6 +2,7 @@
 // mostra o que está escolhido; ao escolher, a caixa se fecha (tela limpa); tocar abre de novo.
 import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, CalendarRange } from "lucide-react";
+import { EasyDate } from "@/components/easy-date";
 import { addDays } from "@/lib/med-schedule";
 import { REPORT_DAYS, periodChoice, periodLabel } from "@/lib/report-period";
 
@@ -52,20 +53,23 @@ export function PeriodFold({
   today,
   onChange,
   days,
+  everything,
 }: {
   from: string;
   to: string;
   today: string;
   onChange: (from: string, to: string) => void;
   days?: readonly number[] | undefined;
+  /** Oferece "Tudo" (sem limite de datas, com o que ainda vai acontecer). */
+  everything?: { from: string; to: string };
 }) {
+  const isAll = !!everything && from === everything.from && to === everything.to;
   const opts = days ?? REPORT_DAYS;
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState(false);
   const [a, setA] = useState(from);
   const [b, setB] = useState(to);
   const cur = periodChoice(from, to, today);
-  const input = "min-h-14 w-full rounded-xl border-2 border-input bg-card px-3 text-lg";
   const pick = (f: string, t: string) => {
     onChange(f, t);
     setOpen(false);
@@ -74,12 +78,12 @@ export function PeriodFold({
   return (
     <FilterFold
       title="Período"
-      summary={periodLabel(from, to, today)}
+      summary={isAll ? "Tudo, com o que está marcado" : periodLabel(from, to, today)}
       open={open}
       onToggle={() => {
         setOpen(!open);
-        setA(from);
-        setB(to);
+        setA(isAll ? today : from);
+        setB(isAll ? today : to);
       }}
     >
       <div role="group" aria-label="Período" className="grid grid-cols-3 gap-2">
@@ -95,40 +99,44 @@ export function PeriodFold({
           </button>
         ))}
       </div>
+      {everything ? (
+        <button
+          type="button"
+          aria-pressed={isAll}
+          onClick={() => pick(everything.from, everything.to)}
+          className={`${fChip(isAll)} w-full`}
+        >
+          Tudo, com o que está marcado
+        </button>
+      ) : null}
       <button
         type="button"
         aria-expanded={edit}
-        aria-pressed={cur === null}
+        aria-pressed={cur === null && !isAll}
         onClick={() => setEdit(!edit)}
-        className={`${fChip(cur === null)} w-full`}
+        className={`${fChip(cur === null && !isAll)} w-full`}
       >
         <CalendarRange className="size-6" aria-hidden /> Editar datas
       </button>
       {edit ? (
         <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-lg font-bold">
-              De
-              <input
-                type="date"
-                className={input}
-                value={a}
-                max={b}
-                onChange={(e) => e.target.value && setA(e.target.value)}
-              />
-            </label>
-            <label className="text-lg font-bold">
-              Até
-              <input
-                type="date"
-                className={input}
-                value={b}
-                min={a}
-                max={today}
-                onChange={(e) => e.target.value && setB(e.target.value)}
-              />
-            </label>
-          </div>
+          <EasyDate
+            id="periodo-de"
+            label="De"
+            compact
+            side={everything ? "any" : "past"}
+            value={a}
+            onChange={(d) => d && setA(d)}
+          />
+          <EasyDate
+            id="periodo-ate"
+            label="Até"
+            compact
+            side={everything ? "any" : "past"}
+            max={everything ? undefined : today}
+            value={b}
+            onChange={(d) => d && setB(!everything && d > today ? today : d)}
+          />
           <button
             type="button"
             className="press min-h-14 w-full rounded-xl border-2 mod-solid mod-edge text-lg font-bold"

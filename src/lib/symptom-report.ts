@@ -320,7 +320,14 @@ const brDay = (k: string) => k.split("-").reverse().join("/");
 
 /** Relatório da parte "Como estou" com os filtros: resumo, gráficos e exportações. */
 /** Filtros que a pessoa ligou em "Filtrar por" (o relatório mostra só o que tem a ver). */
-export type SymFocus = "sintoma" | "regiao" | "intensidade" | "situacao";
+export type SymFocus = "sintoma" | "regiao" | "intensidade" | "situacao" | "medicao";
+
+/** Medições do período; `kinds` vazio = todas (pressão, glicemia, peso...). */
+export const vitalsIn = <T extends VitalRep>(vitals: T[], f: SymFilters, kinds: string[]): T[] =>
+  vitals.filter((v) => {
+    const d = dayKey(new Date(v.medido_em));
+    return d >= f.from && d <= f.to && (!kinds.length || kinds.includes(v.tipo));
+  });
 
 export function symptomReport(
   rows: SymRow[],
@@ -328,23 +335,45 @@ export function symptomReport(
   f: SymFilters,
   now = new Date(),
   focus: SymFocus[] = [],
+  /** Quais medições (vazio = todas). */
+  kinds: string[] = [],
 ): Report {
+  // Só "Medições" ligado: o relatório fica só nelas. Só filtros de sintoma: fica sem medições.
+  const symOn = !focus.length || focus.some((x) => x !== "medicao");
+  const vitOn = !focus.length || focus.includes("medicao");
   const all = normalizeRows(rows);
-  const filtered = filterRows(all, f);
+  const filtered = symOn ? filterRows(all, f) : [];
   const rest = filterRows(all, { ...f, from: undefined, to: undefined });
   const end = new Date(`${f.to}T23:59:59`);
   const days =
     Math.round(
       (new Date(`${f.to}T12:00`).getTime() - new Date(`${f.from}T12:00`).getTime()) / 86400000,
     ) + 1;
-  // Com algum filtro de sintoma ligado, o relatório fica só nos sintomas (sem medições).
-  const vit = focus.length
-    ? []
-    : vitals.filter((v) => {
-        const d = dayKey(new Date(v.medido_em));
-        return d >= f.from && d <= f.to;
-      });
+  const vit = vitOn ? vitalsIn(vitals, f, kinds) : [];
   const base = healthReport(filtered, vit, Math.max(1, days), end);
+  if (!symOn) {
+    const only = <T extends { name?: string; heading?: string }>(xs: T[]) =>
+      xs.filter((x) => (x.name ?? x.heading) === "Medições");
+    const at = (base.months ?? []).findIndex(
+      (b) => b.kind === "heading" && b.text === "Medições por mês",
+    );
+    return {
+      ...base,
+      title: "Relatório de medições",
+      period: `${brDay(f.from)} a ${brDay(f.to)}`,
+      // A primeira frase é a dos sintomas.
+      summary: vit.length ? base.summary.slice(1) : ["Nenhuma medição anotada no período."],
+      charts: base.charts.slice(2).map((c) => ({
+        ...c,
+        screenOnly: false,
+        pdfOnly: true,
+        items: c.items.filter((i) => i.value > 0),
+      })),
+      months: at >= 0 ? (base.months ?? []).slice(at + 1) : [],
+      sheets: only(base.sheets),
+      tables: only(base.tables),
+    };
+  }
   const entries = groupEntries(filtered);
   const daily = dailyIntensity(filtered, f.from, f.to);
   const regions = countBy(filtered, (r) => r.body_region);
@@ -384,7 +413,7 @@ export function symptomReport(
       title: "Situações que apareceram junto (registros)",
       items: sit.map((s) => ({ label: s.factor, value: s.n })),
     },
-    ...base.charts.slice(2),
+    ...base.charts.slice(2).map((c) => ({ ...c, pdfOnly: true })),
   ];
   // Só os gráficos de cada filtro ligado (+ os gerais: quantidade, dia da semana, período).
   const ONLY: Record<string, SymFocus> = {

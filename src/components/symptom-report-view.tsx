@@ -10,6 +10,9 @@ import { DataState } from "@/components/data-state";
 import { useList } from "@/lib/db";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import type { VitalRep } from "@/lib/reports";
+import { VitalLine } from "@/components/health-history-ui";
+import { VITAL_NAMES, vitalSeries } from "@/lib/health-history";
+import type { VitalKind } from "@/lib/native-health";
 import { FACTORS, REGIONS, SYM_NAMES } from "@/lib/symptom-options";
 import {
   NOT_DIAGNOSIS,
@@ -22,6 +25,7 @@ import {
   type SymFilters,
   type SymFocus,
   type SymRow,
+  vitalsIn,
 } from "@/lib/symptom-report";
 
 type SymptomRow = SymRow & { id: string };
@@ -31,6 +35,18 @@ const INT_OPTS: { v: IntRange; label: string }[] = [
   { v: "1-2", label: "Leve (1–2)" },
   { v: "3-3", label: "Moderada (3)" },
   { v: "4-5", label: "Forte (4–5)" },
+];
+
+/** Medições do filtro, na ordem da tela Registrar. */
+const KINDS: VitalKind[] = [
+  "pressao",
+  "glicemia",
+  "batimentos",
+  "saturacao",
+  "temperatura",
+  "peso",
+  "passos",
+  "sono",
 ];
 
 export function SymptomReportView({ period }: { period?: number | undefined } = {}) {
@@ -58,9 +74,17 @@ export function SymptomReportView({ period }: { period?: number | undefined } = 
   });
   const rows = useMemo(() => normalizeRows(sym.data ?? []), [sym.data]);
   const [focus, setFocus] = useState<SymFocus[]>([]);
+  const [kinds, setKinds] = useState<string[]>([]);
   const report = useMemo(
-    () => symptomReport(rows, vit.data ?? [], f, now, focus),
-    [rows, vit.data, f, now, focus],
+    () => symptomReport(rows, vit.data ?? [], f, now, focus, kinds),
+    [rows, vit.data, f, now, focus, kinds],
+  );
+  const onlyVitals = focus.length > 0 && focus.every((x) => x === "medicao");
+  const shownVitals =
+    !focus.length || focus.includes("medicao") ? vitalsIn(vit.data ?? [], f, kinds) : [];
+  // Passos e sono vêm do celular: só entram na escolha se houver.
+  const kindOpts = KINDS.filter(
+    (k, i) => i < 6 || (vit.data ?? []).some((v) => (v.tipo as VitalKind) === k),
   );
   const regionCounts = countBy(filterRows(rows, f), (r) => r.body_region);
   const opts = (base: string[], got: string[]) => [
@@ -83,7 +107,8 @@ export function SymptomReportView({ period }: { period?: number | undefined } = 
     (f.symptoms.length ? 1 : 0) +
     (f.regions.length ? 1 : 0) +
     (f.factors.length ? 1 : 0) +
-    (f.intensity !== "all" ? 1 : 0);
+    (f.intensity !== "all" ? 1 : 0) +
+    (focus.includes("medicao") ? 1 : 0);
 
   const o = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
   const filters = (
@@ -102,6 +127,7 @@ export function SymptomReportView({ period }: { period?: number | undefined } = 
           { key: "regiao", label: "Parte do corpo" },
           { key: "intensidade", label: "Intensidade" },
           { key: "situacao", label: "Situação" },
+          { key: "medicao", label: "Medições" },
         ]}
         active={focus}
         onChange={(next, removed) => {
@@ -111,6 +137,7 @@ export function SymptomReportView({ period }: { period?: number | undefined } = 
           if (removed === "regiao") setF({ ...f, regions: [] });
           if (removed === "intensidade") setF({ ...f, intensity: "all" });
           if (removed === "situacao") setF({ ...f, factors: [] });
+          if (removed === "medicao") setKinds([]);
         }}
       />
       {focus.includes("sintoma") ? (
@@ -153,12 +180,22 @@ export function SymptomReportView({ period }: { period?: number | undefined } = 
           onChange={(x) => setF({ ...f, factors: x })}
         />
       ) : null}
+      {focus.includes("medicao") ? (
+        <ChoiceFold
+          title="Medições"
+          all="Todas"
+          options={kindOpts.map((k) => ({ value: k, label: VITAL_NAMES[k] }))}
+          value={kinds}
+          onChange={setKinds}
+        />
+      ) : null}
       {n ? (
         <BigButton
           variant="outline"
           onClick={() => {
             setF({ ...f, symptoms: [], regions: [], factors: [], intensity: "all" });
             setFocus([]);
+            setKinds([]);
           }}
         >
           <X aria-hidden /> Limpar filtros
@@ -174,9 +211,68 @@ export function SymptomReportView({ period }: { period?: number | undefined } = 
     <DataState q={{ isLoading: sym.isLoading || vit.isLoading, error: sym.error ?? vit.error }}>
       <ReportView report={report} extra={filters}>
         {!focus.length || focus.includes("regiao") ? <BodyMap counts={regionCounts} /> : null}
-        <p className="text-base text-muted-foreground">{NOT_DIAGNOSIS}</p>
+        {KINDS.map((k) => (
+          <VitalCard
+            key={`${k}-${onlyVitals}`}
+            kind={k}
+            list={shownVitals.filter((v) => (v.tipo as VitalKind) === k)}
+            open={onlyVitals}
+          />
+        ))}
+        {onlyVitals ? null : <p className="text-base text-muted-foreground">{NOT_DIAGNOSIS}</p>}
       </ReportView>
     </DataState>
+  );
+}
+
+// ---------- Uma medição: gráfico de linha, última, média, menor e maior ----------
+
+function VitalCard({
+  kind,
+  list,
+  open,
+}: {
+  kind: VitalKind;
+  list: (VitalRep & { id: string })[];
+  open: boolean;
+}) {
+  if (!list.length) return null;
+  const byTime = list.slice().sort((a, b) => a.medido_em.localeCompare(b.medido_em));
+  const byValue = list.slice().sort((a, b) => a.valor - b.valor);
+  const last = byTime[byTime.length - 1]!;
+  const two = list.every((v) => v.valor2 != null);
+  const dec = kind === "temperatura" || kind === "peso" || kind === "sono" ? 1 : 0;
+  const n = (x: number) => x.toLocaleString("pt-BR", { maximumFractionDigits: dec });
+  const show = (a: number, b?: number | null) => (two && b != null ? `${n(a)}/${n(b)}` : n(a));
+  const mean = (f: (v: VitalRep) => number) => list.reduce((s, v) => s + f(v), 0) / list.length;
+  const avg = show(
+    mean((v) => v.valor),
+    mean((v) => v.valor2 ?? 0),
+  );
+  const unit = last.unidade;
+  const cell = (label: string, value: string) => (
+    <div className="rounded-xl border-2 p-2">
+      <dt className="text-base">{label}</dt>
+      <dd className="text-xl font-bold">{value}</dd>
+    </div>
+  );
+  return (
+    <More
+      title={VITAL_NAMES[kind]}
+      sub={`Média ${avg} ${unit} · ${list.length === 1 ? "1 medição" : `${list.length} medições`}`}
+      startOpen={open}
+    >
+      <VitalLine title={VITAL_NAMES[kind]} unit={unit} data={vitalSeries(list as never, kind)} />
+      <dl className="grid grid-cols-2 gap-2">
+        {cell("Última", show(last.valor, last.valor2))}
+        {cell("Média", avg)}
+        {cell("Menor", show(byValue[0]!.valor, byValue[0]!.valor2))}
+        {cell(
+          "Maior",
+          show(byValue[byValue.length - 1]!.valor, byValue[byValue.length - 1]!.valor2),
+        )}
+      </dl>
+    </More>
   );
 }
 

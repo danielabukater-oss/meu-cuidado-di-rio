@@ -164,6 +164,17 @@ html[data-font="A++"] {
 }
 
 @layer base {
+  /* Sem isto, um texto comprido dentro de um grupo alarga a tela e o celular "dá zoom". */
+  fieldset {
+    min-width: 0;
+  }
+  /* Toques rápidos seguidos (escolher várias opções) não viram zoom de toque duplo. */
+  button,
+  a,
+  label,
+  select {
+    touch-action: manipulation;
+  }
   * {
     border-color: var(--color-border);
   }

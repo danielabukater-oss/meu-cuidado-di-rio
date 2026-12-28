@@ -18,37 +18,55 @@ const monthName = (ym: string) =>
     : "Sem data";
 
 /** Quanto gastou no período: fechado mostra a soma; aberto, por mês e por médico ou vacina. */
-export function SpendCard({ items, by }: { items: Spend[]; by: string }) {
+export function SpendCard({
+  items,
+  by,
+  period,
+}: {
+  items: Spend[];
+  by: string;
+  /** Quando a tela já tem o filtro de período: soma o que veio, sem escolher de novo. */
+  period?: string;
+}) {
   const today = dayKey(new Date());
   const [range, setRange] = useState<SpendRange>("ano");
   const [dates, setDates] = useState(rangeDays("ano", today));
-  const { from, to } = range === "datas" ? dates : rangeDays(range, today);
+  const { from, to } =
+    range === "datas" ? dates : rangeDays(period === undefined ? range : "tudo", today);
   const s = spendSummary(items, from, to);
-  const say = RANGES.find((r) => r.k === range)?.say ?? "";
+  const say = period ?? RANGES.find((r) => r.k === range)?.say ?? "";
   return (
     <More
       title="Quanto gastou"
-      sub={items.length ? `${fmtMoney(s.total)} ${say}` : "Nenhum valor anotado ainda"}
+      sub={
+        items.length
+          ? `${fmtMoney(s.total)} ${say}`
+          : (period ?? "")
+            ? `Nada pago ${period}`
+            : "Nenhum valor anotado ainda"
+      }
       icon={<Wallet className="mod-text size-7 shrink-0" aria-hidden />}
     >
       {items.length ? (
         <>
-          <div role="group" aria-label="Período do gasto" className="grid grid-cols-2 gap-2">
-            {RANGES.map((r) => (
-              <button
-                key={r.k}
-                type="button"
-                aria-pressed={range === r.k}
-                className={`press min-h-12 rounded-xl border-2 px-2 text-base font-bold ${range === r.k ? "mod-solid mod-edge" : "bg-card"}`}
-                onClick={() => {
-                  if (r.k === "datas" && range !== "tudo") setDates({ from, to });
-                  setRange(r.k);
-                }}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
+          {period === undefined ? (
+            <div role="group" aria-label="Período do gasto" className="grid grid-cols-2 gap-2">
+              {RANGES.map((r) => (
+                <button
+                  key={r.k}
+                  type="button"
+                  aria-pressed={range === r.k}
+                  className={`press min-h-12 rounded-xl border-2 px-2 text-base font-bold ${range === r.k ? "mod-solid mod-edge" : "bg-card"}`}
+                  onClick={() => {
+                    if (r.k === "datas" && range !== "tudo") setDates({ from, to });
+                    setRange(r.k);
+                  }}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {range === "datas" ? (
             <div className="grid gap-2">
               <EasyDate

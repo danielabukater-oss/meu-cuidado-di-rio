@@ -25,7 +25,7 @@ import { SpendCard } from "@/components/spend-card";
 import { useList, useSave } from "@/lib/db";
 import { quickFuture, quickPast, type Quick } from "@/lib/easy-date";
 import { NO_PAID, badPaid, paidCols, paidFrom, paidLabel, type Paid } from "@/lib/paid";
-import { vaccineSpend } from "@/lib/spend";
+import { inRange, pastRange, vaccineSpend, type PastRange } from "@/lib/spend";
 import { buildIcs, downloadIcs } from "@/lib/phone-links";
 import { logEvent } from "@/lib/logger";
 import { useActivePerson } from "@/lib/person-data";
@@ -1232,6 +1232,14 @@ function OutraVacina({ rows, startOpen = false }: { rows: VaccineRow[]; startOpe
 
 // ---------- Histórico ----------
 
+const PAST: { key: PastRange; label: string; say: string }[] = [
+  { key: "tudo", label: "Tudo", say: "ao todo" },
+  { key: "6m", label: "Últimos 6 meses", say: "nos últimos 6 meses" },
+  { key: "1a", label: "Último ano", say: "no último ano" },
+  { key: "antes", label: "Há mais de 1 ano", say: "há mais de 1 ano" },
+  { key: "datas", label: "Outras datas", say: "nas datas escolhidas" },
+];
+
 function Historico({ rows }: { rows: VaccineRow[] }) {
   const { save, remove } = useSave("vaccines");
   const who = useWho();
@@ -1243,7 +1251,17 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
       (a, b) =>
         (b.taken_on ?? "").localeCompare(a.taken_on ?? "") || a.name.localeCompare(b.name, "pt-BR"),
     );
-  const [list, more] = useFirst(took, 8);
+  const today = isoDay(new Date());
+  const [range, setRange] = useState<PastRange>("tudo");
+  const [dates, setDates] = useState(pastRange("1a", today));
+  const [vac, setVac] = useState("*");
+  const { from, to } = range === "datas" ? dates : pastRange(range, today);
+  const names = [...new Set(took.map((r) => r.name))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const only = names.includes(vac) ? vac : "*";
+  const ofVac = took.filter((r) => only === "*" || r.name === only);
+  const shown = ofVac.filter((r) => inRange(r.taken_on ?? "", from, to));
+  const undated = range === "tudo" ? 0 : ofVac.filter((r) => !r.taken_on).length;
+  const [list, more] = useFirst(shown, 8);
   if (!took.length)
     return (
       <div className="space-y-3">
@@ -1256,9 +1274,59 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
   return (
     <div className="space-y-3">
       <h2 className="text-xl font-bold">
-        {took.length} {took.length === 1 ? "dose tomada" : "doses tomadas"}
+        {shown.length} {shown.length === 1 ? "dose tomada" : "doses tomadas"}
       </h2>
-      <SpendCard items={vaccineSpend(took)} by="Por vacina" />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+        <Pick
+          label="Período"
+          value={range}
+          empty="tudo"
+          options={PAST.map((p) => ({ key: p.key, label: p.label }))}
+          onChange={(v) => setRange(PAST.find((p) => p.key === v)?.key ?? "tudo")}
+        />
+        <Pick
+          label="Vacina"
+          all="Todas"
+          value={only}
+          options={names.map((n) => ({
+            key: n,
+            label: `${n} (${took.filter((r) => r.name === n).length})`,
+          }))}
+          onChange={setVac}
+        />
+      </div>
+      {range === "datas" ? (
+        <div className="space-y-2">
+          <EasyDate
+            id="hist-de"
+            label="De"
+            compact
+            side="past"
+            value={dates.from}
+            onChange={(d) => d && setDates({ from: d, to: d > dates.to ? d : dates.to })}
+          />
+          <EasyDate
+            id="hist-ate"
+            label="Até"
+            compact
+            side="past"
+            value={dates.to}
+            onChange={(d) => d && setDates({ from: d < dates.from ? d : dates.from, to: d })}
+          />
+        </div>
+      ) : null}
+      <SpendCard
+        items={vaccineSpend(shown)}
+        by="Por vacina"
+        period={PAST.find((p) => p.key === range)?.say ?? ""}
+      />
+      {!shown.length ? <p className="text-lg">Nenhuma vacina neste filtro.</p> : null}
+      {undated ? (
+        <p className="text-base text-muted-foreground">
+          {undated === 1 ? "1 dose sem data só aparece" : `${undated} doses sem data só aparecem`}{" "}
+          em “Tudo”.
+        </p>
+      ) : null}
       {err ? <ErrorBox>{err}</ErrorBox> : null}
       <ul className="space-y-2">
         {list.map((r) => {

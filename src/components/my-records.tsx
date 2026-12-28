@@ -1,13 +1,19 @@
 import { useMemo, useState } from "react";
 import { Check, Copy, Square, SquareCheck, Trash2, X } from "lucide-react";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
+import { More } from "@/components/compact";
 import { DataState } from "@/components/data-state";
 import { PeriodFold } from "@/components/report-filters";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { addDays, dayKey } from "@/lib/med-schedule";
+import { useActivePerson } from "@/lib/person-data";
+import { useQueryClient } from "@tanstack/react-query";
 import {
-  REC_KINDS,
+  ALL_FROM,
+  ALL_TO,
+  CADASTRO_KINDS,
+  NOTE_KINDS,
   describe,
   duplicateIds,
   inPeriodRec,
@@ -21,7 +27,8 @@ import {
 const SHOW = 150;
 const chip = (on: boolean) =>
   `press flex min-h-14 items-center justify-center gap-1 rounded-xl border-2 px-2 text-center text-base font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card"}`;
-const br = (w: string) => `${w.slice(8, 10)}/${w.slice(5, 7)} ${w.slice(11, 16).replace(":", "h")}`;
+const br = (w: string) =>
+  `${w.slice(0, 10).split("-").reverse().join("/")} ${w.slice(11, 16).replace(":", "h")}`.trim();
 
 type Item = { key: string; kind: RecKind; id: string; when: string; text: string; dup: boolean };
 
@@ -55,25 +62,40 @@ export function MyRecords() {
   const d3 = useKind("doses", has("doses"), from, to);
   const d4 = useKind("consultas", has("consultas"), from, to);
   const d5 = useKind("exercicios", has("exercicios"), from, to);
-  const data = [d1, d2, d3, d4, d5];
+  const d6 = useKind("vacinas", has("vacinas"), from, to);
+  const d7 = useKind("remedios", has("remedios"), from, to);
+  const d8 = useKind("medicos", has("medicos"), from, to);
+  const d9 = useKind("contatos", has("contatos"), from, to);
+  const data = [d1, d2, d3, d4, d6, d5, d7, d8, d9];
   const removers: Record<RecKind, ReturnType<typeof useSave>> = {
     sintomas: useSave("symptom_logs"),
     medicoes: useSave("vital_signs"),
     doses: useSave("dose_logs"),
     consultas: useSave("appointments"),
     exercicios: useSave("activities"),
+    vacinas: useSave("vaccines"),
+    remedios: useSave("medications"),
+    medicos: useSave("doctors"),
+    contatos: useSave("emergency_contacts"),
   };
-  const meds = useList<{ id: string; name: string }>("medications", { limit: 500 });
-  const loading = data.some((d) => has(d.k) && d.q.isLoading);
-  const error = data.find((d) => has(d.k) && d.q.error)?.q.error ?? null;
+  const meds = useList<{ id: string; name: string }>("medications", { all: true });
+  const qc = useQueryClient();
+  const person = useActivePerson();
+  const loading = data.some((d) => has(d.k) && d.q.isLoading) || (has("doses") && meds.isLoading);
+  const error =
+    data.find((d) => has(d.k) && d.q.error)?.q.error ?? (has("doses") ? meds.error : null) ?? null;
 
   const items: Item[] = useMemo(() => {
-    const medName = (id: string) => meds.data?.find((m) => m.id === id)?.name ?? "Remédio";
+    const names = new Map((meds.data ?? []).map((m) => [m.id, m.name]));
+    const medName = (id: string) => names.get(id) ?? "Remédio";
     const out: Item[] = [];
-    for (const d of [d1, d2, d3, d4, d5]) {
+    for (const d of [d1, d2, d3, d4, d6, d5, d7, d8, d9]) {
       const cfg = recOf(d.k);
-      const dups = new Set(duplicateIds(d.k, d.rows));
-      for (const r of d.rows)
+      // A dose não guarda a pessoa: vale a do remédio. Sem isto apareceriam as da família toda.
+      const rows =
+        d.k === "doses" ? d.rows.filter((r) => names.has(String(r["medication_id"]))) : d.rows;
+      const dups = new Set(duplicateIds(d.k, rows));
+      for (const r of rows)
         out.push({
           key: `${d.k}:${r.id}`,
           kind: d.k,
@@ -84,7 +106,7 @@ export function MyRecords() {
         });
     }
     return out.sort((a, b) => b.when.localeCompare(a.when));
-  }, [d1, d2, d3, d4, d5, meds.data]);
+  }, [d1, d2, d3, d4, d5, d6, d7, d8, d9, meds.data]);
   const dupKeys = items.filter((i) => i.dup).map((i) => i.key);
   const all = sel.length === items.length && items.length > 0;
   const busy = Object.values(removers).some((r) => r.removeMany.isPending);
@@ -107,6 +129,8 @@ export function MyRecords() {
     }
     try {
       for (const [k, ids] of byKind) await removers[k].removeMany.mutateAsync(ids);
+      // Remédio apagado leva as tomadas dele junto (o banco faz isso).
+      if (byKind.has("remedios")) void qc.invalidateQueries({ queryKey: ["dose_logs"] });
       void logEvent("info", "Ação: registros apagados pelo usuário", {
         extra: { tipos: [...byKind.keys()].join(","), quantidade: String(sel.length) },
       });
@@ -118,52 +142,63 @@ export function MyRecords() {
     }
   };
   const selKinds = [...new Set(sel.map((s) => s.split(":")[0] as RecKind))];
-  const allKinds = kinds.length === REC_KINDS.length;
+  const allKinds = NOTE_KINDS.every((k) => has(k.k));
+  const chips = (list: typeof NOTE_KINDS) =>
+    list.map((k) => (
+      <button
+        key={k.k}
+        type="button"
+        aria-pressed={has(k.k)}
+        className={chip(has(k.k))}
+        onClick={() => toggleKind(k.k)}
+      >
+        {has(k.k) ? <Check className="size-5 shrink-0" aria-hidden /> : null}
+        {k.label}
+      </button>
+    ));
 
   return (
     <div className="space-y-4">
       <p className="text-lg">
-        Aqui você apaga o que anotou no app: um por um ou muitos de uma vez, de um ou de vários
-        tipos juntos. Antes de apagar, o app pergunta de novo.
+        Aqui você apaga o que está no app{person ? <b> de {person.name}</b> : null}: um por um ou
+        muitos de uma vez. Antes de apagar, o app pergunta de novo.
       </p>
 
       <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="O que apagar">
         <p className="text-lg font-bold">O que você quer ver? (pode marcar vários)</p>
         <div role="group" aria-label="Tipo de registro" className="grid grid-cols-2 gap-2">
-          {REC_KINDS.map((k) => (
-            <button
-              key={k.k}
-              type="button"
-              aria-pressed={has(k.k)}
-              className={chip(has(k.k))}
-              onClick={() => toggleKind(k.k)}
-            >
-              {has(k.k) ? <Check className="size-5 shrink-0" aria-hidden /> : null}
-              {k.label}
-            </button>
-          ))}
+          {chips(NOTE_KINDS)}
           <button
             type="button"
-            className={chip(allKinds)}
+            className={`${chip(false)} col-span-2`}
             onClick={() => {
-              setKinds(allKinds ? ["sintomas"] : REC_KINDS.map((k) => k.k));
+              setKinds(allKinds ? ["sintomas"] : NOTE_KINDS.map((k) => k.k));
               reset();
               setMsg(null);
             }}
           >
-            {allKinds ? "Só Como estou" : "Todos os tipos"}
+            {allKinds ? "Só Como estou" : "Todas as anotações"}
           </button>
         </div>
         <PeriodFold
           from={from}
           to={to}
           today={today}
+          everything={{ from: ALL_FROM, to: ALL_TO }}
           onChange={(f, t) => {
             setFrom(f);
             setTo(t);
             reset();
           }}
         />
+        <More title="Cadastros" sub="Remédios, médicos e contatos">
+          <p className="text-base">
+            Aparecem todos, sem olhar o período. Médicos e contatos valem para a família toda.
+          </p>
+          <div role="group" aria-label="Cadastros" className="grid gap-2">
+            {chips(CADASTRO_KINDS)}
+          </div>
+        </More>
       </section>
 
       {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
@@ -217,6 +252,18 @@ export function MyRecords() {
                   <p className="text-xl font-bold">
                     Apagar {sel.length} registro(s) de {selKinds.map(labelOf).join(", ")}?
                   </p>
+                  {selKinds.includes("remedios") ? (
+                    <p className="text-lg">
+                      Apagar um remédio apaga também o histórico dele. Se ele só parou de ser usado,
+                      prefira pôr a data de fim em Meus remédios.
+                    </p>
+                  ) : null}
+                  {selKinds.includes("medicos") ? (
+                    <p className="text-lg">As consultas com o médico continuam salvas.</p>
+                  ) : null}
+                  {selKinds.includes("contatos") ? (
+                    <p className="text-lg">O SOS deixa de avisar quem você apagar.</p>
+                  ) : null}
                   <p className="text-lg">Não dá para desfazer.</p>
                   <BigButton variant="danger" loading={busy} onClick={() => void apagar()}>
                     <Trash2 aria-hidden /> Sim, apagar {sel.length}
@@ -252,7 +299,7 @@ export function MyRecords() {
                       <span className="min-w-0 flex-1">
                         <span className="block text-lg font-bold">{i.text}</span>
                         <span className="block text-base text-muted-foreground">
-                          {br(i.when)}
+                          {recOf(i.kind).cadastro ? "Cadastro" : i.when ? br(i.when) : "Sem data"}
                           {kinds.length > 1 ? ` · ${labelOf(i.kind)}` : ""}
                           {i.dup ? " · repetido" : ""}
                         </span>

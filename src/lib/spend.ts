@@ -1,6 +1,7 @@
 // Quanto gastou num período, com consultas ou com vacinas. Funções puras (src/test/spend.test.ts).
 import { dayKeyOf, parseNotes, type Appt } from "@/lib/appointments";
-import type { VaccineRow } from "@/lib/vaccines";
+import { plusDays } from "@/lib/easy-date";
+import { addMonths, type VaccineRow } from "@/lib/vaccines";
 
 export type Spend = { day: string; name: string; value: number };
 export type SpendRange = "mes" | "ano" | "tudo" | "datas";
@@ -28,6 +29,17 @@ export const vaccineSpend = (rows: VaccineRow[]): Spend[] =>
 export function rangeDays(r: Exclude<SpendRange, "datas">, today: string) {
   if (r === "mes") return { from: `${today.slice(0, 7)}-01`, to: today };
   if (r === "ano") return { from: `${today.slice(0, 4)}-01-01`, to: today };
+  return { from: "", to: "" };
+}
+
+/** Períodos do histórico de vacinas. */
+export type PastRange = "tudo" | "6m" | "1a" | "antes" | "datas";
+export function pastRange(r: Exclude<PastRange, "datas">, today: string) {
+  const back = (months: number) => addMonths(today, -months);
+  if (r === "6m") return { from: back(6), to: today };
+  if (r === "1a") return { from: back(12), to: today };
+  // Sem repetir o dia que já entra em "1 ano".
+  if (r === "antes") return { from: "1900-01-01", to: plusDays(back(12), -1) };
   return { from: "", to: "" };
 }
 

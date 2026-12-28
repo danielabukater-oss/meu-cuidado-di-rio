@@ -3,8 +3,18 @@
 // Funções puras: a tela só desenha e chama o banco.
 
 import { dayKey } from "@/lib/med-schedule";
+import { doctorKey } from "@/lib/appointments";
 
-export type RecKind = "sintomas" | "medicoes" | "doses" | "consultas" | "exercicios";
+export type RecKind =
+  | "sintomas"
+  | "medicoes"
+  | "doses"
+  | "consultas"
+  | "vacinas"
+  | "exercicios"
+  | "remedios"
+  | "medicos"
+  | "contatos";
 
 export type RecConfig = {
   k: RecKind;
@@ -14,6 +24,11 @@ export type RecConfig = {
   col: string;
   /** A coluna guarda a hora local em texto ("AAAA-MM-DDTHH:MM"), não ISO. */
   localText?: boolean;
+  /** Só o dia, sem hora ("AAAA-MM-DD"); se `col` estiver vazia, vale `col2`. Sem dia: aparece sempre. */
+  dayOnly?: boolean;
+  col2?: string;
+  /** Cadastro (remédio, médico, contato): não tem dia, então o período não vale. */
+  cadastro?: boolean;
 };
 
 export const REC_KINDS: RecConfig[] = [
@@ -27,8 +42,37 @@ export const REC_KINDS: RecConfig[] = [
     localText: true,
   },
   { k: "consultas", label: "Consultas", table: "appointments", col: "starts_at" },
+  {
+    k: "vacinas",
+    label: "Vacinas",
+    table: "vaccines",
+    col: "taken_on",
+    col2: "due_on",
+    dayOnly: true,
+  },
   { k: "exercicios", label: "Exercício e amigos", table: "activities", col: "starts_at" },
+  {
+    k: "remedios",
+    label: "Remédios cadastrados",
+    table: "medications",
+    col: "name",
+    cadastro: true,
+  },
+  { k: "medicos", label: "Médicos", table: "doctors", col: "name", cadastro: true },
+  {
+    k: "contatos",
+    label: "Contatos de ajuda",
+    table: "emergency_contacts",
+    col: "name",
+    cadastro: true,
+  },
 ];
+export const NOTE_KINDS = REC_KINDS.filter((x) => !x.cadastro);
+export const CADASTRO_KINDS = REC_KINDS.filter((x) => x.cadastro);
+
+/** "Tudo": sem limite de datas, com o que ainda vai acontecer. */
+export const ALL_FROM = "1900-01-01";
+export const ALL_TO = "2100-12-31";
 
 export const recOf = (k: RecKind) => REC_KINDS.find((x) => x.k === k)!;
 
@@ -61,10 +105,14 @@ const DOSE: Record<string, string> = {
   missed: "não respondido",
 };
 
+const VAC: Record<string, string> = { tomou: "tomou", nao: "não tomou", marcada: "marcada" };
+
 const str = (v: unknown) => (v == null ? "" : String(v));
 
 /** Data/hora do registro como texto local "AAAA-MM-DDTHH:MM". */
 export function whenOf(cfg: RecConfig, r: Rec): string {
+  if (cfg.cadastro) return "";
+  if (cfg.dayOnly) return str(r[cfg.col] ?? (cfg.col2 ? r[cfg.col2] : "")).slice(0, 10);
   const v = str(r[cfg.col]);
   if (cfg.localText) return v.slice(0, 16);
   const d = new Date(v);
@@ -95,6 +143,16 @@ export function describe(k: RecKind, r: Rec, medName: (id: string) => string): s
       return `${ACT[str(r["kind"])] ?? str(r["kind"])}${
         r["friend_name"] ? ` com ${str(r["friend_name"])}` : ""
       }`;
+    case "vacinas":
+      return `${str(r["name"])}${r["dose"] ? `, ${str(r["dose"]).toLowerCase()}` : ""} — ${
+        VAC[str(r["status"])] ?? str(r["status"])
+      }`;
+    case "remedios":
+      return [r["name"], r["dosage"]].map(str).filter(Boolean).join(" ");
+    case "medicos":
+      return [r["name"], r["specialty"]].map(str).filter(Boolean).join(" — ");
+    case "contatos":
+      return [r["name"], r["relation"]].map(str).filter(Boolean).join(" — ");
   }
 }
 
@@ -112,6 +170,16 @@ function dupKey(k: RecKind, cfg: RecConfig, r: Rec): string {
       return [w.slice(0, 10), str(r["doctor"]).toLowerCase().replace(/\W/g, "")].join("|");
     case "exercicios":
       return [w, r["kind"]].map(str).join("|");
+    case "vacinas":
+      return [w, str(r["name"]).trim().toLowerCase(), r["dose"], r["status"]].map(str).join("|");
+    case "remedios":
+      return [str(r["name"]).trim().toLowerCase(), r["dosage"], JSON.stringify(r["times"] ?? [])]
+        .map(str)
+        .join("|");
+    case "medicos":
+      return doctorKey(str(r["name"]));
+    case "contatos":
+      return str(r["phone"]).replace(/\D/g, "").slice(-11) || r.id;
   }
 }
 
@@ -136,6 +204,8 @@ export function duplicateIds(k: RecKind, rows: Rec[]): string[] {
 
 /** Filtros do banco para o período (as duas pontas incluídas). */
 export function periodFilters(cfg: RecConfig, from: string, to: string) {
+  // Cadastro não tem dia; vacina usa um de dois dias (ou nenhum): o corte é feito por inPeriodRec.
+  if (cfg.cadastro || cfg.dayOnly) return [];
   if (cfg.localText)
     return [
       { col: cfg.col, op: "gte" as const, val: `${from}T00:00` },
@@ -154,9 +224,11 @@ export function periodFilters(cfg: RecConfig, from: string, to: string) {
 }
 
 export function inPeriodRec(cfg: RecConfig, rows: Rec[], from: string, to: string): Rec[] {
+  if (cfg.cadastro) return rows;
   return rows
     .filter((r) => {
       const d = whenOf(cfg, r).slice(0, 10);
+      if (!d) return true;
       return d >= from && d <= to;
     })
     .sort((a, b) => whenOf(cfg, b).localeCompare(whenOf(cfg, a)));
