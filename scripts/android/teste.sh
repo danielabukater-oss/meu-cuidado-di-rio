@@ -1,6 +1,19 @@
 #!/usr/bin/env bash
 # Android de teste com dois apps: o Cuidar+ e um "outro app de saúde". Um grava, o outro recebe.
-set -eux
+set -eu
+# No fim, dando certo ou não: por que o app fechou (se fechou) e as telas, só com dados inventados.
+fim() {
+  c=$?
+  echo "== REGISTRO DO APP"
+  adb logcat -d -b crash | tail -50 || true
+  adb logcat -d -b events | grep -E "am_(crash|anr|kill|proc_died)" | grep cuidarmais | tail -15 || true
+  adb logcat -d -s CuidarWidgets:V AppWidgetHostView:W | tail -30 || true
+  for f in tela-*.png; do
+    echo "FOTO $f $(convert "$f" -resize 540x -quality 60 jpg:- | base64 -w0)"
+  done
+  exit $c
+}
+trap fim EXIT
 CUIDAR=br.com.cuidarmais.app
 OUTRO=br.teste.outroapp
 adb install -r cuidar.apk
@@ -27,13 +40,4 @@ adb shell am force-stop $OUTRO
 adb shell am force-stop $CUIDAR
 adb shell am start -W -n "$CUIDAR/.MainActivity"
 sleep 15
-adb logcat -c
-falhou=0
-timeout 420 node scripts/android/teste-widgets.mjs || falhou=1
-set +x
-adb logcat -d -s AndroidRuntime:E CuidarWidgets:V AppWidgetHostView:W | tail -60
-# As telas (só dados inventados) também vão no registro, em tamanho pequeno.
-for f in tela-widget-*.png; do
-  echo "FOTO $f $(convert "$f" -resize 540x -quality 60 jpg:- | base64 -w0)"
-done
-exit $falhou
+timeout 420 node scripts/android/teste-widgets.mjs
