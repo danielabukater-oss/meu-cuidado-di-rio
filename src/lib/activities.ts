@@ -1,4 +1,4 @@
-// "Exercício e amigos" no mesmo princípio das consultas: marcar → aparece em Próximos →
+// Exercício, no mesmo princípio das consultas: marcar → aparece em Próximos →
 // depois de passar, registrar como foi (feito ou não, tempo, intensidade, como se sentiu).
 // O "como foi" fica na coluna `place` em JSON (sem mudar o banco); texto antigo = local.
 // Funções puras: a tela só desenha.
@@ -8,59 +8,90 @@ import { dayKey } from "@/lib/med-schedule";
 export type ActGroup = "exercicio" | "encontro";
 export type ActKind = { k: string; t: string; e: string; g: ActGroup; a: string[] };
 
-export const ACTS: ActKind[] = [
-  { k: "caminhada", t: "Caminhada", e: "🚶", g: "exercicio", a: ["caminhar", "andar"] },
+const ex = (k: string, t: string, e: string, ...a: string[]): ActKind => ({
+  k,
+  t,
+  e,
+  g: "exercicio",
+  a,
+});
+
+/** Exercícios para escolher, em grupos (o primeiro grupo aparece aberto na tela). */
+export const ACT_GROUPS: { title: string; acts: ActKind[] }[] = [
   {
-    k: "academia",
-    t: "Academia",
-    e: "🏋️",
-    g: "exercicio",
-    a: ["academia", "musculacao", "malhar", "treino", "peso"],
-  },
-  { k: "ginastica", t: "Ginástica", e: "🤸", g: "exercicio", a: ["exercicio", "alongamento"] },
-  {
-    k: "hidroginastica",
-    t: "Hidroginástica",
-    e: "🏊",
-    g: "exercicio",
-    a: ["hidro", "piscina", "natacao"],
-  },
-  { k: "pilates", t: "Pilates / Yoga", e: "🧘", g: "exercicio", a: ["pilates", "yoga", "ioga"] },
-  { k: "bicicleta", t: "Bicicleta", e: "🚴", g: "exercicio", a: ["bicicleta", "bike", "pedalar"] },
-  {
-    k: "fisioterapia",
-    t: "Fisioterapia",
-    e: "🦵",
-    g: "exercicio",
-    a: ["fisioterapia", "fisio", "reabilitacao"],
-  },
-  { k: "danca", t: "Dança", e: "💃", g: "exercicio", a: ["dancar", "baile", "forro"] },
-  { k: "cafe", t: "Café / almoço", e: "☕", g: "encontro", a: ["tomar cafe", "lanche", "almoco"] },
-  {
-    k: "jogo",
-    t: "Jogo",
-    e: "🃏",
-    g: "encontro",
-    a: ["baralho", "cartas", "bingo", "domino", "jogar"],
+    title: "Mais comuns",
+    acts: [
+      ex("caminhada", "Caminhada", "🚶", "caminhar", "andar"),
+      ex("academia", "Academia", "🏋️", "musculacao", "malhar", "treino", "peso"),
+      ex("hidroginastica", "Hidroginástica", "🏊", "hidro", "piscina"),
+      ex("alongamento", "Alongamento", "🙆", "alongar", "esticar"),
+      ex("pilates", "Pilates", "🤸‍♀️", "pilates"),
+      ex("yoga", "Yoga", "🧘", "ioga"),
+      ex("danca", "Dança", "💃", "dancar", "baile", "forro", "zumba"),
+      ex("bicicleta", "Bicicleta", "🚴", "bike", "pedalar"),
+      ex("fisioterapia", "Fisioterapia", "🦵", "fisio", "reabilitacao"),
+    ],
   },
   {
-    k: "missa",
-    t: "Missa / Culto",
-    e: "⛪",
-    g: "encontro",
-    a: ["missa", "culto", "igreja", "reza"],
+    title: "Andar, correr e pedalar",
+    acts: [
+      ex("esteira", "Esteira", "🏃‍♀️", "esteira"),
+      ex("corrida", "Corrida", "🏃", "correr", "trote"),
+      ex(
+        "ergometrica",
+        "Bicicleta parada",
+        "🚲",
+        "ergometrica",
+        "bicicleta ergometrica",
+        "spinning",
+      ),
+      ex("trilha", "Trilha", "🥾", "trilha"),
+      ex("escada", "Subir escada", "🪜", "escada"),
+    ],
   },
   {
-    k: "passeio",
-    t: "Passeio",
-    e: "🌳",
-    g: "encontro",
-    a: ["passear", "praca", "shopping", "parque"],
+    title: "Força, equilíbrio e corpo",
+    acts: [
+      ex("ginastica", "Ginástica", "🤸", "exercicio em casa", "ginastica em casa"),
+      ex("funcional", "Funcional", "💪", "treino funcional"),
+      ex("taichi", "Tai chi", "🥋", "tai chi chuan", "chi kung"),
+      ex("equilibrio", "Equilíbrio", "⚖️", "treino de equilibrio"),
+      ex(
+        "academia-ar-livre",
+        "Academia ao ar livre",
+        "🏞️",
+        "academia da praca",
+        "aparelhos da praca",
+      ),
+    ],
+  },
+  {
+    title: "Água, jogos e esportes",
+    acts: [
+      ex("natacao", "Natação", "🏊‍♂️", "nadar"),
+      ex("volei", "Vôlei", "🏐", "volei adaptado", "volley"),
+      ex("futebol", "Futebol", "⚽", "bola", "pelada"),
+      ex("tenis", "Tênis ou peteca", "🎾", "tenis", "peteca", "beach tennis", "pingue pongue"),
+      ex("bocha", "Bocha", "🎳", "malha", "boliche"),
+      ex("jardinagem", "Jardinagem", "🌱", "jardim", "horta"),
+    ],
   },
 ];
+export const ACTS: ActKind[] = ACT_GROUPS.flatMap((x) => x.acts);
 
+/** Não dá mais para escolher; os registros antigos continuam aparecendo com o nome. */
+const OLD_ACTS: ActKind[] = [
+  { k: "cafe", t: "Café / almoço", e: "☕", g: "encontro", a: [] },
+  { k: "jogo", t: "Jogo", e: "🃏", g: "encontro", a: [] },
+  { k: "missa", t: "Missa / Culto", e: "⛪", g: "encontro", a: [] },
+  { k: "passeio", t: "Passeio", e: "🌳", g: "encontro", a: [] },
+];
+
+/** Exercício da lista, antigo ou escrito pela pessoa ("Outro"). */
 export const actOf = (k: string): ActKind =>
-  ACTS.find((a) => a.k === k) ?? { k, t: k, e: "⭐", g: "encontro", a: [] };
+  ACTS.find((a) => a.k === k) ??
+  OLD_ACTS.find((a) => a.k === k) ??
+  ex(k, `${k.charAt(0).toUpperCase()}${k.slice(1)}`, "⭐");
 
 export type Activity = {
   id: string;
@@ -150,8 +181,6 @@ export const STATUS_TEXT: Record<ActStatus, string> = {
   nao_feito: "Não foi feito",
 };
 
-export type ActFilter = "tudo" | ActGroup;
-
 /** Próximos: ainda não passou e não foi registrado, do mais perto para o mais longe. */
 export const upcomingActs = (list: Activity[], now: Date) =>
   list
@@ -161,18 +190,51 @@ export const upcomingActs = (list: Activity[], now: Date) =>
 /** Passaram e ninguém disse como foi (o mais recente primeiro). */
 export const pendingActs = (list: Activity[], now: Date) =>
   list
-    .filter((a) => actStatus(a, now) === "pendente")
+    .filter((a) => actStatus(a, now) === "pendente" && actOf(a.kind).g === "exercicio")
     .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
 
-/** Histórico do período (dias, incluindo hoje), do mais novo ao mais antigo. */
-export function pastActs(list: Activity[], now: Date, days: number, f: ActFilter): Activity[] {
-  const from = new Date(now);
-  from.setHours(0, 0, 0, 0);
-  from.setDate(from.getDate() - (days - 1));
+export type PastFilter = {
+  /** "AAAA-MM-DD", as duas pontas incluídas. */
+  from: string;
+  to: string;
+  /** "*" = todos. */
+  kind?: string;
+  intensity?: string;
+};
+/** Histórico: já passou ou já foi registrado, com os filtros, do mais novo ao mais antigo. */
+export function pastActs(list: Activity[], now: Date, f: PastFilter): Activity[] {
+  const { kind = "*", intensity = "*" } = f;
   return list
-    .filter((a) => actStatus(a, now) !== "proximo" && new Date(a.starts_at) >= from)
-    .filter((a) => f === "tudo" || actOf(a.kind).g === f)
+    .filter((a) => {
+      const d = dayKey(new Date(a.starts_at));
+      return actStatus(a, now) !== "proximo" && d >= f.from && d <= f.to;
+    })
+    .filter((a) => kind === "*" || a.kind === kind)
+    .filter((a) => intensity === "*" || parseActPlace(a.place).after?.intensity === intensity)
     .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+}
+
+/** Dia → minutos feitos (0 = fez, sem dizer o tempo). Só o que foi feito. */
+export function doneDays(list: Activity[], now: Date): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const a of list) {
+    if (actStatus(a, now) !== "feito") continue;
+    const d = dayKey(new Date(a.starts_at));
+    m.set(d, (m.get(d) ?? 0) + (parseActPlace(a.place).after?.minutes ?? 0));
+  }
+  return m;
+}
+
+/** Semanas do mês (domingo a sábado); null = fora do mês. */
+export function monthWeeks(ym: string): (string | null)[][] {
+  const [y, m] = ym.split("-").map(Number) as [number, number];
+  const n = new Date(y, m, 0).getDate();
+  const cells: (string | null)[] = [
+    ...Array.from({ length: new Date(y, m - 1, 1).getDay() }, () => null),
+    ...Array.from({ length: n }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`),
+  ];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
 }
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -198,10 +260,10 @@ export function actSummary(list: Activity[], days: number, now = new Date()): st
   for (const a of done) count.set(a.kind, (count.get(a.kind) ?? 0) + 1);
   const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
   return [
-    `${plural(list.length, "atividade", "atividades")} nos últimos ${days} dias: ` +
+    `${plural(list.length, "exercício", "exercícios")} em ${plural(days, "dia", "dias")}: ` +
       [
-        `${done.length} feita${done.length === 1 ? "" : "s"}`,
-        notDone ? `${notDone} não feita${notDone === 1 ? "" : "s"}` : "",
+        `${done.length} feito${done.length === 1 ? "" : "s"}`,
+        notDone ? `${notDone} não feito${notDone === 1 ? "" : "s"}` : "",
         pend ? `${pend} sem dizer como foi` : "",
       ]
         .filter(Boolean)
@@ -209,7 +271,7 @@ export function actSummary(list: Activity[], days: number, now = new Date()): st
       ".",
     ...(ex.length
       ? [
-          `Exercício em ${plural(exDays, "dia", "dias")}` +
+          `Fez em ${plural(exDays, "dia", "dias")}` +
             (minutes ? `, ${minutes} minutos no total` : "") +
             (weeks >= 1 && minutes
               ? ` (média de ${br1(minutes / weeks)} min por semana; a OMS sugere 150).`

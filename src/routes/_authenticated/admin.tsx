@@ -528,7 +528,7 @@ const TABLE_LABEL: Record<string, string> = {
   symptom_logs: "Sintomas (Como estou)",
   vital_signs: "Medições",
   appointments: "Consultas",
-  activities: "Exercícios e encontros",
+  activities: "Exercícios",
   emergency_contacts: "Contatos da família",
   people: "Pessoas extras",
   app_logs: "Registro de ações e erros",

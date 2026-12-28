@@ -379,11 +379,11 @@ export type VoiceRoute = {
 };
 
 const ROUTE_WORDS =
-  "remedio remedios comprimido consulta consultas medico medica doutor doutora pressao glicemia glicose batimento batimentos saturacao temperatura medir medicao caminhada ginastica academia atividade exercicio familia familiar contato telefone socorro emergencia relatorio relatorios exame exames historico cadastrar cadastro adicionar marcar agendar tomei tomar perfil contraste cardiologista dentista tontura cabeca costas febre tosse pilates fisioterapia hidroginastica passeio vacina vacinas".split(
+  "remedio remedios comprimido consulta consultas medico medica doutor doutora pressao glicemia glicose batimento batimentos saturacao temperatura medir medicao caminhada ginastica academia atividade exercicio familia familiar contato telefone socorro emergencia relatorio relatorios exame exames historico cadastrar cadastro adicionar marcar agendar tomei tomar perfil contraste cardiologista dentista tontura cabeca costas febre tosse pilates fisioterapia hidroginastica yoga natacao alongamento vacina vacinas".split(
     " ",
   );
 const ACT =
-  /\b(atividade|exercicio|caminhada|caminhar|passeio|passear|ginastica|academia|musculacao|pilates|yoga|ioga|bicicleta|pedalar|fisioterapia|hidro|hidroginastica|natacao|alongamento|tomar (?:um )?cafe|cafe com|almoco com|bingo|danca|dancar|baralho|domino|jogo|missa|culto|igreja)\b/;
+  /\b(atividade|exercicio|caminhada|caminhar|esteira|corrida|correr|trilha|ginastica|funcional|tai chi|academia|musculacao|pilates|yoga|ioga|bicicleta|pedalar|fisioterapia|hidro|hidroginastica|natacao|nadar|alongamento|danca|dancar|zumba|volei|futebol|tenis|bocha|jardinagem)\b/;
 const MEASURE =
   /\b(pressao|glicemia|glicose|acucar|diabete|batimento|batimentos|coracao bat|saturacao|oxigenio|oxigenacao|temperatura|termometro|balanca|peso|pesei|pesando|medir|medi|medicao|medida)\b/;
 const DOC =
@@ -483,10 +483,10 @@ export function routeVoice(text: string): VoiceRoute | undefined {
         say: "Vamos registrar o exercício",
       };
     if (/\b(marca\w*|combina\w*|agenda\w*|vamos|vou|quero|tenho)\b/.test(t))
-      return { to: "/atividades", search: { voz: 1 }, say: "Vamos marcar a atividade" };
-    return { to: "/atividades", say: "Abrindo exercício e amigos" };
+      return { to: "/atividades", search: { voz: 1 }, say: "Vamos marcar o exercício" };
+    return { to: "/atividades", say: "Abrindo exercício" };
   }
-  if (/\b(caminhei|pedalei|malhei|dancei|nadei|me exercitei)\b/.test(t))
+  if (/\b(caminhei|corri|pedalei|malhei|dancei|nadei|me exercitei)\b/.test(t))
     return { to: "/atividades", search: { v: "fiz", voz: 1 }, say: "Vamos registrar o exercício" };
   if (/\b(historico|anotacoes|evolucao)\b/.test(t))
     return { to: "/como-estou", search: { v: "historico" }, say: "Abrindo o histórico" };
@@ -502,7 +502,7 @@ export function routeVoice(text: string): VoiceRoute | undefined {
     };
   if (/\b(familia|filh[oa]|net[oa]|contatos?|rede de apoio|ligar para)\b/.test(t))
     return { to: "/familia", say: "Abrindo a rede de apoio" };
-  if (/\b(amig[oa]s?)\b/.test(t)) return { to: "/atividades", say: "Abrindo exercício e amigos" };
+  if (/\b(amig[oa]s?)\b/.test(t)) return { to: "/atividades", say: "Abrindo exercício" };
   if (/\b(letra|ajustes?|configura\w*|perfil|contraste)\b/.test(t))
     return { to: "/configuracoes", say: "Abrindo os ajustes" };
   if (/\b(inicio|voltar|comeco|tela inicial)\b/.test(t))

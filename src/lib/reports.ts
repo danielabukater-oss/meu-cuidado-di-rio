@@ -46,7 +46,7 @@ import {
   type State,
   type VaccineRow,
 } from "@/lib/vaccines";
-import { ACTS, actOf, actStatus, actSummary, parseActPlace } from "@/lib/activities";
+import { actOf, actStatus, actSummary, parseActPlace } from "@/lib/activities";
 
 export type AreaKey = "remedios" | "como" | "consultas" | "vacinas" | "atividades" | "familia";
 
@@ -55,7 +55,7 @@ export const AREAS: { key: AreaKey; title: string; mod: AreaKey | "como" }[] = [
   { key: "como", title: "Como estou", mod: "como" },
   { key: "consultas", title: "Consultas", mod: "consultas" },
   { key: "vacinas", title: "Vacinas", mod: "vacinas" },
-  { key: "atividades", title: "Exercício e amigos", mod: "atividades" },
+  { key: "atividades", title: "Exercício", mod: "atividades" },
   { key: "familia", title: "Família", mod: "familia" },
 ];
 
@@ -925,12 +925,8 @@ export type ActivityRep = {
   place?: string | null;
 };
 
-export const ACTIVITY_LABEL: Record<string, string> = Object.fromEntries(
-  ACTS.map((a) => [a.k, a.t]),
-);
-
 /**
- * Relatório de Exercício e amigos: o que foi marcado no período, o que foi feito, minutos,
+ * Relatório de Exercício: o que foi marcado no período, o que foi feito, minutos,
  * intensidade e como a pessoa se sentiu (mesmo resumo da aba Histórico).
  */
 export function activitiesReport(acts: ActivityRep[], days: number, now = new Date()): Report {
@@ -954,7 +950,7 @@ export function activitiesReport(acts: ActivityRep[], days: number, now = new Da
     return [
       fmtDate(a.starts_at),
       fmtTime(a.starts_at),
-      ACTIVITY_LABEL[a.kind] ?? a.kind,
+      actOf(a.kind).t,
       ACT_STATUS[actStatus(a, now)],
       af?.minutes ?? "",
       af?.intensity ?? "",
@@ -965,15 +961,20 @@ export function activitiesReport(acts: ActivityRep[], days: number, now = new Da
     ];
   });
   const summary = actSummary(withId, days, now);
+  const afterOf = (a: ActivityRep) => parseActPlace(a.place).after;
+  const hour = (a: ActivityRep) => new Date(a.starts_at).getHours();
+  const n = (f: (a: ActivityRep) => boolean) => done.filter(f).length;
+  const anyIntensity = done.some((a) => afterOf(a)?.intensity);
   return {
     area: "atividades",
-    title: "Relatório de exercício e amigos",
+    title: "Relatório de exercício",
     period: periodText(days, now),
     summary: summary.length ? summary : ["Nada marcado no período."],
     charts: [
       {
         title: "Minutos de exercício",
         time: true,
+        open: true,
         unit: "min",
         items: bucketize(
           done
@@ -988,7 +989,7 @@ export function activitiesReport(acts: ActivityRep[], days: number, now = new Da
         ),
       },
       {
-        title: "Atividades feitas",
+        title: "Vezes que fez",
         time: true,
         items: bucketize(
           done.map((a) => ({ at: new Date(a.starts_at), value: 1 })),
@@ -998,9 +999,42 @@ export function activitiesReport(acts: ActivityRep[], days: number, now = new Da
         ),
       },
       {
-        title: "Feitas por tipo",
-        items: [...byKind.entries()].map(([k, n]) => ({ label: ACTIVITY_LABEL[k] ?? k, value: n })),
+        title: "Por exercício",
+        items: [...byKind.entries()].map(([k, n]) => ({ label: actOf(k).t, value: n })),
       },
+      ...(anyIntensity
+        ? [
+            {
+              title: "Intensidade",
+              keep: true,
+              items: (["leve", "moderada", "forte"] as const).map((i) => ({
+                label: { leve: "Leve", moderada: "Médio", forte: "Forte" }[i],
+                value: n((a) => afterOf(a)?.intensity === i),
+              })),
+            },
+          ]
+        : []),
+      ...(done.length
+        ? [
+            {
+              title: "Dias da semana",
+              time: true,
+              items: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((label, i) => ({
+                label,
+                value: n((a) => new Date(a.starts_at).getDay() === i),
+              })),
+            },
+            {
+              title: "Parte do dia",
+              keep: true,
+              items: [
+                { label: "Manhã", value: n((a) => hour(a) < 12) },
+                { label: "Tarde", value: n((a) => hour(a) >= 12 && hour(a) < 18) },
+                { label: "Noite", value: n((a) => hour(a) >= 18) },
+              ],
+            },
+          ]
+        : []),
       ...(feel.size
         ? [
             {
@@ -1012,12 +1046,12 @@ export function activitiesReport(acts: ActivityRep[], days: number, now = new Da
     ],
     sheets: [
       {
-        name: "Atividades",
+        name: "Exercícios",
         rows: [
           [
             "Dia",
             "Hora",
-            "Atividade",
+            "Exercício",
             "Situação",
             "Minutos",
             "Intensidade",
@@ -1032,9 +1066,16 @@ export function activitiesReport(acts: ActivityRep[], days: number, now = new Da
     ],
     tables: [
       {
-        heading: "Atividades",
-        head: ["Dia", "Atividade", "Situação", "Min", "Como se sentiu"],
-        rows: rows.map((r) => [r[0] ?? "", r[2] ?? "", r[3] ?? "", r[4] ?? "", r[6] ?? ""]),
+        heading: "Exercícios",
+        head: ["Dia", "Exercício", "Situação", "Min", "Intensidade", "Como se sentiu"],
+        rows: rows.map((r) => [
+          r[0] ?? "",
+          r[2] ?? "",
+          r[3] ?? "",
+          r[4] ?? "",
+          r[5] ?? "",
+          r[6] ?? "",
+        ]),
       },
     ],
   };

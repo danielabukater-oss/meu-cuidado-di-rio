@@ -111,7 +111,7 @@ describe("relatórios", () => {
       30,
       NOW,
     );
-    expect(a.summary.join(" ")).toContain("1 feita, 1 sem dizer como foi");
+    expect(a.summary.join(" ")).toContain("1 feito, 1 sem dizer como foi");
     expect(a.summary.join(" ")).toContain("30 minutos no total");
     expect(a.summary.join(" ")).toContain("Caminhada (1)");
     expect(a.sheets[0]?.rows[0]).toContain("Minutos");

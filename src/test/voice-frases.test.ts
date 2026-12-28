@@ -164,7 +164,7 @@ tabela("atividades", (t) => parseChoice(t, ATIV), [
   ["vou fazer uma caminhda", "caminhada"],
   ["quero andar um pouco", "caminhada"],
   ["hidroginastica", "hidroginastica"],
-  ["jogar baralho", "jogo"],
+  ["vou nadar na piscina do clube", "natacao"],
 ]);
 
 const destino = (t: string) => {
@@ -182,7 +182,7 @@ tabela("pedidos em qualquer tela", destino, [
   ["eu tomei o ivermectina", "/remedios:hoje+voz"],
   ["ivermec", "/remedios:hoje+voz"],
   ["eu tomo ivermectina", "/remedios:novo+voz"],
-  ["quero tomar café com a minha amiga amanhã", "/atividades+voz"],
+  ["quero fazer yoga com a minha amiga amanhã", "/atividades+voz"],
   ["marca uma consuta com o cardiologista", "/consultas:nova+voz"],
   ["preciso marcar médico", "/consultas:nova+voz"],
   ["quando é minha consulta", "/consultas"],

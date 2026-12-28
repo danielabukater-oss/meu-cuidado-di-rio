@@ -3,6 +3,7 @@
 // Funções puras: a tela só desenha e chama o banco.
 
 import { dayKey } from "@/lib/med-schedule";
+import { actOf } from "@/lib/activities";
 import { doctorKey } from "@/lib/appointments";
 
 export type RecKind =
@@ -50,7 +51,7 @@ export const REC_KINDS: RecConfig[] = [
     col2: "due_on",
     dayOnly: true,
   },
-  { k: "exercicios", label: "Exercício e amigos", table: "activities", col: "starts_at" },
+  { k: "exercicios", label: "Exercício", table: "activities", col: "starts_at" },
   {
     k: "remedios",
     label: "Remédios cadastrados",
@@ -87,16 +88,6 @@ const VITAL: Record<string, string> = {
   peso: "Peso",
   passos: "Passos",
   sono: "Sono",
-};
-const ACT: Record<string, string> = {
-  caminhada: "Caminhada",
-  ginastica: "Ginástica",
-  hidroginastica: "Hidroginástica",
-  danca: "Dança",
-  cafe: "Café",
-  jogo: "Jogo",
-  missa: "Missa / Culto",
-  passeio: "Passeio",
 };
 const DOSE: Record<string, string> = {
   taken: "tomou",
@@ -140,9 +131,7 @@ export function describe(k: RecKind, r: Rec, medName: (id: string) => string): s
     case "consultas":
       return `Consulta: ${str(r["doctor"])}${r["specialty"] ? ` — ${str(r["specialty"])}` : ""}`;
     case "exercicios":
-      return `${ACT[str(r["kind"])] ?? str(r["kind"])}${
-        r["friend_name"] ? ` com ${str(r["friend_name"])}` : ""
-      }`;
+      return `${actOf(str(r["kind"])).t}${r["friend_name"] ? ` com ${str(r["friend_name"])}` : ""}`;
     case "vacinas":
       return `${str(r["name"])}${r["dose"] ? `, ${str(r["dose"]).toLowerCase()}` : ""} — ${
         VAC[str(r["status"])] ?? str(r["status"])

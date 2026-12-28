@@ -100,3 +100,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 ## Relatório de vacinas
 
 - É para o médico: caderneta inteira até hoje, com "Tomou", "Não tomou" e "Sem anotação". Sem anotação nunca vira "não tomou". O período vale só para as doses do período e os valores.
+
+## Exercício
+
+- Só exercício (sem encontros). Lista em `ACT_GROUPS` (`src/lib/activities.ts`); café, missa, jogo e passeio ficam em `OLD_ACTS` só para mostrar registros antigos. "Outro" grava o nome escrito em `kind`.

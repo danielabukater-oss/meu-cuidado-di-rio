@@ -152,7 +152,7 @@ describe("Navegação simples", () => {
       ["/remedios", "Remédios", "Partes de Remédios", ["Agenda", "Meus remédios", "Histórico"]],
       ["/como-estou", "Como estou", "Partes de Como estou", ["Registrar", "Sintomas", "Evolução"]],
       ["/consultas", "Consultas", "Partes de Consultas", ["Próximas", "Agendar", "Histórico"]],
-      ["/atividades", "Exercício", "Partes de Exercício", ["Meta", "Registrar", "Histórico"]],
+      ["/atividades", "Exercício", "Partes de Exercício", ["Próximos", "Registrar", "Histórico"]],
       [
         "/relatorios",
         "Relatórios",
@@ -226,21 +226,21 @@ describe("Relatórios", () => {
 });
 
 describe("Exercício e Rede de Apoio", () => {
-  it("Meta, Registrar e Histórico; Rede de Apoio abre no Perfil", async () => {
+  it("Próximos, Registrar e Histórico; Rede de Apoio abre no Perfil", async () => {
     await open("/atividades");
-    await screen.findByRole("link", { name: "Meta", current: "page" }, { timeout: 5000 });
-    expect(screen.getByRole("heading", { name: "Exercício e amigos" })).toBeTruthy();
+    await screen.findByRole("link", { name: "Próximos", current: "page" }, { timeout: 5000 });
+    expect(screen.getByRole("heading", { name: "Exercício" })).toBeTruthy();
     cleanup();
 
     await open("/atividades?v=historico");
-    await screen.findByRole("group", { name: "Período" }, { timeout: 5000 });
-    expect(screen.getByRole("group", { name: "O que mostrar" })).toBeTruthy();
+    await screen.findByRole("combobox", { name: "Período" }, { timeout: 5000 });
+    expect(screen.getByRole("combobox", { name: "Intensidade" })).toBeTruthy();
     cleanup();
 
     await open("/atividades?v=marcar");
     await screen.findByRole("button", { name: /Já fiz: registrar agora/ }, { timeout: 5000 });
     expect(screen.getByRole("link", { name: "Registrar", current: "page" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Marcar exercício ou encontro/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Marcar exercício/ }));
     expect(await screen.findByRole("button", { name: /Caminhada/ })).toBeTruthy();
     cleanup();
 

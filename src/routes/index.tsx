@@ -70,7 +70,7 @@ function Landing() {
         <Feature
           mod="atividades"
           icon={<Footprints aria-hidden />}
-          text="Caminhadas e encontros com amigos"
+          text="Caminhada, academia, yoga e mais"
         />
         <Feature mod="sos" icon={<Siren aria-hidden />} text="Pedido de ajuda com localização" />
       </section>

@@ -24,7 +24,7 @@ import { ChoiceFold, FilterBy, PeriodFold } from "@/components/report-filters";
 import { doctorKey, fmtMoney } from "@/lib/appointments";
 import { doctorChips, filterDoctors, specialtyGroups } from "@/lib/appt-history";
 import type { Doctor } from "@/lib/doctors";
-import { ACTS, actOf } from "@/lib/activities";
+import { actOf, parseActPlace } from "@/lib/activities";
 import { spanDays } from "@/lib/report-period";
 import type { Appt } from "@/lib/appointments";
 import type { VaccineRow } from "@/lib/vaccines";
@@ -238,58 +238,60 @@ function VaccinesArea({
   );
 }
 
-type ActFocus = "tipo" | "atividade";
+type ActFocus = "atividade" | "intensidade";
 
 function ActsArea({ days, until, extra }: { days: number; until?: string | undefined } & Extra) {
   const q = useList<ActivityRep & { id: string }>("activities", { order: "starts_at" });
   const [focus, setFocus] = useState<ActFocus[]>([]);
-  const [groups, setGroups] = useState<string[]>([]);
   const [kinds, setKinds] = useState<string[]>([]);
-  const list = (q.data ?? []).filter(
+  const [ints, setInts] = useState<string[]>([]);
+  const raw = q.data ?? [];
+  const list = raw.filter(
     (a) =>
-      (!groups.length || groups.includes(actOf(a.kind).g)) &&
-      (!kinds.length || kinds.includes(a.kind)),
+      (!kinds.length || kinds.includes(a.kind)) &&
+      (!ints.length || ints.includes(parseActPlace(a.place).after?.intensity ?? "")),
   );
   const filters = (
-    <>
-      <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
-        {extra}
-        <FilterBy<ActFocus>
-          options={[
-            { key: "tipo", label: "Exercício ou encontro" },
-            { key: "atividade", label: "Atividade" },
-          ]}
-          active={focus}
-          onChange={(next, removed) => {
-            setFocus(next);
-            if (removed === "tipo") setGroups([]);
-            if (removed === "atividade") setKinds([]);
-          }}
+    <section className="space-y-2 rounded-2xl border-2 bg-card p-3" aria-label="Filtros">
+      {extra}
+      <FilterBy<ActFocus>
+        options={[
+          { key: "atividade", label: "Exercício" },
+          { key: "intensidade", label: "Intensidade" },
+        ]}
+        active={focus}
+        onChange={(next, removed) => {
+          setFocus(next);
+          if (removed === "atividade") setKinds([]);
+          if (removed === "intensidade") setInts([]);
+        }}
+      />
+      {focus.includes("atividade") ? (
+        <ChoiceFold
+          title="Exercício"
+          all="Todos"
+          options={[...new Set(raw.map((a) => a.kind))].map((k) => ({
+            value: k,
+            label: `${actOf(k).e} ${actOf(k).t}`,
+          }))}
+          value={kinds}
+          onChange={setKinds}
         />
-        {focus.includes("tipo") ? (
-          <ChoiceFold
-            title="Exercício ou encontro"
-            all="Os dois"
-            multiple={false}
-            options={[
-              { value: "exercicio", label: "Exercício" },
-              { value: "encontro", label: "Encontros" },
-            ]}
-            value={groups}
-            onChange={setGroups}
-          />
-        ) : null}
-        {focus.includes("atividade") ? (
-          <ChoiceFold
-            title="Atividade"
-            all="Todas"
-            options={ACTS.map((x) => ({ value: x.k, label: `${x.e} ${x.t}` }))}
-            value={kinds}
-            onChange={setKinds}
-          />
-        ) : null}
-      </section>
-    </>
+      ) : null}
+      {focus.includes("intensidade") ? (
+        <ChoiceFold
+          title="Intensidade"
+          all="Todas"
+          options={[
+            { value: "leve", label: "Leve" },
+            { value: "moderada", label: "Médio" },
+            { value: "forte", label: "Forte" },
+          ]}
+          value={ints}
+          onChange={setInts}
+        />
+      ) : null}
+    </section>
   );
   return (
     <DataState q={q}>

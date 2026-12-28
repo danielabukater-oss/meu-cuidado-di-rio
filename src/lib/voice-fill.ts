@@ -675,7 +675,7 @@ export function fillContact(text: string, relations: Option[]): Filled {
   return out;
 }
 
-// ---------- Exercício e amigos ----------
+// ---------- Exercício ----------
 
 export function fillActivity(text: string, acts: Option[], now: Date): Filled {
   const out: Filled = {};
@@ -722,7 +722,8 @@ export function fillDone(
     .replace(/\bpedalei\b/g, "bicicleta")
     .replace(/\b(malhei|musculacao)\b/g, "academia")
     .replace(/\bdancei\b/g, "danca")
-    .replace(/\bnadei\b/g, "natacao");
+    .replace(/\bnadei\b/g, "natacao")
+    .replace(/\bcorri\b/g, "corrida");
   const a = parseChoice(t, acts);
   if (a) out["act"] = a;
   const m = parseMinutes(text);

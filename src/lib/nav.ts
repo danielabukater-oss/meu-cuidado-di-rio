@@ -123,7 +123,11 @@ export const NAV: L1Item[] = [
     mod: "atividades",
     part: "atividades",
     sub: [
-      { key: "meta", label: "Meta", target: { to: "/atividades", search: { v: "proximos" } } },
+      {
+        key: "proximos",
+        label: "Próximos",
+        target: { to: "/atividades", search: { v: "proximos" } },
+      },
       {
         key: "registrar",
         label: "Registrar",
@@ -218,11 +222,11 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
       return {
         l1: "atividades",
         l2:
-          v === "marcar" || v === "registrar"
+          v === "marcar" || v === "registrar" || v === "fiz"
             ? "registrar"
             : v === "historico"
               ? "historico"
-              : "meta",
+              : "proximos",
       };
     case "/relatorios":
       return { l1: "relatorios", l2: reportType(search) };

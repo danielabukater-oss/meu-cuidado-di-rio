@@ -17,7 +17,7 @@ describe("navegação em 2 níveis", () => {
       Remédios: ["Agenda", "Meus remédios", "Histórico"],
       "Como estou": ["Registrar", "Sintomas", "Evolução"],
       Consultas: ["Próximas", "Agendar", "Histórico"],
-      Exercício: ["Meta", "Registrar", "Histórico"],
+      Exercício: ["Próximos", "Registrar", "Histórico"],
       Relatórios: ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício"],
       Vacinas: ["Agendar", "Registrar", "Histórico"],
     });
@@ -37,7 +37,7 @@ describe("navegação em 2 níveis", () => {
       l1: "consultas",
       l2: "historico",
     });
-    expect(resolveNav("/atividades", {})).toEqual({ l1: "atividades", l2: "meta" });
+    expect(resolveNav("/atividades", {})).toEqual({ l1: "atividades", l2: "proximos" });
     expect(resolveNav("/relatorios", { v: "adesao" })).toEqual({
       l1: "relatorios",
       l2: "remedios",

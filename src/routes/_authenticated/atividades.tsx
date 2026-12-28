@@ -16,15 +16,19 @@ import {
   MessageCircle,
   Mic,
   NotebookPen,
-  Plus,
   Trash2,
   X,
 } from "lucide-react";
 import { BigButton, ErrorBox, Field, Screen, Success, bigBtn } from "@/components/big-ui";
 import { EasyDate } from "@/components/easy-date";
 import { DataState } from "@/components/data-state";
+import { DayMap } from "@/components/day-map";
+import { Pick } from "@/components/day-rows";
+import { ChartCard } from "@/components/area-report";
+import { plusDays, quickPast } from "@/lib/easy-date";
+import { activitiesReport } from "@/lib/reports";
+import { spanDays } from "@/lib/report-period";
 import { EasyTime } from "@/components/easy-time";
-import { PeriodBar } from "@/components/health-history-ui";
 import { More, useFirst } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import {
@@ -43,7 +47,10 @@ import { buildIcs, downloadIcs, whatsappLink } from "@/lib/phone-links";
 import { profileQuery } from "@/lib/profile";
 import {
   ACTS,
+  ACT_GROUPS,
   FEELINGS,
+  doneDays,
+  monthWeeks,
   MINUTES,
   RED_FLAGS,
   STATUS_ICON,
@@ -60,7 +67,6 @@ import {
   serializeActPlace,
   upcomingActs,
   type ActAfter,
-  type ActFilter,
   type Activity,
   type Intensity,
 } from "@/lib/activities";
@@ -72,12 +78,17 @@ export const Route = createFileRoute("/_authenticated/atividades")({
     id: z.string().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
     voz: z.number().optional(),
+    /** 1 = já abre o formulário de marcar. */
+    nova: z.number().optional(),
   }),
-  head: () => ({ meta: [{ title: "Exercício e amigos — Cuidar+" }] }),
+  head: () => ({ meta: [{ title: "Exercício — Cuidar+" }] }),
   component: Atividades,
 });
 
-const TITLE = "Exercício e amigos";
+const TITLE = "Exercício";
+// Cores diferentes: rosa = marcar para depois; verde = já fez (azul é o da voz).
+const MARCAR = `${bigBtn("primary")} mod-solid !min-h-16 !text-xl`;
+const FIZ = `${bigBtn("secondary")} !min-h-16 !text-xl`;
 // Opções para a voz.
 const ACT_OPTIONS = ACTS.map((x) => ({ value: x.k, label: x.t, aliases: x.a }));
 const INTENSITY_OPTIONS = [
@@ -109,7 +120,7 @@ const fmtWhen = (iso: string) =>
   });
 
 function Atividades() {
-  const { voz, v, id } = Route.useSearch();
+  const { voz, v, id, nova } = Route.useSearch();
   // O relatório fica na área Relatórios (barra de baixo); links antigos vão para lá.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "atividades" }} replace />;
   if (v === "registrar" && id) return <ComoFoiScreen id={id} />;
@@ -120,7 +131,7 @@ function Atividades() {
       {tab === "historico" ? (
         <Historico />
       ) : tab === "marcar" ? (
-        <MarcarTab key={voz} voz={!!voz} fiz={v === "fiz"} />
+        <MarcarTab key={`${voz}${v}${nova}`} voz={!!voz} fiz={v === "fiz"} nova={!!nova} />
       ) : (
         <Proximos />
       )}
@@ -243,7 +254,7 @@ function InviteFriend({ a }: { a: Activity }) {
   };
   return (
     <Fold
-      title="Convidar um amigo (se quiser)"
+      title="Chamar alguém para ir junto (se quiser)"
       sub={a.friend_name ? `Convidado: ${a.friend_name}` : "Pelo WhatsApp"}
       open={open}
       onToggle={() => setOpen(!open)}
@@ -291,13 +302,14 @@ function Proximos() {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="space-y-4">
-      <Link
-        to="/atividades"
-        search={{ v: "marcar" }}
-        className={`${bigBtn("primary")} min-h-16 text-xl`}
-      >
-        <Plus aria-hidden /> Marcar exercício ou encontro
-      </Link>
+      <div className="grid gap-2">
+        <Link to="/atividades" search={{ v: "marcar", nova: 1 }} className={MARCAR}>
+          <CalendarPlus aria-hidden /> Marcar exercício
+        </Link>
+        <Link to="/atividades" search={{ v: "fiz" }} className={FIZ}>
+          <Check aria-hidden /> Já fiz: registrar agora
+        </Link>
+      </div>
       <DataState q={q}>
         <div className="space-y-3">
           {pend.length ? (
@@ -306,7 +318,7 @@ function Proximos() {
               search={{ v: "marcar" }}
               className="block rounded-xl border-2 border-yellow-500 bg-yellow-50 p-3 text-lg"
             >
-              ⏳ <b>{pend.length}</b> atividade(s) já passaram. Toque para dizer como foi.
+              ⏳ <b>{pend.length}</b> exercício(s) já passaram. Toque para dizer como foi.
             </Link>
           ) : null}
           {list.length ? (
@@ -379,17 +391,17 @@ function Proximos() {
 
 // ---------- Marcar (como "Registrar consulta"): marcar, falar, já fiz e escolher da lista ----------
 
-function MarcarTab({ voz, fiz }: { voz: boolean; fiz: boolean }) {
+function MarcarTab({ voz, fiz, nova }: { voz: boolean; fiz: boolean; nova: boolean }) {
   const q = useList<Activity>("activities", { order: "starts_at", ascending: true, all: true });
-  const [mode, setMode] = useState<null | "form" | "voz" | "fiz">(fiz ? "fiz" : voz ? "voz" : null);
+  const [mode, setMode] = useState<null | "form" | "voz" | "fiz">(
+    fiz ? "fiz" : voz ? "voz" : nova ? "form" : null,
+  );
   useVoiceHere(mode ? null : { to: "/atividades", open: () => setMode("voz") });
   const [openPend, setOpenPend] = useState(true);
   const [openNext, setOpenNext] = useState(false);
   const now = new Date();
   const pend = pendingActs(q.data ?? [], now);
   const next = upcomingActs(q.data ?? [], now);
-  const big = (on: boolean) =>
-    `press flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl border-2 px-4 text-xl font-bold [&_svg]:size-7 ${on ? "mod-solid mod-edge" : "bg-card"}`;
   const toggle = (m: "form" | "voz" | "fiz") => setMode(mode === m ? null : m);
   return (
     <div className="space-y-3">
@@ -397,10 +409,10 @@ function MarcarTab({ voz, fiz }: { voz: boolean; fiz: boolean }) {
         <button
           type="button"
           aria-expanded={mode === "form"}
-          className={big(mode === "form")}
+          className={MARCAR}
           onClick={() => toggle("form")}
         >
-          <CalendarPlus aria-hidden /> Marcar exercício ou encontro
+          <CalendarPlus aria-hidden /> Marcar exercício
         </button>
       ) : null}
       {mode === "form" ? (
@@ -411,7 +423,7 @@ function MarcarTab({ voz, fiz }: { voz: boolean; fiz: boolean }) {
         <button
           type="button"
           aria-expanded={mode === "fiz"}
-          className={big(mode === "fiz")}
+          className={FIZ}
           onClick={() => toggle("fiz")}
         >
           <Check aria-hidden /> Já fiz: registrar agora
@@ -426,7 +438,7 @@ function MarcarTab({ voz, fiz }: { voz: boolean; fiz: boolean }) {
       {mode ? null : (
         <DataState q={q}>
           <div className="space-y-3">
-            <h2 className="pt-2 text-xl font-bold">Ou escolha uma atividade marcada</h2>
+            <h2 className="pt-2 text-xl font-bold">Ou escolha um exercício marcado</h2>
             {pend.length ? (
               <Fold
                 title={`⏳ Falta dizer como foi (${pend.length})`}
@@ -488,20 +500,18 @@ function PickRow({ a }: { a: Activity }) {
   );
 }
 
-/** As 6 mais comuns à vista; o resto abre com um toque. */
+/** Os mais comuns à vista; os outros em grupos fechados, e "Outro" para escrever. */
 function ActPick({ value, onPick }: { value: string | null; onPick: (k: string) => void }) {
-  const [all, setAll] = useState(false);
-  const main = ["caminhada", "ginastica", "fisioterapia", "cafe", "missa", "passeio"];
-  const shown = ACTS.filter((x) => all || main.includes(x.k) || x.k === value);
-  return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(5rem,1fr))] gap-2">
-      {shown.map((x) => (
+  const own = !!value && !ACTS.some((x) => x.k === value);
+  const tiles = (list: typeof ACTS) => (
+    <div className="grid grid-cols-3 gap-2 letrao:grid-cols-2">
+      {list.map((x) => (
         <button
           key={x.k}
           type="button"
           aria-pressed={value === x.k}
           onClick={() => onPick(x.k)}
-          className={`press flex min-h-16 flex-col items-center justify-center rounded-2xl border-2 px-0.5 py-1 text-[0.85rem] font-bold leading-tight ${value === x.k ? "mod-solid mod-edge" : "bg-card"}`}
+          className={`press flex min-h-16 min-w-0 flex-col items-center justify-center rounded-2xl border-2 px-0.5 py-1 font-bold leading-tight ${x.t.length > 9 ? "text-[0.72rem] tracking-tight" : "text-[0.85rem]"} ${value === x.k ? "mod-solid mod-edge" : "bg-card"}`}
         >
           <span className="text-2xl" aria-hidden>
             {x.e}
@@ -509,15 +519,33 @@ function ActPick({ value, onPick }: { value: string | null; onPick: (k: string) 
           {x.t}
         </button>
       ))}
-      {all ? null : (
-        <button
-          type="button"
-          onClick={() => setAll(true)}
-          className="press col-span-full min-h-12 rounded-2xl border-2 border-dashed text-base font-bold"
-        >
-          Outras atividades
-        </button>
-      )}
+    </div>
+  );
+  const [main, ...rest] = ACT_GROUPS;
+  return (
+    <div className="space-y-2">
+      {main ? tiles(main.acts) : null}
+      {rest.map((g) => {
+        const on = g.acts.find((x) => x.k === value);
+        return (
+          <More
+            key={g.title}
+            title={g.title}
+            sub={on ? `✓ ${on.t}` : g.acts.map((x) => x.t).join(", ")}
+          >
+            {tiles(g.acts)}
+          </More>
+        );
+      })}
+      <More title="Outro exercício" sub={own ? `✓ ${value}` : "Escrever o nome"}>
+        <Field
+          id="act-outro-nome"
+          label="Qual exercício?"
+          maxLength={40}
+          value={own ? (value ?? "") : ""}
+          onChange={(e) => onPick(e.target.value)}
+        />
+      </More>
     </div>
   );
 }
@@ -547,21 +575,22 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
     return t;
   };
   const salvar = async (): Promise<string | undefined> => {
-    if (!act) return fail("Escolha o que vai fazer.");
+    const name = act?.trim();
+    if (!name) return fail("Escolha o que vai fazer.");
     if (!time) return fail("Escolha o horário.");
     const starts = new Date(`${day}T${time}`);
     if (starts.getTime() < Date.now() - 3600000)
       return fail("Esse horário já passou. Para algo que já fez, use “Já fiz: registrar agora”.");
     const a: Activity = {
       id: crypto.randomUUID(),
-      kind: act,
+      kind: name,
       starts_at: starts.toISOString(),
       place: place.trim() || null,
     };
     setErr(null);
     try {
       await upsert.mutateAsync({ onConflict: "id", rows: [{ ...a }] });
-      void logEvent("info", "Ação: atividade marcada", { extra: { atividade: act } });
+      void logEvent("info", "Ação: atividade marcada", { extra: { atividade: name } });
       setSaved(a);
     } catch {
       return fail("Não consegui salvar. Confira a internet e tente de novo.");
@@ -575,7 +604,7 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
       label: "O que",
       words: ["atividade"],
       kind: "choice",
-      ask: "O que vamos fazer? Por exemplo: caminhada, academia ou café.",
+      ask: "O que vamos fazer? Por exemplo: caminhada, academia ou yoga.",
       options: ACT_OPTIONS,
     },
     {
@@ -654,7 +683,7 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
     <div className="space-y-3 rounded-2xl border-2 mod-edge p-3">
       {wizard ? (
         <VoiceWizard
-          title="Marcar atividade"
+          title="Marcar exercício"
           example="caminhada amanhã às sete da manhã no parque."
           steps={steps}
           extract={(t) => fillActivity(t, ACT_OPTIONS, new Date())}
@@ -735,7 +764,7 @@ function ComoFoiScreen({ id }: { id: string }) {
   return (
     <Screen title={TITLE} back mod="atividades" icon={Footprints}>
       <DataState q={q}>
-        {a ? <ComoFoiForm a={a} /> : <p className="text-xl">Atividade não encontrada.</p>}
+        {a ? <ComoFoiForm a={a} /> : <p className="text-xl">Exercício não encontrado.</p>}
       </DataState>
     </Screen>
   );
@@ -766,6 +795,15 @@ function ComoFoiForm({
   const [notes, setNotes] = useState(af?.notes ?? "");
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
+  const today = dayKey(new Date());
+  const old = a ? new Date(a.starts_at) : null;
+  const oldDay = old ? dayKey(old) : today;
+  // Marcado para depois e já fez: vale hoje.
+  const [day, setDay] = useState(oldDay > today ? today : oldDay);
+  const oldTime = old
+    ? `${String(old.getHours()).padStart(2, "0")}:${String(old.getMinutes()).padStart(2, "0")}`
+    : "";
+  const [time, setTime] = useState(oldDay > today ? "" : oldTime);
   const flags = feel.filter((f) => RED_FLAGS.includes(f));
   const k = kind ? actOf(kind) : null;
 
@@ -775,8 +813,14 @@ function ComoFoiForm({
     return t;
   };
   const salvar = async (): Promise<string | undefined> => {
-    if (!kind) return fail("Escolha o que foi feito.");
+    const name = kind?.trim();
+    if (!name) return fail("Escolha o que foi feito.");
     if (done === undefined) return fail("Responda se foi feito: Sim ou Não.");
+    if (!day) return fail("Diga o dia.");
+    if (done && day > today) return fail("Esse dia ainda não chegou.");
+    // Sem hora: agora (hoje) ou meio-dia (outro dia).
+    const at = day === today && !time ? new Date() : new Date(`${day}T${time || "12:00"}`);
+    const starts_at = !done && a ? a.starts_at : (at > new Date() ? new Date() : at).toISOString();
     const mins = minutes ?? (other ? Number(other.replace(/\D/g, "")) || 0 : 0);
     const after: ActAfter = {
       done,
@@ -789,21 +833,21 @@ function ComoFoiForm({
     const place = serializeActPlace({ place: prev.place, after });
     setErr(null);
     try {
-      if (a) await save.mutateAsync({ id: a.id, kind, place });
+      if (a) await save.mutateAsync({ id: a.id, kind: name, place, starts_at });
       else
         await upsert.mutateAsync({
           onConflict: "id",
           rows: [
             {
               id: crypto.randomUUID(),
-              kind,
-              starts_at: new Date(Date.now() - 2 * 3600000).toISOString(),
+              kind: name,
+              starts_at,
               place,
             },
           ],
         });
       void logEvent("info", "Ação: atividade registrada", {
-        extra: { atividade: kind, feito: String(done) },
+        extra: { atividade: name, feito: String(done) },
       });
       setOk(true);
     } catch {
@@ -923,6 +967,7 @@ function ComoFoiForm({
             const { act, ...rest } = fillDone(t, ACT_OPTIONS, INTENSITY_OPTIONS, FEEL_OPTIONS);
             const no = /\bnao (fiz|fui|deu|consegui|foi)\b/.test(normalize(t));
             const yes = /\b(fiz|fui|consegui)\b/.test(normalize(t));
+            if (!a && /\bontem\b/.test(normalize(t))) setDay(plusDays(today, -1));
             return {
               ...(no || yes ? { done: !no } : {}),
               ...(no ? {} : rest),
@@ -958,6 +1003,15 @@ function ComoFoiForm({
       ) : null}
       {done ? (
         <>
+          <EasyDate
+            id="act-dia"
+            label="Que dia foi?"
+            side="past"
+            quick={quickPast(today)}
+            max={today}
+            value={day}
+            onChange={setDay}
+          />
           <fieldset className="space-y-2">
             <legend className="text-xl font-bold">Quanto tempo?</legend>
             <div className="grid grid-cols-3 gap-2 letrao:grid-cols-2">
@@ -1004,6 +1058,9 @@ function ComoFoiForm({
               ))}
             </div>
           </fieldset>
+          <More title="Que horas foi" sub={time ? time.replace(":", "h") : "Se quiser"}>
+            <EasyTime value={time} onChange={setTime} />
+          </More>
         </>
       ) : null}
       <More
@@ -1064,59 +1121,123 @@ function ComoFoiForm({
 function Historico() {
   const q = useList<Activity>("activities", { order: "starts_at", all: true });
   const { remove } = useSave("activities");
-  const [days, setDays] = useState(30);
-  const [f, setF] = useState<ActFilter>("tudo");
-  const [open, setOpen] = useState<string | null>(null);
   const now = new Date();
-  const list = pastActs(q.data ?? [], now, days, f);
+  const today = dayKey(now);
+  const [range, setRange] = useState("30");
+  const [dates, setDates] = useState({ from: plusDays(today, -29), to: today });
+  const [kind, setKind] = useState("*");
+  const [intensity, setIntensity] = useState("*");
+  const [open, setOpen] = useState<string | null>(null);
+  const { from, to } =
+    range === "datas" ? dates : { from: plusDays(today, 1 - Number(range)), to: today };
+  const days = spanDays(from, to);
+  const all = pastActs(q.data ?? [], now, { from, to });
+  const kinds = [...new Set(all.map((a) => a.kind))].sort((a, b) =>
+    actOf(a).t.localeCompare(actOf(b).t, "pt-BR"),
+  );
+  const only = kinds.includes(kind) ? kind : "*";
+  const list = pastActs(all, now, { from, to, kind: only, intensity });
   const [first, more] = useFirst(list, 5);
+  const report = activitiesReport(list, days, to < today ? new Date(`${to}T23:59:59`) : now);
   const summary = actSummary(list, days, now);
+  const done = doneDays(list, now);
+  const minutes = [...done.values()].reduce((x, y) => x + y, 0);
+  const times = list.filter((a) => actStatus(a, now) === "feito").length;
+  const big = (n: string, label: string) => (
+    <div className="rounded-xl border-2 bg-card p-2 text-center">
+      <dd className="text-2xl font-bold">{n}</dd>
+      <dt className="text-base leading-tight">{label}</dt>
+    </div>
+  );
   return (
     <div className="space-y-4">
-      <section className="space-y-3 rounded-2xl border-2 bg-card p-3">
-        <PeriodBar days={days} onChange={setDays} />
-        <div className="space-y-1">
-          <p className="text-lg font-bold">Mostrar</p>
-          <div
-            role="group"
-            aria-label="O que mostrar"
-            className="grid grid-cols-3 gap-2 letrao:grid-cols-1"
-          >
-            {(
-              [
-                ["tudo", "Tudo"],
-                ["exercicio", "Exercício"],
-                ["encontro", "Encontros"],
-              ] as const
-            ).map(([k, t]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={f === k}
-                className={`${chip(f === k)} !px-1 !text-base`}
-                onClick={() => setF(k)}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+        <Pick
+          label="Período"
+          value={range}
+          empty="30"
+          options={[
+            { key: "7", label: "7 dias" },
+            { key: "30", label: "30 dias" },
+            { key: "90", label: "3 meses" },
+            { key: "180", label: "6 meses" },
+            { key: "365", label: "1 ano" },
+            { key: "datas", label: "Outras datas" },
+          ]}
+          onChange={(v) => {
+            if (v === "datas") setDates({ from, to });
+            setRange(v);
+          }}
+        />
+        <Pick
+          label="Exercício"
+          all="Todos"
+          value={only}
+          options={kinds.map((k) => ({ key: k, label: actOf(k).t }))}
+          onChange={setKind}
+        />
+        <Pick
+          label="Intensidade"
+          all="Todas"
+          value={intensity}
+          options={[
+            { key: "leve", label: "Leve" },
+            { key: "moderada", label: "Médio" },
+            { key: "forte", label: "Forte" },
+          ]}
+          onChange={setIntensity}
+        />
+      </div>
+      {range === "datas" ? (
+        <div className="space-y-2">
+          <EasyDate
+            id="act-de"
+            label="De"
+            compact
+            side="past"
+            value={dates.from}
+            onChange={(d) => d && setDates({ from: d, to: d > dates.to ? d : dates.to })}
+          />
+          <EasyDate
+            id="act-ate"
+            label="Até"
+            compact
+            side="past"
+            value={dates.to}
+            onChange={(d) => d && setDates({ from: d < dates.from ? d : dates.from, to: d })}
+          />
         </div>
-      </section>
+      ) : null}
       <DataState q={q}>
         <div className="space-y-4">
+          {times ? (
+            <>
+              <dl className="grid grid-cols-3 gap-2 letrao:grid-cols-1">
+                {big(String(done.size), done.size === 1 ? "dia" : "dias")}
+                {big(String(times), times === 1 ? "vez" : "vezes")}
+                {big(String(minutes), "minutos")}
+              </dl>
+              <DayMap key={`${from}${to}`} days={done} from={from} to={to} />
+              {report.charts
+                .filter((c) => c.items.some((i) => i.value > 0))
+                .map((c) => (
+                  <ChartCard key={c.title} chart={c} />
+                ))}
+            </>
+          ) : null}
           {summary.length ? (
-            <section className="mod-tint rounded-2xl border-2 mod-edge p-4">
-              <h2 className="text-xl font-bold">Resumo — principais pontos</h2>
-              <ul className="mt-1 list-disc space-y-1 pl-6 text-lg">
+            <More title="Resumo" sub={summary[0]}>
+              <ul className="list-disc space-y-1 pl-6 text-lg">
                 {summary.map((t) => (
                   <li key={t}>{t}</li>
                 ))}
               </ul>
-            </section>
+            </More>
           ) : null}
+          {list.length ? <h2 className="text-xl font-bold">Todos os registros</h2> : null}
           {list.length ? (
             <>
-              <ul className="space-y-2" aria-label="Atividades do mais novo ao mais antigo">
+              <ul className="space-y-2" aria-label="Exercícios do mais novo ao mais antigo">
                 {first.map((a) => {
                   const l = actLine(a, now);
                   const isOpen = open === a.id;

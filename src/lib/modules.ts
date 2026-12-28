@@ -76,9 +76,9 @@ export const MODS: Mod[] = [
   },
   {
     key: "atividades",
-    title: "Exercício e amigos",
+    title: "Exercício",
     short: "Exercício",
-    hint: "Caminhada, ginástica e encontros",
+    hint: "Caminhada, academia, yoga e mais",
     icon: Footprints,
     to: "/atividades",
   },

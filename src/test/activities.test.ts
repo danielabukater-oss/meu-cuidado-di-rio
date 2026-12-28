@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACTS,
+  actOf,
+  doneDays,
+  monthWeeks,
   actLine,
   actStatus,
   actSummary,
@@ -31,7 +35,9 @@ const list: Activity[] = [
   },
 ];
 
-describe("exercício e amigos (como consultas)", () => {
+const WEEK = { from: "2026-12-06", to: "2026-12-12" };
+
+describe("exercício (como consultas)", () => {
   it("situação: marcado, falta dizer como foi, feito e não feito", () => {
     expect(list.map((a) => actStatus(a, NOW))).toEqual([
       "feito",
@@ -41,19 +47,48 @@ describe("exercício e amigos (como consultas)", () => {
       "nao_feito",
     ]);
     expect(upcomingActs(list, NOW).map((a) => a.id)).toEqual(["4"]);
-    expect(pendingActs(list, NOW).map((a) => a.id)).toEqual(["3"]);
-    expect(pastActs(list, NOW, 7, "tudo").map((a) => a.id)).toEqual(["3", "2", "1"]);
-    expect(pastActs(list, NOW, 15, "encontro").map((a) => a.id)).toEqual(["3", "5"]);
+    // Encontro antigo não cobra mais "como foi".
+    expect(pendingActs(list, NOW)).toEqual([]);
+    const gym = { ...list[2]!, kind: "academia" };
+    expect(pendingActs([gym], NOW)).toEqual([gym]);
+    expect(pastActs(list, NOW, WEEK).map((a) => a.id)).toEqual(["3", "2", "1"]);
+    expect(pastActs(list, NOW, { ...WEEK, kind: "academia" }).map((a) => a.id)).toEqual(["2"]);
+    expect(pastActs(list, NOW, { ...WEEK, intensity: "forte" })).toEqual([]);
+    expect([...doneDays(list, NOW)]).toEqual([
+      ["2026-12-10", 30],
+      ["2026-12-11", 45],
+    ]);
+  });
+  it("só exercícios para escolher; os antigos continuam com nome", () => {
+    const ks = ACTS.map((a) => a.k);
+    expect(new Set(ks).size).toBe(ks.length);
+    for (const k of ["cafe", "missa", "jogo", "passeio"]) expect(ks).not.toContain(k);
+    for (const k of ["academia", "yoga", "natacao", "taichi"]) expect(ks).toContain(k);
+    expect(actOf("missa").t).toBe("Missa / Culto");
+    expect(actOf("remo")).toMatchObject({ t: "Remo", g: "exercicio" });
+  });
+  it("calendário do mês", () => {
+    const w = monthWeeks("2026-12");
+    expect(w[0]).toEqual([
+      null,
+      null,
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+    ]);
+    expect(w.flat().filter(Boolean)).toHaveLength(31);
   });
   it("lugar antigo continua sendo lido", () => {
     expect(parseActPlace("Clube")).toEqual({ place: "Clube" });
     expect(parseActPlace(list[0]!.place).after?.minutes).toBe(30);
   });
   it("resumo e linha", () => {
-    const s = actSummary(pastActs(list, NOW, 7, "tudo"), 7, NOW);
-    expect(s[0]).toBe("3 atividades nos últimos 7 dias: 2 feitas, 1 sem dizer como foi.");
+    const s = actSummary(pastActs(list, NOW, WEEK), 7, NOW);
+    expect(s[0]).toBe("3 exercícios em 7 dias: 2 feitos, 1 sem dizer como foi.");
     expect(s[1]).toBe(
-      "Exercício em 2 dias, 75 minutos no total (média de 75 min por semana; a OMS sugere 150).",
+      "Fez em 2 dias, 75 minutos no total (média de 75 min por semana; a OMS sugere 150).",
     );
     expect(s).toContain("Atenção: Falta de ar (1x). Conte ao médico.");
     expect(actLine(list[0]!, NOW)).toMatchObject({
