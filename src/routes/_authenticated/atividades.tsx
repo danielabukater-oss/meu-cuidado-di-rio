@@ -106,7 +106,6 @@ const FEEL_ALIASES: Record<string, string[]> = {
   "Pressão subiu": ["pressao subiu", "pressao alta"],
 };
 const FEEL_OPTIONS = FEELINGS.map((f) => ({ value: f, label: f, aliases: FEEL_ALIASES[f] ?? [] }));
-type ActTab = "proximos" | "marcar" | "historico";
 
 const chip = (on: boolean) =>
   `press flex min-h-14 items-center justify-center gap-1 rounded-xl border-2 px-2 text-center text-lg font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card"}`;
@@ -124,16 +123,16 @@ function Atividades() {
   // O relatório fica na área Relatórios (barra de baixo); links antigos vão para lá.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "atividades" }} replace />;
   if (v === "registrar" && id) return <ComoFoiScreen id={id} />;
-  const tab: ActTab =
-    voz || v === "fiz" ? "marcar" : v === "marcar" || v === "historico" ? v : "proximos";
+  // "marcar" abre dentro de Próximos; "fiz" abre dentro de Registrar.
+  const key = `${v}${voz}${nova}`;
   return (
     <Screen title={TITLE} back mod="atividades" icon={Footprints}>
-      {tab === "historico" ? (
+      {v === "historico" ? (
         <Historico />
-      ) : tab === "marcar" ? (
-        <MarcarTab key={`${voz}${v}${nova}`} voz={!!voz} fiz={v === "fiz"} nova={!!nova} />
+      ) : v === "registrar" || v === "fiz" ? (
+        <RegistrarTab key={key} abrir={v === "fiz"} voz={v === "fiz" && !!voz} />
       ) : (
-        <Proximos />
+        <Proximos key={key} abrir={v === "marcar" || !!voz} voz={!!voz} />
       )}
     </Screen>
   );
@@ -293,189 +292,136 @@ function InviteFriend({ a }: { a: Activity }) {
 
 // ---------- Próximos ----------
 
-function Proximos() {
+/** Marcar e ver o que está marcado. Registrar fica só na outra aba. */
+function Proximos({ abrir, voz }: { abrir: boolean; voz: boolean }) {
+  const [mode, setMode] = useState<null | "form" | "voz">(voz ? "voz" : abrir ? "form" : null);
+  useVoiceHere(mode ? null : { to: "/atividades", v: "marcar", open: () => setMode("voz") });
   const q = useList<Activity>("activities", { order: "starts_at", ascending: true, all: true });
   const { remove } = useSave("activities");
   const now = new Date();
   const list = upcomingActs(q.data ?? [], now);
-  const pend = pendingActs(q.data ?? [], now);
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="space-y-4">
-      <div className="grid gap-2">
-        <Link to="/atividades" search={{ v: "marcar", nova: 1 }} className={MARCAR}>
-          <CalendarPlus aria-hidden /> Marcar exercício
-        </Link>
-        <Link to="/atividades" search={{ v: "fiz" }} className={FIZ}>
-          <Check aria-hidden /> Já fiz: registrar agora
-        </Link>
-      </div>
-      <DataState q={q}>
-        <div className="space-y-3">
-          {pend.length ? (
-            <Link
-              to="/atividades"
-              search={{ v: "marcar" }}
-              className="block rounded-xl border-2 border-yellow-500 bg-yellow-50 p-3 text-lg"
-            >
-              ⏳ <b>{pend.length}</b> exercício(s) já passaram. Toque para dizer como foi.
-            </Link>
-          ) : null}
-          {list.length ? (
-            <ul className="space-y-3" aria-label="Próximos">
-              {list.map((a) => {
-                const k = actOf(a.kind);
-                const place = parseActPlace(a.place).place;
-                const isOpen = open === a.id;
-                return (
-                  <li key={a.id} className="rounded-2xl border-2 bg-card">
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => setOpen(isOpen ? null : a.id)}
-                      className="press flex w-full items-center gap-3 p-4 text-left"
-                    >
-                      <span className="text-4xl" aria-hidden>
-                        {k.e}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-xl font-bold">{k.t}</span>
-                        <span className="block text-lg first-letter:uppercase">
-                          {fmtWhen(a.starts_at)}
+      <button
+        type="button"
+        aria-expanded={!!mode}
+        className={MARCAR}
+        onClick={() => setMode(mode ? null : "form")}
+      >
+        <CalendarPlus aria-hidden /> Marcar exercício
+      </button>
+      {mode ? (
+        <AgendarForm key={mode} voz={mode === "voz"} onCancel={() => setMode(null)} />
+      ) : (
+        <DataState q={q}>
+          <div className="space-y-3">
+            {list.length ? (
+              <ul className="space-y-3" aria-label="Próximos">
+                {list.map((a) => {
+                  const k = actOf(a.kind);
+                  const place = parseActPlace(a.place).place;
+                  const isOpen = open === a.id;
+                  return (
+                    <li key={a.id} className="rounded-2xl border-2 bg-card">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpen(isOpen ? null : a.id)}
+                        className="press flex w-full items-center gap-3 p-4 text-left"
+                      >
+                        <span className="text-4xl" aria-hidden>
+                          {k.e}
                         </span>
-                        <span className="block text-base text-muted-foreground">
-                          {[place, a.friend_name ? `com ${a.friend_name}` : ""]
-                            .filter(Boolean)
-                            .join(" · ")}
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xl font-bold">{k.t}</span>
+                          <span className="block text-lg first-letter:uppercase">
+                            {fmtWhen(a.starts_at)}
+                          </span>
+                          <span className="block text-base text-muted-foreground">
+                            {[place, a.friend_name ? `com ${a.friend_name}` : ""]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
                         </span>
-                      </span>
+                        {isOpen ? (
+                          <ChevronUp className="size-7 shrink-0" aria-hidden />
+                        ) : (
+                          <ChevronDown className="size-7 shrink-0" aria-hidden />
+                        )}
+                      </button>
                       {isOpen ? (
-                        <ChevronUp className="size-7 shrink-0" aria-hidden />
-                      ) : (
-                        <ChevronDown className="size-7 shrink-0" aria-hidden />
-                      )}
-                    </button>
-                    {isOpen ? (
-                      <div className="space-y-2 border-t-2 p-3">
-                        <CalendarButtons a={a} />
-                        <Link
-                          to="/atividades"
-                          search={{ v: "registrar", id: a.id }}
-                          className={bigBtn("secondary")}
-                        >
-                          <NotebookPen aria-hidden /> Já fiz: contar como foi
-                        </Link>
-                        <BigButton
-                          variant="outline"
-                          onClick={() =>
-                            confirm(`Apagar ${k.t.toLowerCase()}?`) && void remove.mutateAsync(a.id)
-                          }
-                        >
-                          <Trash2 aria-hidden /> Apagar
-                        </BigButton>
-                        <InviteFriend a={a} />
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="text-xl">Nada marcado. Que tal uma caminhada?</p>
-          )}
-        </div>
-      </DataState>
+                        <div className="space-y-2 border-t-2 p-3">
+                          <CalendarButtons a={a} />
+                          <Link
+                            to="/atividades"
+                            search={{ v: "registrar", id: a.id }}
+                            className={bigBtn("secondary")}
+                          >
+                            <NotebookPen aria-hidden /> Já fiz: contar como foi
+                          </Link>
+                          <BigButton
+                            variant="outline"
+                            onClick={() =>
+                              confirm(`Apagar ${k.t.toLowerCase()}?`) &&
+                              void remove.mutateAsync(a.id)
+                            }
+                          >
+                            <Trash2 aria-hidden /> Apagar
+                          </BigButton>
+                          <InviteFriend a={a} />
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-xl">Nada marcado. Que tal uma caminhada?</p>
+            )}
+          </div>
+        </DataState>
+      )}
     </div>
   );
 }
 
-// ---------- Marcar (como "Registrar consulta"): marcar, falar, já fiz e escolher da lista ----------
+// ---------- Registrar: só o que já fez ----------
 
-function MarcarTab({ voz, fiz, nova }: { voz: boolean; fiz: boolean; nova: boolean }) {
+function RegistrarTab({ abrir, voz }: { abrir: boolean; voz: boolean }) {
   const q = useList<Activity>("activities", { order: "starts_at", ascending: true, all: true });
-  const [mode, setMode] = useState<null | "form" | "voz" | "fiz">(
-    fiz ? "fiz" : voz ? "voz" : nova ? "form" : null,
-  );
-  useVoiceHere(mode ? null : { to: "/atividades", open: () => setMode("voz") });
+  const [mode, setMode] = useState<null | "form" | "voz">(voz ? "voz" : abrir ? "form" : null);
+  useVoiceHere(mode ? null : { to: "/atividades", v: "fiz", open: () => setMode("voz") });
   const [openPend, setOpenPend] = useState(true);
-  const [openNext, setOpenNext] = useState(false);
-  const now = new Date();
-  const pend = pendingActs(q.data ?? [], now);
-  const next = upcomingActs(q.data ?? [], now);
-  const toggle = (m: "form" | "voz" | "fiz") => setMode(mode === m ? null : m);
+  const pend = pendingActs(q.data ?? [], new Date());
   return (
     <div className="space-y-3">
-      {!mode || mode === "form" ? (
-        <button
-          type="button"
-          aria-expanded={mode === "form"}
-          className={MARCAR}
-          onClick={() => toggle("form")}
-        >
-          <CalendarPlus aria-hidden /> Marcar exercício
-        </button>
-      ) : null}
-      {mode === "form" ? (
-        <AgendarForm key="form" voz={false} onCancel={() => setMode(null)} />
-      ) : null}
-      {mode === "voz" ? <AgendarForm key="voz" voz onCancel={() => setMode(null)} /> : null}
-      {!mode || mode === "fiz" ? (
-        <button
-          type="button"
-          aria-expanded={mode === "fiz"}
-          className={FIZ}
-          onClick={() => toggle("fiz")}
-        >
-          <Check aria-hidden /> Já fiz: registrar agora
-        </button>
-      ) : null}
-      {mode === "fiz" ? (
+      <button
+        type="button"
+        aria-expanded={!!mode}
+        className={FIZ}
+        onClick={() => setMode(mode ? null : "form")}
+      >
+        <Check aria-hidden /> Já fiz: registrar agora
+      </button>
+      {mode ? (
         <div className="rounded-2xl border-2 mod-edge p-3">
-          <ComoFoiForm voz={voz && fiz} onCancel={() => setMode(null)} />
+          <ComoFoiForm key={mode} voz={mode === "voz"} onCancel={() => setMode(null)} />
         </div>
+      ) : pend.length ? (
+        <Fold
+          title={`⏳ Falta dizer como foi (${pend.length})`}
+          sub="Estava marcado e já passou. Toque para registrar."
+          open={openPend}
+          onToggle={() => setOpenPend(!openPend)}
+        >
+          <ul className="space-y-2">
+            {pend.map((a) => (
+              <PickRow key={a.id} a={a} />
+            ))}
+          </ul>
+        </Fold>
       ) : null}
-
-      {mode ? null : (
-        <DataState q={q}>
-          <div className="space-y-3">
-            <h2 className="pt-2 text-xl font-bold">Ou escolha um exercício marcado</h2>
-            {pend.length ? (
-              <Fold
-                title={`⏳ Falta dizer como foi (${pend.length})`}
-                sub="Já passaram. Toque para registrar."
-                open={openPend}
-                onToggle={() => setOpenPend(!openPend)}
-              >
-                <ul className="space-y-2">
-                  {pend.map((a) => (
-                    <PickRow key={a.id} a={a} />
-                  ))}
-                </ul>
-              </Fold>
-            ) : null}
-            <Fold
-              title={`📅 Marcados (${next.length})`}
-              sub={
-                next[0]
-                  ? `Próximo: ${actOf(next[0].kind).t}, ${fmtWhen(next[0].starts_at)}`
-                  : "Nenhum"
-              }
-              open={openNext}
-              onToggle={() => setOpenNext(!openNext)}
-            >
-              {next.length ? (
-                <ul className="space-y-2">
-                  {next.map((a) => (
-                    <PickRow key={a.id} a={a} />
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-lg">Nada marcado.</p>
-              )}
-            </Fold>
-          </div>
-        </DataState>
-      )}
     </div>
   );
 }
@@ -719,9 +665,9 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
         </Success>
         <p className="text-lg font-bold">Colocar no calendário (se quiser)</p>
         <CalendarButtons a={saved} />
-        <Link to="/atividades" search={{ v: "proximos" }} className={bigBtn("secondary")}>
+        <BigButton variant="secondary" onClick={onCancel}>
           <CalendarClock aria-hidden /> Ver meus próximos
-        </Link>
+        </BigButton>
         <InviteFriend a={saved} />
       </div>
     );

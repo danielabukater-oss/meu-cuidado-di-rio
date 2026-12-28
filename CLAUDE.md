@@ -105,3 +105,4 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Só exercício (sem encontros). Lista em `ACT_GROUPS` (`src/lib/activities.ts`); café, missa, jogo e passeio ficam em `OLD_ACTS` só para mostrar registros antigos. "Outro" grava o nome escrito em `kind`. Sem variações do mesmo exercício (ex.: bicicleta parada): entram como apelido para a voz.
 - A escolha é sempre em grupos fechados, um aberto por vez, e se recolhe ao escolher.
+- Próximos só tem voz e "Marcar exercício"; Registrar só tem voz e "Já fiz" (mais o que já passou e falta dizer como foi). Rotas: `v=marcar` abre em Próximos, `v=fiz` em Registrar.

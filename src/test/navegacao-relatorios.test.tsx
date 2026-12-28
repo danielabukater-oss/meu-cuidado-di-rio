@@ -237,10 +237,19 @@ describe("Exercício e Rede de Apoio", () => {
     expect(screen.getByRole("combobox", { name: "Intensidade" })).toBeTruthy();
     cleanup();
 
-    await open("/atividades?v=marcar");
+    // Registrar: só o que já fez. Marcar fica em Próximos.
+    await open("/atividades?v=registrar");
     await screen.findByRole("button", { name: /Já fiz: registrar agora/ }, { timeout: 5000 });
     expect(screen.getByRole("link", { name: "Registrar", current: "page" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Marcar exercício/ }));
+    expect(screen.queryByRole("button", { name: /^Marcar exercício/ })).toBeNull();
+    cleanup();
+
+    await open("/atividades");
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Marcar exercício/ }, { timeout: 5000 }),
+    );
+    expect(screen.queryByRole("button", { name: /Já fiz/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Próximos", current: "page" })).toBeTruthy();
     // Tudo agrupado; escolheu, a lista se recolhe.
     expect(screen.queryByRole("button", { name: /^\S* ?Caminhada$/ })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: /Andar e pedalar/ }));

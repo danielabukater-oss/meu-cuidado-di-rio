@@ -483,7 +483,11 @@ export function routeVoice(text: string): VoiceRoute | undefined {
         say: "Vamos registrar o exercício",
       };
     if (/\b(marca\w*|combina\w*|agenda\w*|vamos|vou|quero|tenho)\b/.test(t))
-      return { to: "/atividades", search: { voz: 1 }, say: "Vamos marcar o exercício" };
+      return {
+        to: "/atividades",
+        search: { v: "marcar", voz: 1 },
+        say: "Vamos marcar o exercício",
+      };
     return { to: "/atividades", say: "Abrindo exercício" };
   }
   if (/\b(caminhei|corri|pedalei|malhei|dancei|nadei|me exercitei)\b/.test(t))

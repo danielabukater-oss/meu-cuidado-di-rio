@@ -131,7 +131,7 @@ export const NAV: L1Item[] = [
       {
         key: "registrar",
         label: "Registrar",
-        target: { to: "/atividades", search: { v: "marcar" } },
+        target: { to: "/atividades", search: { v: "registrar" } },
       },
       {
         key: "historico",
@@ -222,7 +222,7 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
       return {
         l1: "atividades",
         l2:
-          v === "marcar" || v === "registrar" || v === "fiz"
+          v === "registrar" || v === "fiz"
             ? "registrar"
             : v === "historico"
               ? "historico"
