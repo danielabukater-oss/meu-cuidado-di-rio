@@ -174,14 +174,14 @@ describe("Navegação simples", () => {
     }
   }, 90000);
 
-  it("Vacinas com Agendar, Registrar e Histórico; Exames sem abas", async () => {
+  it("Vacinas com Agendar, Registrar e Histórico; Exames saiu do app", async () => {
     await open("/vacinas");
     const nav2 = await level2("Partes de Vacinas");
     expect(texts(nav2)).toEqual(["Agendar", "Registrar", "Histórico"]);
     cleanup();
     await open("/exames");
-    await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
-    expect(screen.queryByRole("link", { current: "page" })).toBeNull();
+    await screen.findByRole("link", { name: /Perfil/ }, { timeout: 5000 });
+    expect(document.body.textContent).not.toMatch(/exames/i);
   }, 60000);
 });
 

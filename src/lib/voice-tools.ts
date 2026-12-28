@@ -369,7 +369,6 @@ export type VoiceRoute = {
     | "/familia"
     | "/atividades"
     | "/relatorios"
-    | "/exames"
     | "/vacinas"
     | "/sos"
     | "/configuracoes";
@@ -444,8 +443,6 @@ export function routeVoice(text: string): VoiceRoute | undefined {
     return add || /\b(tomo|toma|tomar|tomando|uso|tenho)\b/.test(t)
       ? { to: "/remedios", search: { v: "novo", voz: 1 }, say: "Vamos cadastrar o remédio" }
       : { to: "/remedios", search: { v: "hoje", voz: 1 }, say: "Vamos anotar os remédios" };
-  if (/\bexames?\b/.test(t) && !/\b(consulta|marcar|agendar|levar)\b/.test(t))
-    return { to: "/exames", say: "Abrindo os exames" };
   if (MEASURE.test(t) && !/\b(marca\w*|agenda\w*)\b/.test(t))
     return { to: "/como-estou", search: { v: "medir", voz: 1 }, say: "Vamos anotar a medição" };
   const phone = /\b(telefone|celular|contato|numero)\b/.test(t);

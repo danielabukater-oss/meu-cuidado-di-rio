@@ -38,10 +38,9 @@ describe("partes que aparecem por pessoa", () => {
     expect(reportModsFor(v)).toEqual(["remedios", "como"]);
   });
 
-  it("parte sem relatório (exames) não mostra Relatórios", () => {
-    const v = visibleFor(setVisibleFor({}, null, ["exames"]), null);
-    expect(navModsFor(v)).toEqual([]);
-    expect(pathAllowed("/relatorios", v)).toBe(false);
+  it("Exames saiu: escolha antiga que tinha Exames continua valendo sem ele", () => {
+    expect(ALL_MODS).not.toContain("exames");
+    expect(readSavedMap({ _v: 2, p1: ["como", "exames"] })).toEqual({ p1: ["como"] });
   });
 
   it("escolha antiga ganha Vacinas ligada; depois de salvar, vale o que a pessoa escolheu", () => {

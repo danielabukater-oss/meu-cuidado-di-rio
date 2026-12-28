@@ -99,7 +99,7 @@ function Invite({ code, onDone }: { code: string; onDone: () => void }) {
         <>
           <p className="text-xl font-bold leading-tight">{from} convidou você para cuidar junto</p>
           <p className="text-lg leading-snug">
-            Vocês vão ver e anotar no mesmo cadastro: remédios, sintomas, consultas e exames.
+            Vocês vão ver e anotar no mesmo cadastro: remédios, sintomas, consultas e vacinas.
           </p>
           {err ? (
             <ErrorBox>Não consegui aceitar. Confira a internet e tente de novo.</ErrorBox>

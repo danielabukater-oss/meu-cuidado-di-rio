@@ -55,7 +55,6 @@ describe("navegação em 2 níveis", () => {
     const so = l1For(["como"]);
     expect(so.map((n) => n.key)).toEqual(["como", "relatorios"]);
     expect(l2For(navItem("relatorios"), ["como"]).map((x) => x.key)).toEqual(["como"]);
-    expect(l1For(["exames"])).toEqual([]);
   });
 
   it("relatórios: período padrão 30 dias; 7, 30 ou outro", () => {

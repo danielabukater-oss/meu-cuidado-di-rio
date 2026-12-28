@@ -15,7 +15,6 @@ const SHORT: Partial<Record<ModId, string>> = {
   remedios: "Remédios",
   como: "Como estou",
   consultas: "Consultas",
-  exames: "Exames",
   vacinas: "Vacinas",
   atividades: "Exercício",
 };

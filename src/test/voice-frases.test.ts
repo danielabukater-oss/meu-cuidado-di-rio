@@ -199,7 +199,6 @@ tabela("pedidos em qualquer tela", destino, [
   ["quero cadastrar o telefone da minha filha", "/familia+voz"],
   ["me mostra o relatório", "/relatorios"],
   ["quero ver o pdf dos remédios", "/relatorios"],
-  ["entender meu exame de sangue", "/exames"],
   ["ver as vacinas da minha filha", "/vacinas:registrar"],
   ["quero marcar a vacina da gripe", "/vacinas:agendar"],
   ["ele tomou a vacina da gripe", "/vacinas:registrar"],

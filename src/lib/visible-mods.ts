@@ -107,7 +107,6 @@ const ROUTE_MOD: Record<string, ModId> = {
   "/remedios": "remedios",
   "/como-estou": "como",
   "/consultas": "consultas",
-  "/exames": "exames",
   "/vacinas": "vacinas",
   "/atividades": "atividades",
 };

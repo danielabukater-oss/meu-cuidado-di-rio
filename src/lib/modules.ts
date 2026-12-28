@@ -2,7 +2,6 @@ import {
   Pill,
   HeartPulse,
   CalendarDays,
-  FileSearch,
   Syringe,
   Footprints,
   Siren,
@@ -10,15 +9,7 @@ import {
 } from "lucide-react";
 
 export type ModKey =
-  | "remedios"
-  | "como"
-  | "consultas"
-  | "exames"
-  | "familia"
-  | "atividades"
-  | "vacinas"
-  | "sos"
-  | "neutro";
+  "remedios" | "como" | "consultas" | "familia" | "atividades" | "vacinas" | "sos" | "neutro";
 
 export type Mod = {
   key: Exclude<ModKey, "neutro" | "familia">;
@@ -29,7 +20,7 @@ export type Mod = {
   hint: string;
   icon: LucideIcon;
   /** Rota pronta; quando ausente, abre "Em breve". */
-  to?: "/sos" | "/atividades" | "/remedios" | "/como-estou" | "/consultas" | "/vacinas" | "/exames";
+  to?: "/sos" | "/atividades" | "/remedios" | "/como-estou" | "/consultas" | "/vacinas";
 };
 
 // Mesma ordem, cor e ícone em todo o app.
@@ -57,14 +48,6 @@ export const MODS: Mod[] = [
     hint: "Datas, médicos e perguntas",
     icon: CalendarDays,
     to: "/consultas",
-  },
-  {
-    key: "exames",
-    title: "Entender meus exames",
-    short: "Exames",
-    hint: "Foto ou PDF, explicado simples",
-    icon: FileSearch,
-    to: "/exames",
   },
   {
     key: "vacinas",
