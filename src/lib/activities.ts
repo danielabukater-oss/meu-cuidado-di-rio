@@ -16,63 +16,60 @@ const ex = (k: string, t: string, e: string, ...a: string[]): ActKind => ({
   a,
 });
 
-/** Exercícios para escolher, em grupos (o primeiro grupo aparece aberto na tela). */
-export const ACT_GROUPS: { title: string; acts: ActKind[] }[] = [
+/** Exercícios para escolher, sempre em grupos fechados. Sem variações do mesmo exercício. */
+export const ACT_GROUPS: { title: string; e: string; acts: ActKind[] }[] = [
   {
-    title: "Mais comuns",
+    title: "Andar e pedalar",
+    e: "🚶",
     acts: [
-      ex("caminhada", "Caminhada", "🚶", "caminhar", "andar"),
+      ex("caminhada", "Caminhada", "🚶", "caminhar", "andar", "esteira", "trilha"),
+      ex("corrida", "Corrida", "🏃", "correr", "trote"),
+      ex("bicicleta", "Bicicleta", "🚴", "bike", "pedalar", "ergometrica", "spinning"),
+    ],
+  },
+  {
+    title: "Força e ginástica",
+    e: "🏋️",
+    acts: [
       ex("academia", "Academia", "🏋️", "musculacao", "malhar", "treino", "peso"),
-      ex("hidroginastica", "Hidroginástica", "🏊", "hidro", "piscina"),
+      ex("ginastica", "Ginástica", "🤸", "exercicio em casa", "ginastica em casa"),
+      ex("funcional", "Funcional", "💪", "treino funcional"),
+    ],
+  },
+  {
+    title: "Alongar e relaxar",
+    e: "🧘",
+    acts: [
       ex("alongamento", "Alongamento", "🙆", "alongar", "esticar"),
       ex("pilates", "Pilates", "🤸‍♀️", "pilates"),
       ex("yoga", "Yoga", "🧘", "ioga"),
-      ex("danca", "Dança", "💃", "dancar", "baile", "forro", "zumba"),
-      ex("bicicleta", "Bicicleta", "🚴", "bike", "pedalar"),
-      ex("fisioterapia", "Fisioterapia", "🦵", "fisio", "reabilitacao"),
-    ],
-  },
-  {
-    title: "Andar, correr e pedalar",
-    acts: [
-      ex("esteira", "Esteira", "🏃‍♀️", "esteira"),
-      ex("corrida", "Corrida", "🏃", "correr", "trote"),
-      ex(
-        "ergometrica",
-        "Bicicleta parada",
-        "🚲",
-        "ergometrica",
-        "bicicleta ergometrica",
-        "spinning",
-      ),
-      ex("trilha", "Trilha", "🥾", "trilha"),
-      ex("escada", "Subir escada", "🪜", "escada"),
-    ],
-  },
-  {
-    title: "Força, equilíbrio e corpo",
-    acts: [
-      ex("ginastica", "Ginástica", "🤸", "exercicio em casa", "ginastica em casa"),
-      ex("funcional", "Funcional", "💪", "treino funcional"),
       ex("taichi", "Tai chi", "🥋", "tai chi chuan", "chi kung"),
-      ex("equilibrio", "Equilíbrio", "⚖️", "treino de equilibrio"),
-      ex(
-        "academia-ar-livre",
-        "Academia ao ar livre",
-        "🏞️",
-        "academia da praca",
-        "aparelhos da praca",
-      ),
     ],
   },
   {
-    title: "Água, jogos e esportes",
+    title: "Na água",
+    e: "🏊",
     acts: [
+      ex("hidroginastica", "Hidroginástica", "🏊", "hidro", "piscina"),
       ex("natacao", "Natação", "🏊‍♂️", "nadar"),
+    ],
+  },
+  {
+    title: "Dança e esportes",
+    e: "💃",
+    acts: [
+      ex("danca", "Dança", "💃", "dancar", "baile", "forro", "zumba"),
       ex("volei", "Vôlei", "🏐", "volei adaptado", "volley"),
       ex("futebol", "Futebol", "⚽", "bola", "pelada"),
       ex("tenis", "Tênis ou peteca", "🎾", "tenis", "peteca", "beach tennis", "pingue pongue"),
       ex("bocha", "Bocha", "🎳", "malha", "boliche"),
+    ],
+  },
+  {
+    title: "Outros",
+    e: "⭐",
+    acts: [
+      ex("fisioterapia", "Fisioterapia", "🦵", "fisio", "reabilitacao"),
       ex("jardinagem", "Jardinagem", "🌱", "jardim", "horta"),
     ],
   },
@@ -85,6 +82,12 @@ const OLD_ACTS: ActKind[] = [
   { k: "jogo", t: "Jogo", e: "🃏", g: "encontro", a: [] },
   { k: "missa", t: "Missa / Culto", e: "⛪", g: "encontro", a: [] },
   { k: "passeio", t: "Passeio", e: "🌳", g: "encontro", a: [] },
+  ex("esteira", "Esteira", "🏃‍♀️"),
+  ex("ergometrica", "Bicicleta parada", "🚲"),
+  ex("trilha", "Trilha", "🥾"),
+  ex("escada", "Subir escada", "🪜"),
+  ex("equilibrio", "Equilíbrio", "⚖️"),
+  ex("academia-ar-livre", "Academia ao ar livre", "🏞️"),
 ];
 
 /** Exercício da lista, antigo ou escrito pela pessoa ("Outro"). */

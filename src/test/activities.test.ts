@@ -62,9 +62,20 @@ describe("exercício (como consultas)", () => {
   it("só exercícios para escolher; os antigos continuam com nome", () => {
     const ks = ACTS.map((a) => a.k);
     expect(new Set(ks).size).toBe(ks.length);
-    for (const k of ["cafe", "missa", "jogo", "passeio"]) expect(ks).not.toContain(k);
+    for (const k of [
+      "cafe",
+      "missa",
+      "jogo",
+      "passeio",
+      "ergometrica",
+      "trilha",
+      "escada",
+      "equilibrio",
+    ])
+      expect(ks).not.toContain(k);
     for (const k of ["academia", "yoga", "natacao", "taichi"]) expect(ks).toContain(k);
     expect(actOf("missa").t).toBe("Missa / Culto");
+    expect(actOf("trilha")).toMatchObject({ t: "Trilha", g: "exercicio" });
     expect(actOf("remo")).toMatchObject({ t: "Remo", g: "exercicio" });
   });
   it("calendário do mês", () => {

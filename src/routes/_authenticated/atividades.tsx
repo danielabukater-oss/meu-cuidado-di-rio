@@ -500,52 +500,100 @@ function PickRow({ a }: { a: Activity }) {
   );
 }
 
-/** Os mais comuns à vista; os outros em grupos fechados, e "Outro" para escrever. */
+/** Escolher o exercício: grupos fechados, um aberto por vez. Escolheu, a lista se recolhe. */
 function ActPick({ value, onPick }: { value: string | null; onPick: (k: string) => void }) {
-  const own = !!value && !ACTS.some((x) => x.k === value);
-  const tiles = (list: typeof ACTS) => (
-    <div className="grid grid-cols-3 gap-2 letrao:grid-cols-2">
-      {list.map((x) => (
+  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const chosen = value?.trim() ? actOf(value) : null;
+  const own = !!chosen && !ACTS.some((x) => x.k === value);
+  if (chosen && !editing)
+    return (
+      <div className="mod-solid flex min-h-16 items-center gap-3 letrao:flex-wrap rounded-2xl border-2 mod-edge px-3 py-2">
+        <span className="text-3xl" aria-hidden>
+          {chosen.e}
+        </span>
+        <span className="min-w-0 flex-1 break-words text-xl font-bold leading-tight letrao:min-w-[60%]">
+          {chosen.t}
+        </span>
         <button
-          key={x.k}
           type="button"
-          aria-pressed={value === x.k}
-          onClick={() => onPick(x.k)}
-          className={`press flex min-h-16 min-w-0 flex-col items-center justify-center rounded-2xl border-2 px-0.5 py-1 font-bold leading-tight ${x.t.length > 9 ? "text-[0.72rem] tracking-tight" : "text-[0.85rem]"} ${value === x.k ? "mod-solid mod-edge" : "bg-card"}`}
+          className="press min-h-12 shrink-0 rounded-xl border-2 bg-card px-4 text-base font-bold text-foreground letrao:w-full"
+          onClick={() => {
+            setOpen(null);
+            setEditing(true);
+          }}
         >
-          <span className="text-2xl" aria-hidden>
-            {x.e}
-          </span>
-          {x.t}
+          Trocar
         </button>
-      ))}
-    </div>
-  );
-  const [main, ...rest] = ACT_GROUPS;
+      </div>
+    );
   return (
-    <div className="space-y-2">
-      {main ? tiles(main.acts) : null}
-      {rest.map((g) => {
-        const on = g.acts.find((x) => x.k === value);
+    <div className="divide-y-2 overflow-hidden rounded-2xl border-2 bg-card">
+      {ACT_GROUPS.map((g, i) => {
+        const on = open === g.title;
+        const last = i === ACT_GROUPS.length - 1;
         return (
-          <More
-            key={g.title}
-            title={g.title}
-            sub={on ? `✓ ${on.t}` : g.acts.map((x) => x.t).join(", ")}
-          >
-            {tiles(g.acts)}
-          </More>
+          <div key={g.title}>
+            <button
+              type="button"
+              aria-expanded={on}
+              onClick={() => setOpen(on ? null : g.title)}
+              className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+            >
+              <span className="text-2xl letrao:hidden" aria-hidden>
+                {g.e}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-lg font-bold leading-tight">{g.title}</span>
+                <span className="block truncate text-base leading-snug text-muted-foreground">
+                  {g.acts.map((x) => x.t).join(", ")}
+                  {last ? " ou escrever" : ""}
+                </span>
+              </span>
+              {on ? (
+                <ChevronUp className="size-7 shrink-0" aria-hidden />
+              ) : (
+                <ChevronDown className="size-7 shrink-0" aria-hidden />
+              )}
+            </button>
+            {on ? (
+              <div className="space-y-2 px-3 pb-3">
+                {g.acts.map((x) => (
+                  <button
+                    key={x.k}
+                    type="button"
+                    aria-pressed={value === x.k}
+                    onClick={() => {
+                      onPick(x.k);
+                      setEditing(false);
+                    }}
+                    className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 text-left text-lg font-bold ${value === x.k ? "mod-solid mod-edge" : "bg-background"}`}
+                  >
+                    <span className="text-2xl letrao:hidden" aria-hidden>
+                      {x.e}
+                    </span>
+                    {x.t}
+                  </button>
+                ))}
+                {last ? (
+                  <Field
+                    id="act-outro-nome"
+                    label="Não achou? Escreva o nome"
+                    maxLength={40}
+                    value={own ? (value ?? "") : ""}
+                    onChange={(e) => {
+                      // Só recolhe ao sair do campo, para não atrapalhar quem digita.
+                      setEditing(true);
+                      onPick(e.target.value);
+                    }}
+                    onBlur={() => setEditing(false)}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         );
       })}
-      <More title="Outro exercício" sub={own ? `✓ ${value}` : "Escrever o nome"}>
-        <Field
-          id="act-outro-nome"
-          label="Qual exercício?"
-          maxLength={40}
-          value={own ? (value ?? "") : ""}
-          onChange={(e) => onPick(e.target.value)}
-        />
-      </More>
     </div>
   );
 }

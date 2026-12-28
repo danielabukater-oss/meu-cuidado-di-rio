@@ -103,4 +103,5 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 ## Exercício
 
-- Só exercício (sem encontros). Lista em `ACT_GROUPS` (`src/lib/activities.ts`); café, missa, jogo e passeio ficam em `OLD_ACTS` só para mostrar registros antigos. "Outro" grava o nome escrito em `kind`.
+- Só exercício (sem encontros). Lista em `ACT_GROUPS` (`src/lib/activities.ts`); café, missa, jogo e passeio ficam em `OLD_ACTS` só para mostrar registros antigos. "Outro" grava o nome escrito em `kind`. Sem variações do mesmo exercício (ex.: bicicleta parada): entram como apelido para a voz.
+- A escolha é sempre em grupos fechados, um aberto por vez, e se recolhe ao escolher.
