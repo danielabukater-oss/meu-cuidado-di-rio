@@ -33,6 +33,16 @@ abrir() {
 adb logcat -G 8M
 adb install -r cuidar.apk
 
+# Espera os serviços do Google pararem de se reiniciar: 60 segundos com o mesmo processo.
+antes= ; calmo=0
+for _ in $(seq 30); do
+  gms=$(adb shell pidof com.google.android.gms.persistent || true)
+  if [ -n "$gms" ] && [ "$gms" = "$antes" ]; then calmo=$((calmo + 10)); else calmo=0; fi
+  antes=$gms
+  [ $calmo -ge 60 ] && break
+  sleep 10
+done
+
 if [ "${1:-saude}" = widgets ]; then
   # Coloca os cinco widgets na tela inicial, com dados de mentira, e toca neles.
   abrir $CUIDAR
