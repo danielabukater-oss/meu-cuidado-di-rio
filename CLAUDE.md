@@ -52,6 +52,9 @@ O Cuidar+ não usa mais o Lovable (saiu em 22/12/2026).
    Dose, telefone, dia e hora de consulta nunca são supostos.
 6. `onFinish` devolve o texto do erro quando não salvou.
 
+7. Dose sem unidade ("losartana cinquenta") só vale se existir na lista de `voice-drugs.ts`. Vacina sem dia certo fica "Sem data".
+8. Toda aba tem "Pedir por voz" (Perfil também). Na dúvida (`soft`), vale a tela que está aberta.
+
 Frase nova que o app não entendeu: acrescente em `src/test/voice-frases.test.ts` ou `voice-fill.test.ts` antes de corrigir.
 
 ## Foto da caixa do remédio

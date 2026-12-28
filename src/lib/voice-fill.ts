@@ -2,8 +2,8 @@
 // oito da manhã e oito da noite, para pressão". Cada função devolve só o que foi dito; o que
 // faltar, o assistente pergunta. Funções puras (testes em src/test/voice-fill.test.ts).
 
-import { canonDrug, matchWord } from "@/lib/voice-drugs";
-import { correctWords } from "@/lib/voice-fuzzy";
+import { canonDrug, isDrugWord, knownDose, matchWord } from "@/lib/voice-drugs";
+import { closest, correctWords } from "@/lib/voice-fuzzy";
 import { collapseFixes, digitize, normalize, scanTimes, wordToNum } from "@/lib/voice-parser";
 import {
   parseChoice,
@@ -73,7 +73,7 @@ const COMMON =
 // ---------- Remédio ----------
 
 const MED_SKIP = set(
-  `${COMMON} cadastrar cadastra cadastre cadastro adicionar adiciona colocar coloca coloque incluir inclui bota botar registrar registra anotar anota comecei comecar tomar tomo toma tomando usar uso remedio remedios remedinho medicamento comprimido comprimidos capsula capsulas gota gotas chama chamado chamada nome dose cada vez vezes todo todos continuo periodo quando precisar sempre mg ml mcg g miligrama miligramas grama gramas medico receitou passou mandou durante casa caixa estoque`,
+  `${COMMON} cadastrar cadastra cadastre cadastro adicionar adiciona colocar coloca coloque incluir inclui bota botar registrar registra anotar anota comecei comecar tomar tomo toma tomando usar uso remedio remedios remedinho medicamento comprimido comprimidos capsula capsulas gota gotas chama chamado chamada nome dose cada vez vezes todo todos toda todas tal continuo periodo quando precisar sempre mg ml mcg g miligrama miligramas grama gramas medico receitou passou mandou jejum tarja durante casa caixa estoque`,
 );
 const MED_GLUE = set("de com c d b b12 k e");
 const PURPOSES: [RegExp, string][] = [
@@ -138,6 +138,22 @@ export function fillMed(text: string): Filled {
   if (dose) {
     out["dosage"] = normalizeDose(t);
     cut(DOSE);
+  } else {
+    // "losartana cinquenta": o número logo depois do nome é a dose, quando essa dose existe.
+    const w = t.split(" ");
+    for (let i = 0; i < w.length; i++) {
+      const drug = (w[i] ?? "").length >= 3 ? canonDrug(w[i] ?? "") : undefined;
+      // Remédio com dois princípios ("50 com 12,5"): não adivinha.
+      if (!drug || (i > 0 && canonDrug(w[i - 1] ?? "") !== undefined)) continue;
+      const j = w[i + 1] === "de" ? i + 2 : i + 1;
+      const half = w[j + 1] === "e" && /^mei[oa]$/.test(w[j + 2] ?? "");
+      const known = knownDose(drug, `${w[j] ?? ""}${half ? ".5" : ""}`);
+      if (!known) continue;
+      out["dosage"] = known;
+      w.splice(j, half ? 3 : 1, ";");
+      t = w.join(" ");
+      break;
+    }
   }
   const box = t.match(/\b\d+ caixas? (?:de|com) \d+\b/);
   const stock =
@@ -162,7 +178,7 @@ export function fillMed(text: string): Filled {
     out["uso"] = "period";
     out["dias"] = Number(days[1]) * (days[2] === "semana" ? 7 : days[2] === "mes" ? 30 : 1);
   } else if (
-    /\b(quando precisar|se precisar|se doer|quando doer|quando sentir|quando tiver|se tiver dor|so com dor)\b/.test(
+    /\b(quando precisar|se precisar|se doer|quando doer|quando sentir|quando tiver|se tiver dor|se tiver|so com dor|so na dor)\b/.test(
       t,
     )
   )
@@ -209,9 +225,18 @@ export function fillMed(text: string): Filled {
     "antes",
     "partir",
   ]);
-  let name = nameFrom(before || text, skip, MED_GLUE);
+  // Com um remédio conhecido na frase, o nome começa nele ("o da pressão, losartana").
+  const said7 = (before || text).split(/\s+/);
+  const first = said7.findIndex((w) => {
+    const n = normalize(w).replace(/[^a-z]/g, "");
+    return n.length >= 3 && !skip.has(n) && isDrugWord(n);
+  });
+  const from = said7
+    .slice(Math.max(first, 0))
+    .filter((w) => !closest(normalize(w), ["remedio", "comprimido", "cadastrar"]));
+  let name = nameFrom(from.join(" "), skip, MED_GLUE);
   if (name) {
-    if (/^vitamina$/i.test(name)) {
+    if (/^vitamina\b/i.test(name)) {
       const v = normalize(text).match(/\bvitamina ([abcdek])(?: ?(12|doze|6|seis))?\b/);
       if (v)
         name = `Vitamina ${(v[1] ?? "").toUpperCase()}${v[2] ? (/^(12|doze)$/.test(v[2]) ? "12" : "6") : ""}`;
@@ -230,8 +255,11 @@ export function fillMed(text: string): Filled {
 }
 
 const DOSE_SKIP = set(
-  `${COMMON} tomei tomou tomar tomo tomando remedio remedios remedinho remedinhos comprimido comprimidos medicamento medicamentos todos todas tudo ambos menos mas porem esqueci esqueceu nenhum nenhuma nada todinhos certinho direitinho cedo almoco jantar cafe cada anotar anota marcar marca registrar daqui pouco hora horario meu acabei acabou mg mcg ml miligrama miligramas grama gramas gotas gota capsula capsulas chama chamado chamada nome dose`,
+  `${COMMON} agorinha pouquinho bebi bebeu engoli dei deu menino menina filho filha marido esposa tomei tomou tomar tomo tomando remedio remedios remedinho remedinhos comprimido comprimidos medicamento medicamentos todos todas tudo ambos menos mas porem esqueci esqueceu nenhum nenhuma nada todinhos certinho direitinho cedo almoco jantar cafe cada anotar anota marcar marca registrar daqui pouco hora horario meu acabei acabou mg mcg ml miligrama miligramas grama gramas gotas gota capsula capsulas chama chamado chamada nome dose`,
 );
+
+/** "Dei", "bebi" e "engoli" valem como "tomei". */
+const took = (t: string) => t.replace(/\b(?:dei|deu|bebi|bebeu|engoli|engoliu)\b/gi, "tomei");
 
 /** "tomei a losartana mas não tomei a metformina" / "tomei todos". Chave = id da dose. */
 export function fillDoses(
@@ -247,7 +275,7 @@ export function fillDoses(
 ): Filled {
   const out: Filled = {};
   const vocab = list.flatMap((d) => [...normalize(d.name).split(" "), ...(d.words ?? [])]);
-  const t = normalize(text.replace(/[,.;]+/g, " ¦ "))
+  const t = normalize(took(text).replace(/[,.;]+/g, " ¦ "))
     .replace(/¦/g, "|")
     .split(" ")
     .map((w) => (DOSE_SKIP.has(w) ? w : (matchWord(w, vocab) ?? w)))
@@ -293,7 +321,7 @@ export function fillDoses(
 export function takenNames(text: string, answer = false): string[] {
   const out: string[] = [];
   let said = answer;
-  const parts = fixTaken(text)
+  const parts = fixTaken(took(text))
     .replace(/\b(?:para|pra|por causa d[aeo]) .*$/i, "")
     .split(/\s*[,.;]+\s*|\s+(?:mas|por[ée]m|e)\s+/i);
   for (const p of parts) {
@@ -336,9 +364,12 @@ export function takenAt(text: string, now: Date): string | undefined {
   const t = normalize(text);
   const back = /\banteontem\b/.test(t) ? 2 : /\bontem\b/.test(t) ? 1 : 0;
   const h = scanTimes(text, { strict: true, single: true })[0];
-  if (!back && !h) return undefined;
+  // "Ontem de noite", "hoje cedo": sem a hora certa, vale a parte do dia.
+  const part = /\b(?:de|da|a|na|hoje|ontem|anteontem|bem) (manha|cedo|tarde|noite)\b/.exec(t)?.[1];
+  const hour = h?.hour ?? { manha: 8, cedo: 8, tarde: 15, noite: 20 }[part ?? ""];
+  if (!back && hour === undefined) return undefined;
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
-  d.setHours(h?.hour ?? now.getHours(), h?.minute ?? now.getMinutes());
+  d.setHours(hour ?? now.getHours(), h?.minute ?? (part ? 0 : now.getMinutes()));
   const at = d.getTime() > now.getTime() ? now : d;
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
@@ -377,7 +408,7 @@ export function parseSpecialty(text: string): string | undefined {
 }
 
 const VISIT_STOP = set(
-  `${COMMON} consulta consultas retorno marcar marca agendar agenda medico medica doutor doutora dr dra clinica hospital posto rua avenida levar exame exames disse falou mandou pediu recomendou paguei custou reais realizada primeira volta voltar ${SPEC_VOCAB.join(" ")} geral especialista particular convenio`,
+  `${COMMON} consulta consultas retorno marcar marca agendar agenda medico medica doutor doutora dr dra clinica hospital posto rua avenida levar exame exames daqui disse falou mandou pediu recomendou paguei custou reais realizada primeira volta voltar ${SPEC_VOCAB.join(" ")} geral especialista particular convenio`,
 );
 const PLACE =
   /\b(?:n[ao]|em|l[áa] n[ao]|endere[çc]o(?: é)?)\s+((?:rua|avenida|av\.?|hospital|cl[íi]nica|posto|upa|ubs|shopping|pra[çc]a|santa casa|unimed)\b.*)$/i;
@@ -409,7 +440,7 @@ function placeOf(text: string): string | undefined {
   const m = text.match(PLACE);
   if (!m) return undefined;
   const p = (m[1] ?? "").replace(
-    /[\s,]+(?:no dia|dia \d|amanh[ãa]|depois de amanh[ãa]|hoje|ontem|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|[àa]s? (?:\d|uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze)|e (?:levar|preciso|tenho)|levar|com (?:o|a) (?:doutor|dr)).*$/i,
+    /[\s,]+(?:no dia|dia \d|amanh[ãa]|depois de amanh[ãa]|hoje|ontem|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|[àa]s? (?:\d|uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze)|e (?:levar|preciso|tenho)|levar|(?:e )?(?:foi )?(?:de gra[çc]a|gr[áa]tis|pelo sus|n[ãa]o paguei|paguei|custou)|com (?:o|a) (?:doutor|dr)).*$/i,
     "",
   );
   return cap(p.trim());
@@ -548,10 +579,12 @@ export function fillSymptoms(
 ): Filled {
   const out: Filled = {};
   // "Cansaço forte" não é "fraco": tira as palavras de força antes de procurar o sintoma.
-  const s = parseMulti(
+  const all = parseMulti(
     text.replace(/\bfrac[oa]\b/gi, (m) => (/\bdor\b/i.test(text) ? " " : m)),
     symptoms,
   );
+  // "Não dormi nada": sentiu alguma coisa, então não é "Estou bem".
+  const s = all.length > 1 ? all.filter((x) => x !== "Estou bem") : all;
   if (s.length) out["sintomas"] = s;
   const t = digitize(text);
   const n =
@@ -583,7 +616,7 @@ const VITAL_WORDS =
 const W_DAY = "domingo|segunda|terca|quarta|quinta|sexta|sabado";
 const W_MONTH =
   "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
-const W_PART = "manha|tarde|noite|madrugada";
+const W_PART = "manha|cedo|tarde|noite|madrugada";
 const WHEN_AGO =
   /\b(?:ha|faz) (?:uns |umas |mais ou menos )?(?:\d{1,3} (?:minutos?|horas?|dias?|semanas?)|meia hora)(?: atras)?\b|\b\d{1,3} (?:minutos?|horas?|dias?|semanas?) atras\b/;
 const WHEN_DAY = new RegExp(
@@ -620,7 +653,10 @@ export function measuredAt(text: string, now: Date): { at?: string; rest: string
   const day = dayText ? parsePastDate(dayText, now, true) : undefined;
   const base = day ? new Date(`${day}T12:00`) : new Date(now);
   const t = timeText ? scanTimes(timeText, { single: true })[0] : undefined;
-  let h = t?.hour ?? { manha: 8, tarde: 15, noite: 20, madrugada: 3 }[part ?? ""] ?? now.getHours();
+  let h =
+    t?.hour ??
+    { manha: 8, cedo: 8, tarde: 15, noite: 20, madrugada: 3 }[part ?? ""] ??
+    now.getHours();
   const m = t ? t.minute : part ? 0 : now.getMinutes();
   // "Ontem à noite, às dez" = 22h.
   if (t && h < 12 && (part === "noite" || part === "tarde")) h += 12;
@@ -732,5 +768,91 @@ export function fillDone(
   if (i) out["intensity"] = i;
   const f = parseMulti(text, feelings);
   if (f.length) out["feel"] = f;
+  return out;
+}
+
+// ---------- Vacina ----------
+
+/** Jeitos de falar cada vacina. A chave é o nome usado no app (src/lib/vaccines.ts). */
+const VACCINE_WORDS: Record<string, string[]> = {
+  BCG: ["becege", "be ce ge", "tuberculose"],
+  "Hepatite B": ["hepatite be"],
+  "Hepatite A": [],
+  Penta: ["pentavalente", "coqueluche"],
+  "Poliomielite (VIP)": ["polio", "poliomielite", "paralisia infantil", "gotinha", "vip"],
+  Rotavírus: ["rota virus"],
+  Pneumocócica: ["pneumo", "pneumonia", "pneumococo", "pneumococica 23"],
+  "Meningocócica C": ["meningo c", "meningite c"],
+  "Meningocócica ACWY": ["meningo acwy", "meningite acwy", "acwy"],
+  "Meningocócica B": ["meningo b", "meningite b"],
+  Gripe: ["influenza"],
+  "Covid-19": ["covid", "corona", "coronavirus"],
+  "Febre amarela": [],
+  "Tríplice viral": ["triplice", "sarampo", "caxumba", "rubeola"],
+  Tetraviral: ["tetra viral", "tetra"],
+  DTP: ["triplice bacteriana", "triplice infantil"],
+  "Catapora (varicela)": ["catapora", "varicela"],
+  HPV: ["aga pe ve", "papiloma"],
+  Dengue: [],
+  "dT (tétano e difteria)": ["tetano", "antitetanica", "difteria", "dupla adulto"],
+  "dTpa (gestante)": ["dtpa", "vacina da gravidez"],
+  "VSR (bronquiolite)": ["vsr", "bronquiolite"],
+  "Herpes-zóster": ["herpes zoster", "herpes", "zoster", "cobreiro"],
+  Raiva: ["antirrabica", "mordida de cachorro"],
+  "Febre tifoide": ["tifoide"],
+};
+export const VACCINE_OPTIONS: Option[] = Object.entries(VACCINE_WORDS).map(([k, a]) => ({
+  value: k,
+  label: k,
+  aliases: a,
+}));
+
+/** Tomou, mas não disse quando. */
+export const NO_DAY = "sem";
+
+/** "segunda dose", "reforço", "dose única" → como o app escreve. */
+export function parseDoseName(text: string): string | undefined {
+  const t = normalize(text);
+  const n = /\b(primeir|segund|terceir|quart|[1-4])[ao]?a? (dose|reforco)\b/.exec(t);
+  const i = n ? ({ primeir: 1, segund: 2, terceir: 3, quart: 4 }[n[1] ?? ""] ?? Number(n[1])) : 0;
+  if (n) return n[2] === "dose" ? `${i}ª dose` : `${i}º reforço`;
+  if (/\breforco\b/.test(t)) return "Reforço";
+  if (/\bdose unica\b/.test(t)) return "Dose única";
+  return undefined;
+}
+
+/**
+ * Vacina tomada ou para marcar, numa frase: "ele tomou a da gripe ontem no posto",
+ * "marcar febre amarela dia cinco às nove", "paguei trezentos na da meningite B".
+ * `future`: a pessoa está agendando (dia sem mês vai para a frente).
+ */
+export function fillVaccine(text: string, now: Date, future: boolean): Filled {
+  const out: Filled = {};
+  const v = parseMulti(text, VACCINE_OPTIONS);
+  // "Meningite" sozinha não diz qual: a pessoa escolhe.
+  if (v.length) out["vac"] = v;
+  const dose = parseDoseName(text);
+  if (dose) out["dose"] = dose;
+  const took = /\b(tomei|tomou|tomaram|dei|deu|levei|foi|fez|fiz)\b/.test(normalize(text));
+  const ahead = !took && (future || /\b(marca\w*|agenda\w*|vai|vou)\b/.test(normalize(text)));
+  // "Segunda dose" não é segunda-feira.
+  const free = text.replace(/\b(primeir|segund|terceir|quart)[ao] (dose|refor[çc]o)\b/gi, " ");
+  // Só o mês ou "faz tempo": fica sem data, em vez de inventar um dia.
+  const vague =
+    /\b(mes passado|ano passado|faz tempo|quando (?:era|eu era|ele era|ela era)|bebe)\b/.test(
+      normalize(free),
+    ) ||
+    (!ahead && new RegExp(`\\b(?:em|no mes de) (?:${W_MONTH})\\b`).test(normalize(free)));
+  const day = ahead ? parseDate(free, now, true) : vague ? NO_DAY : parsePastDate(free, now, true);
+  if (day) out["day"] = day;
+  const time = timeOf(free);
+  if (time && ahead) out["time"] = [time];
+  const place = placeOf(free);
+  if (place) out["place"] = place;
+  const pay = digitize(free).match(
+    /\b(?:paguei|pagou|custou|foi) (\d+(?:\.\d+)?)\b(?! (?:dia|vez))/,
+  );
+  if (pay) out["price"] = Number(pay[1]);
+  else if (/\b(de graca|gratis|nao paguei|pelo sus)\b/.test(normalize(free))) out["price"] = 0;
   return out;
 }

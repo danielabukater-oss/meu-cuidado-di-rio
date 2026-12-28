@@ -1,7 +1,8 @@
 // UM botão de voz por tela. A tela diz o que ela preenche; o botão "Pedir por voz" entrega a
 // frase para ela, ou leva para outra parte do app quando o pedido é outro.
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { VoiceRoute } from "@/lib/voice-tools";
+import { normalize } from "@/lib/voice-parser";
+import { VAC, type VoiceRoute } from "@/lib/voice-tools";
 
 export type VoiceHere = {
   to: VoiceRoute["to"];
@@ -57,9 +58,11 @@ export const useHasWizard = () =>
 export function hereFor(r: VoiceRoute | undefined, text: string): VoiceHere | null {
   if (!here) return null;
   if (!r) return here;
+  // Na tela de Vacinas, "gripe dia dez" é a vacina, não a doença.
+  if (here.to === "/vacinas" && r.to === "/como-estou" && VAC.test(normalize(text))) return here;
   if (r.to !== here.to) return null;
   const v = r.search?.["v"];
-  if (!v || !here.v || v === here.v) return here;
+  if (!v || !here.v || v === here.v || r.soft) return here;
   // No cadastro, só o nome do remédio ("dipirona") é cadastro; "tomei dipirona" é dose.
   return here.v === "novo" && !/\b(tomei|tomou|esqueci)\b/i.test(text) ? here : null;
 }

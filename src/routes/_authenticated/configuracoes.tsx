@@ -219,7 +219,7 @@ function Perfil() {
   });
 
   return (
-    <Screen title="Meu perfil" back mod="neutro" icon={UserRound} voice={false}>
+    <Screen title="Meu perfil" back mod="neutro" icon={UserRound}>
       <div className="space-y-3">
         {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
 

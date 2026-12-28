@@ -29,6 +29,8 @@ export type { WizardStep, WizardValue, Values } from "@/lib/voice-review";
  */
 
 type Phase = "open" | "ask" | "review";
+/** Opções à vista; o resto abre com um toque (dá para falar qualquer uma). */
+const FIRST = 12;
 
 export function VoiceWizard({
   title,
@@ -68,6 +70,7 @@ export function VoiceWizard({
   const [hint, setHint] = useState<string | null>(null);
   const [guessed, setGuessed] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
+  const [allOptions, setAllOptions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [typed, setTyped] = useState("");
 
@@ -396,7 +399,7 @@ export function VoiceWizard({
     return v !== undefined && v !== "" && !(Array.isArray(v) && !v.length);
   });
   const chip = (on: boolean) =>
-    `press min-h-14 rounded-2xl border-2 px-3 text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
+    `press min-h-14 min-w-0 break-words rounded-2xl border-2 px-2 text-lg font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card"}`;
   const touch = (s: WizardStep) => {
     close();
     setHint(null);
@@ -446,9 +449,9 @@ export function VoiceWizard({
             {filled.map((s) => (
               <li
                 key={s.id}
-                className="mod-tint flex items-center justify-between gap-2 rounded-2xl p-3"
+                className="mod-tint flex items-center justify-between gap-2 rounded-2xl p-3 letrao:flex-wrap"
               >
-                <span className="min-w-0">
+                <span className="min-w-0 letrao:w-full">
                   <span className="block text-base font-bold text-muted-foreground">
                     {s.label}
                     {guessed.includes(s.id) ? " · sugestão" : ""}
@@ -491,7 +494,7 @@ export function VoiceWizard({
       ) : null}
 
       {phase === "ask" && step && (step.kind === "choice" || step.kind === "yesno") ? (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 letrao:grid-cols-1">
           {(step.kind === "yesno"
             ? [
                 { value: "sim", label: "Sim" },
@@ -516,13 +519,13 @@ export function VoiceWizard({
 
       {phase === "ask" && step?.kind === "multi" ? (
         <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            {(step.options ?? []).map((o) => (
+          <div className="grid grid-cols-2 gap-2 letrao:grid-cols-1">
+            {(step.options ?? []).slice(0, allOptions ? undefined : FIRST).map((o) => (
               <button
                 type="button"
                 key={o.value}
                 aria-pressed={picked.includes(o.value)}
-                className={chip(picked.includes(o.value))}
+                className={`${chip(picked.includes(o.value))} ${o.label.length > 12 ? "!text-base" : ""}`}
                 onClick={() =>
                   setPicked(
                     picked.includes(o.value)
@@ -535,6 +538,15 @@ export function VoiceWizard({
               </button>
             ))}
           </div>
+          {!allOptions && (step.options?.length ?? 0) > FIRST ? (
+            <button
+              type="button"
+              className={`${chip(false)} w-full border-dashed`}
+              onClick={() => setAllOptions(true)}
+            >
+              Ver mais ({(step.options?.length ?? 0) - FIRST})
+            </button>
+          ) : null}
           {picked.length ? (
             <BigButton
               variant="secondary"

@@ -742,7 +742,7 @@ function Registrar({ id, voz }: { id: string; voz: boolean }) {
   const all = q.data ?? [];
   const a = all.find((x) => x.id === id);
   return (
-    <Screen title="Registrar consulta" back mod="consultas" icon={NotebookPen} voice={false}>
+    <Screen title="Registrar consulta" back mod="consultas" icon={NotebookPen}>
       <DataState q={q}>
         {!a ? (
           <p className="text-xl">Consulta não encontrada.</p>

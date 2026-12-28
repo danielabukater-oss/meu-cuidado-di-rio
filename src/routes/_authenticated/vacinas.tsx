@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   BellRing,
   CalendarClock,
@@ -22,6 +22,18 @@ import { DataState } from "@/components/data-state";
 import { DeleteButton } from "@/components/delete-button";
 import { PaidField } from "@/components/paid-field";
 import { SpendCard } from "@/components/spend-card";
+import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
+import { fmtMoney } from "@/lib/appointments";
+import {
+  NO_DAY,
+  VACCINE_OPTIONS,
+  fillVaccine,
+  parseDoseName,
+  parseSpokenMoney,
+} from "@/lib/voice-fill";
+import { useVoiceHere } from "@/lib/voice-here";
+import { normalize } from "@/lib/voice-parser";
+import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { quickFuture, quickPast, type Quick } from "@/lib/easy-date";
 import { NO_PAID, badPaid, paidCols, paidFrom, paidLabel, type Paid } from "@/lib/paid";
@@ -65,6 +77,8 @@ export const Route = createFileRoute("/_authenticated/vacinas")({
     v: z.enum(["agendar", "registrar", "historico", "calendario"]).optional(),
     /** 1 = já abre o formulário de agendar. */
     nova: z.number().optional(),
+    /** 1 = abrir já com o assistente guiado por voz. */
+    voz: z.number().optional(),
   }),
   head: () => ({ meta: [{ title: "Vacinas — Cuidar+" }] }),
   component: Vacinas,
@@ -81,7 +95,7 @@ const useVaccines = () =>
   useList<VaccineRow>("vaccines", { order: "taken_on", ascending: false, limit: 500 });
 
 function Vacinas() {
-  const { v, nova } = Route.useSearch();
+  const { v, nova, voz } = Route.useSearch();
   const q = useVaccines();
   return (
     <Screen title="Vacinas" back mod="vacinas" icon={Syringe}>
@@ -89,9 +103,13 @@ function Vacinas() {
         {v === "historico" ? (
           <Historico rows={q.data ?? []} />
         ) : v === "registrar" || v === "calendario" ? (
-          <Registrar rows={q.data ?? []} />
+          <ComVoz key={`r${voz}`} rows={q.data ?? []} voz={!!voz} futuro={false}>
+            <Registrar rows={q.data ?? []} />
+          </ComVoz>
         ) : (
-          <Agendar rows={q.data ?? []} abrir={!!nova} />
+          <ComVoz key={`a${voz}`} rows={q.data ?? []} voz={!!voz} futuro>
+            <Agendar key={String(nova)} rows={q.data ?? []} abrir={!!nova} />
+          </ComVoz>
         )}
       </DataState>
     </Screen>
@@ -123,6 +141,218 @@ function FaltaData({ who }: { who: ReturnType<typeof useWho> }) {
     </div>
   );
 }
+
+// ---------- Voz: a mesma frase serve para marcar ou para anotar a que já tomou ----------
+
+function ComVoz({
+  rows,
+  voz,
+  futuro,
+  children,
+}: {
+  rows: VaccineRow[];
+  voz: boolean;
+  /** Aba Agendar: "sexta" é a próxima. Em Registrar, é a que passou. */
+  futuro: boolean;
+  children: ReactNode;
+}) {
+  const [on, setOn] = useState(voz);
+  const [msg, setMsg] = useState<string | null>(null);
+  const v = futuro ? "agendar" : "registrar";
+  useVoiceHere({
+    to: "/vacinas",
+    v,
+    open: () => {
+      setMsg(null);
+      setOn(true);
+    },
+  });
+  return (
+    <div className="space-y-3">
+      {msg ? <Success>{msg}</Success> : null}
+      {on ? (
+        <VacinaVoz
+          rows={rows}
+          futuro={futuro}
+          onDone={(t) => {
+            setMsg(t);
+            setOn(false);
+          }}
+          onClose={() => setOn(false)}
+        />
+      ) : (
+        children
+      )}
+    </div>
+  );
+}
+
+function VacinaVoz({
+  rows,
+  futuro,
+  onDone,
+  onClose,
+}: {
+  rows: VaccineRow[];
+  futuro: boolean;
+  onDone: (t: string) => void;
+  onClose: () => void;
+}) {
+  const who = useWho();
+  const { save } = useSave("vaccines");
+  const today = isoDay(new Date());
+  const got = useRef<Values>({});
+  const later = (v: Values) => typeof v["day"] === "string" && v["day"] > today;
+  const salvar = async (): Promise<string | undefined> => {
+    const g = got.current;
+    const names = Array.isArray(g["vac"]) ? g["vac"] : [];
+    if (!names.length) return "Falta dizer qual vacina.";
+    const day = String(g["day"] ?? "");
+    const real = day && day !== NO_DAY ? day : null;
+    if (who.birth && real && real < who.birth) return "Esse dia é antes do nascimento.";
+    const ahead = !!real && real > today;
+    const said = String(g["dose"] ?? "");
+    const price = typeof g["price"] === "number" ? g["price"] : undefined;
+    const options = optionGroups(who.birth, rows, today).flatMap((x) => x.options);
+    try {
+      for (const name of names) {
+        // A dose que a pessoa disse; senão a marcada; senão a primeira que falta no calendário.
+        const mine = options.filter((o) => o.name === name);
+        const o =
+          (said ? mine.find((x) => sameDose(x.dose, said)) : undefined) ??
+          mine.find((x) => x.row?.status === "marcada") ??
+          mine.slice().sort((a, b) => doseOrder(a.dose) - doseOrder(b.dose))[0];
+        const exact = !said || !o?.dose || sameDose(o.dose, said);
+        // Repete (gripe) sem dia certo não tem como ter código do dia.
+        const code = o && exact && (real || !o.base) ? codeFor(o, ahead ? null : real) : null;
+        await save.mutateAsync({
+          ...(o?.row && exact ? { id: o.row.id } : {}),
+          code,
+          name,
+          dose: said || (o?.dose ?? null),
+          place: String(g["place"] ?? "").trim() || null,
+          ...(ahead
+            ? {
+                status: "marcada",
+                taken_on: null,
+                due_on: real,
+                due_time: Array.isArray(g["time"]) ? (g["time"][0] ?? null) : null,
+              }
+            : {
+                status: "tomou",
+                taken_on: real,
+                due_on: null,
+                due_time: null,
+                paid: price === undefined ? null : price > 0,
+                price: price ? price : null,
+              }),
+        });
+      }
+    } catch (e) {
+      return failText(e);
+    }
+    void logEvent("info", "Ação: vacina por voz");
+    onDone(
+      ahead ? `Vacina marcada para ${brDay(real ?? "")}.` : "Vacina anotada! Está no Histórico.",
+    );
+    return undefined;
+  };
+  // As da idade aparecem primeiro na lista de tocar.
+  const byAge = optionGroups(who.birth, rows, today).flatMap((g) => g.options.map((o) => o.name));
+  const rank = (n: string) => (byAge.includes(n) ? byAge.indexOf(n) : 999);
+  const ordered = VACCINE_OPTIONS.slice().sort((a, b) => rank(a.value) - rank(b.value));
+  const steps: WizardStep[] = [
+    {
+      id: "vac",
+      label: "Vacina",
+      words: ["qual"],
+      kind: "multi",
+      ask: "Qual vacina? Por exemplo: gripe, ou tríplice viral.",
+      options: ordered,
+    },
+    {
+      id: "day",
+      label: "Dia",
+      words: ["data"],
+      kind: "text",
+      ...(futuro ? {} : { optional: true, assume: () => today }),
+      ask: futuro ? "Que dia vai ser?" : "Que dia tomou? Por exemplo: hoje, ou ontem.",
+      parse: (t) =>
+        futuro
+          ? parseDate(t, new Date())
+          : /\b(nao lembro|nao sei|sem data)\b/.test(normalize(t))
+            ? NO_DAY
+            : parsePastDate(t, new Date()),
+      show: (v) => (v === NO_DAY ? "Sem data" : v === today ? "Hoje" : brDay(String(v))),
+    },
+    {
+      id: "dose",
+      label: "Dose",
+      kind: "text",
+      optional: true,
+      ask: "Qual dose? Por exemplo: segunda dose, ou reforço.",
+      parse: parseDoseName,
+    },
+    {
+      id: "time",
+      label: "Horário",
+      words: ["hora", "horas"],
+      kind: "times",
+      single: true,
+      optional: true,
+      when: later,
+      ask: "Que horas?",
+    },
+    {
+      id: "place",
+      label: "Lugar",
+      words: ["local", "posto", "clinica", "onde"],
+      kind: "text",
+      optional: true,
+      ask: "Onde? Por exemplo: posto do bairro.",
+    },
+    {
+      id: "price",
+      label: "Quanto pagou",
+      words: ["valor", "preco", "paguei"],
+      kind: "number",
+      optional: true,
+      when: (v) => !later(v),
+      ask: "Quanto pagou? Se foi de graça, diga: de graça.",
+      parse: parseSpokenMoney,
+      show: (v) => (v ? fmtMoney(Number(v)) : "De graça"),
+      check: (v) => (Number(v) >= 0 && Number(v) <= 99999 ? undefined : "Confira o valor."),
+    },
+  ];
+  if (!who.ready) return <Loading />;
+  return (
+    <VoiceWizard
+      title={futuro ? "Marcar vacina" : "Anotar vacina"}
+      example={
+        futuro
+          ? "gripe, dia dez às nove da manhã, no posto."
+          : "tomou a da gripe ontem, no posto, de graça."
+      }
+      steps={steps}
+      extract={(t) => fillVaccine(t, new Date(), futuro)}
+      onValue={(id, v) => {
+        got.current = { ...got.current, [id]: v };
+      }}
+      onFinish={salvar}
+      onClose={onClose}
+    />
+  );
+}
+
+const plain = (s: string) => normalize(s).replace(/[^a-z0-9]/g, "");
+/** "1ª dose" = "1ª dose da vida"; "Reforço" = "1º reforço". */
+const sameDose = (a: string | null, b: string) => {
+  if (!a) return false;
+  const [x, y] = [plain(a), plain(b)];
+  return x.startsWith(y) || (y === "reforco" && x.endsWith("reforco"));
+};
+const doseOrder = (d: string | null) =>
+  /^\d/.test(d ?? "") ? Number((d ?? "")[0]) + (/refor/i.test(d ?? "") ? 5 : 0) : 5;
 
 // ---------- Agendar ----------
 

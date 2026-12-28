@@ -217,6 +217,13 @@ export function reviewSpeech(
         break;
       }
     }
+  // Só um número ("três"): vale para o único campo de número da tela.
+  const nums = steps.filter((s) => s.kind === "number");
+  if (!Object.keys(got).length && nums.length === 1 && nums[0]) {
+    const only = collapseFixes(digitize(clean)).trim();
+    const v = /^(?:e )?\d+(?:\.\d+)?$/.test(only) ? parseFor(nums[0], clean) : undefined;
+    if (v !== undefined) got[nums[0].id] = v;
+  }
   if (Object.keys(got).length) return { do: "set", values: got };
   if (editing) return { do: "edit" };
   if (parseYesNo(text) === true && !editing) return { do: "save" };

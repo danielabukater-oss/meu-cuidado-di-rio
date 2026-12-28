@@ -375,18 +375,27 @@ export type VoiceRoute = {
   search?: Record<string, string | number>;
   /** Frase para confirmar em voz alta. */
   say: string;
+  /** Só deduziu pela data ou pela hora: se a tela aberta já é desta parte, vale a tela. */
+  soft?: boolean;
 };
 
 const ROUTE_WORDS =
-  "remedio remedios comprimido consulta consultas medico medica doutor doutora pressao glicemia glicose batimento batimentos saturacao temperatura medir medicao caminhada ginastica academia atividade exercicio familia familiar contato telefone socorro emergencia relatorio relatorios exame exames historico cadastrar cadastro adicionar marcar agendar tomei tomar perfil contraste cardiologista dentista tontura cabeca costas febre tosse pilates fisioterapia hidroginastica yoga natacao alongamento vacina vacinas".split(
+  "remedio remedios comprimido consulta consultas medico medica doutor doutora pressao glicemia glicose batimento batimentos saturacao temperatura medir medicao caminhada ginastica academia atividade exercicio familia familiar contato telefone socorro emergencia relatorio relatorios exame exames historico cadastrar cadastro adicionar marcar agendar tomei tomar perfil contraste cardiologista dentista tontura cabeca costas febre tosse pilates fisioterapia hidroginastica yoga natacao alongamento vacina vacinas conta costas anotacao anotacoes registro registros".split(
     " ",
   );
 const ACT =
-  /\b(atividade|exercicio|caminhada|caminhar|esteira|corrida|correr|trilha|ginastica|funcional|tai chi|academia|musculacao|pilates|yoga|ioga|bicicleta|pedalar|fisioterapia|hidro|hidroginastica|natacao|nadar|alongamento|danca|dancar|zumba|volei|futebol|tenis|bocha|jardinagem)\b/;
+  /\b(atividade|exercicio|caminhada|caminhar|andar|esteira|corrida|correr|trilha|ginastica|funcional|tai chi|academia|musculacao|pilates|yoga|ioga|bicicleta|pedalar|fisioterapia|hidro|hidroginastica|natacao|nadar|alongamento|danca|dancar|zumba|jogar bola|joguei bola|volei|futebol|tenis|bocha|jardinagem)\b/;
 const MEASURE =
   /\b(pressao|glicemia|glicose|acucar|diabete|batimento|batimentos|coracao bat|saturacao|oxigenio|oxigenacao|temperatura|termometro|balanca|peso|pesei|pesando|medir|medi|medicao|medida)\b/;
+/** Vacina citada pelo nome, sem falar "vacina". */
+export const VAC =
+  /\b(triplice|tetraviral|tetra viral|penta|pentavalente|bcg|rotavirus|meningite|meningococica|pneumococica|dengue|febre amarela|hepatite|hpv|tetano|antitetanica|dtpa?|covid|gripe|polio|poliomielite|gotinha|catapora|varicela|zoster|raiva|vsr)\b/;
+/** Jeito de tomar: quem fala assim está cadastrando, não anotando a dose de agora. */
+const SCHED =
+  /\b(\d+ em \d+|\d+ (?:vez|vezes) (?:ao|por|no) dia|por \d+ (?:dias?|semanas?)|tod[ao]s? (?:os |as )?(?:dias?|noites?|manhas?|domingo|segunda|terca|quarta|quinta|sexta|sabado)|em jejum|(?:antes|depois) d[oea] (?:cafe|almoco|jantar|dormir)|de manha e (?:de |a |da )?noite|pra dormir|para dormir|unidades|receitou|passou)\b/;
+const TOOK = /\b(tomei|tomou|bebi|bebeu|engoli|dei|esqueci|esqueceu)\b/;
 const DOC =
-  /\b(consulta|consultas|medic[oa]|doutora?|dra?|dentista|cardiologista|oculista|oftalmologista|ortopedista|geriatra|neurologista|ginecologista|urologista|dermatologista|psicolog[oa]|psiquiatra|endocrinologista|clinico geral|nutricionista|especialista|retorno)\b/;
+  /\b(consulta|consultas|medic[oa]|doutora?|dra?|dentista|cardiologista|oculista|oftalmologista|ortopedista|geriatra|neurologista|ginecologista|urologista|dermatologista|pediatra|otorrino|oncologista|reumatologista|pneumologista|nefrologista|fisioterapeuta|psicolog[oa]|psiquiatra|endocrinologista|clinico geral|nutricionista|especialista|retorno)\b/;
 
 /**
  * Entende o pedido falado em qualquer tela e decide qual função abrir.
@@ -406,56 +415,154 @@ export function routeVoice(text: string): VoiceRoute | undefined {
       classifyEmergency(t) === "maxima")
   )
     return { to: "/sos", say: "Abrindo o SOS" };
+  const area = (): VoiceRoute => {
+    if (/\b(vacin\w*|caderneta)\b/.test(t))
+      return { to: "/vacinas", search: { v: "historico" }, say: "Abrindo o histórico de vacinas" };
+    if (DOC.test(t))
+      return {
+        to: "/consultas",
+        search: { tab: "historico" },
+        say: "Abrindo o histórico de consultas",
+      };
+    if (/\b(remedio|remedios|medicamentos?)\b/.test(t) || hasDrug(normalize(text)))
+      return {
+        to: "/remedios",
+        search: { v: "historico" },
+        say: "Abrindo o histórico de remédios",
+      };
+    if (ACT.test(t) || /\bexercicios\b/.test(t))
+      return {
+        to: "/atividades",
+        search: { v: "historico" },
+        say: "Abrindo o histórico de exercício",
+      };
+    return { to: "/como-estou", search: { v: "historico" }, say: "Abrindo o histórico" };
+  };
+  const report = /\b(relatorio|relatorios|pdf|excel|planilha|graficos?)\b/.test(t);
+  if (!report && /\b(historico|evolucao|quanto (?:eu )?(?:ja )?(?:gast\w+|paguei))\b/.test(t))
+    return area();
+  // Coisas do Perfil.
+  if (/\b(cuidar junto|convid\w*|convite)\b/.test(t))
+    return { to: "/configuracoes", search: { aba: "junto" }, say: "Abrindo o Cuidar junto" };
+  if (
+    /\b(apagar (?:as |minhas |uma |a )?(?:anotac\w*|registros?|conta)|sair da conta|atualizar o app|instalar)\b/.test(
+      t,
+    )
+  )
+    return { to: "/configuracoes", search: { aba: "aplicativo" }, say: "Abrindo o Perfil" };
+  if (/\b(trocar de pessoa|mudar de pessoa|outra pessoa|tenho hoje|tem hoje)\b/.test(t))
+    return { to: "/app", say: "Abrindo o início" };
+  const nums = digitize(t);
+  const asking = /\b(quando|qual|quais|que horas|ver|mostra\w*|abrir|abre|cade)\b/.test(t);
+  const when =
+    !asking &&
+    (!!parseDate(t, new Date(), true) || scanTimes(t, { strict: true, single: true }).length > 0);
+  // "Tomou a tríplice", "vai tomar a da dengue": vacina, mesmo sem falar a palavra.
+  const named =
+    VAC.test(t) &&
+    /\b(tomei|tomou|tomar|dei|deu|levei|marca\w*|agenda\w*|reforco|dose)\b/.test(t) &&
+    !/\b(remedio|comprimido|xarope|para|pra)\b/.test(t);
   // "Tomou a vacina da gripe" não é remédio; "vacina" junto de consulta continua consulta.
-  if (/\b(vacin\w*|caderneta|carteirinha de vacina\w*)\b/.test(t) && !/\bconsulta/.test(t))
-    return /\b(marca\w*|agenda\w*|vou|vai|tenho|tem|preciso|precisa)\b/.test(t) &&
-      !/\b(tomei|tomou|tomaram)\b/.test(t)
-      ? { to: "/vacinas", search: { v: "agendar", nova: 1 }, say: "Vamos marcar a vacina" }
-      : { to: "/vacinas", search: { v: "registrar" }, say: "Abrindo as vacinas" };
-  if (/\b(relatorio|relatorios|pdf|excel|planilha|graficos?)\b/.test(t))
+  if (
+    named ||
+    (/\b(vacin\w*|caderneta|carteirinha de vacina\w*)\b/.test(t) && !/\bconsulta/.test(t))
+  )
+    return !report &&
+      /\b(marca\w*|agenda\w*|vou|vai|tenho|tem|preciso|precisa)\b/.test(t) &&
+      !/\b(tomei|tomou|tomaram|dei)\b/.test(t)
+      ? { to: "/vacinas", search: { v: "agendar", voz: 1 }, say: "Vamos marcar a vacina" }
+      : report
+        ? { to: "/relatorios", search: { p: "vacinas" }, say: "Abrindo os relatórios" }
+        : /\b(tom\w+|dei|deu|levei|fiz|paguei|pagou|foi|anot\w*|registr\w*|cadastr\w*|coloc\w*)\b/.test(
+              t,
+            )
+          ? { to: "/vacinas", search: { v: "registrar", voz: 1 }, say: "Vamos anotar a vacina" }
+          : { to: "/vacinas", search: { v: "registrar" }, say: "Abrindo as vacinas" };
+  if (report) {
+    const p = DOC.test(t)
+      ? "consultas"
+      : /\b(remedio|remedios|medicamentos?|comprimidos?)\b/.test(t)
+        ? "remedios"
+        : ACT.test(t) || /\bexercicios\b/.test(t)
+          ? "atividades"
+          : MEASURE.test(t) || /\b(sintomas?|dor|dores|como estou)\b/.test(t)
+            ? "como"
+            : undefined;
+    const d = /\b(90 dias|3 meses|trimestre)\b/.test(nums)
+      ? 90
+      : /\b(30 dias|mes|1 mes)\b/.test(nums)
+        ? 30
+        : /\b(7 dias|semana)\b/.test(nums)
+          ? 7
+          : undefined;
     return {
       to: "/relatorios",
-      ...(/\bvacinas?\b/.test(t) ? { search: { p: "vacinas" } } : {}),
+      ...(p || d ? { search: { ...(p ? { p } : {}), ...(d ? { d } : {}) } } : {}),
       say: "Abrindo os relatórios",
     };
+  }
   const add =
     /\b(cadastr\w*|adicion\w*|coloc\w*|inclu\w*|nov[oa]|comecei|registr\w*|bot\w*|anot\w*)\b/.test(
       t,
     );
   if (/\b(remedio|remedios|medicamento|comprimido)\b/.test(t)) {
-    if (/\b(tomei|tomou|esqueci)\b/.test(t) && !/\b(cadastr\w*|adicion\w*)\b/.test(t))
+    if (TOOK.test(t) && !/\b(cadastr\w*|adicion\w*)\b/.test(t))
       return { to: "/remedios", search: { v: "hoje", voz: 1 }, say: "Vamos anotar os remédios" };
-    if (add || (/\btom(o|ar)\b/.test(t) && /\d|\bmg\b|miligrama/.test(digitize(t))))
+    if (
+      add ||
+      /\bpor (?:um|o|mais|outro)\b/.test(t) ||
+      (hasDrug(normalize(text)) && !asking) ||
+      SCHED.test(nums) ||
+      (/\btom(o|ar)\b/.test(t) && /\d|\bmg\b|miligrama/.test(nums))
+    )
       return { to: "/remedios", search: { v: "novo", voz: 1 }, say: "Vamos cadastrar o remédio" };
     if (/\btomar\b/.test(t))
       return { to: "/remedios", search: { v: "hoje", voz: 1 }, say: "Abrindo os remédios de hoje" };
     return { to: "/remedios", say: "Abrindo os seus remédios" };
   }
   if (
-    /\b(tomei|tomou|acabei de tomar|esqueci de tomar)\b/.test(t) &&
-    !/\b(cafe|banho|agua|sol)\b/.test(t)
+    (/\b(tomei|tomou|acabei de tomar|esqueci de tomar)\b/.test(t) &&
+      !/\b(cafe|banho|agua|sol)\b/.test(t)) ||
+    (TOOK.test(t) && hasDrug(normalize(text)))
   )
     return { to: "/remedios", search: { v: "hoje", voz: 1 }, say: "Vamos anotar os remédios" };
   if (/\d ?(mg|ml|mcg)\b|\b(miligrama|gotas|comprimido)/.test(digitize(t)))
     return { to: "/remedios", search: { v: "novo", voz: 1 }, say: "Vamos cadastrar o remédio" };
   // "Tomo ivermectina", "cadastrar losartana", ou só o nome do remédio.
-  if (hasDrug(normalize(text)))
-    return add || /\b(tomo|toma|tomar|tomando|uso|tenho)\b/.test(t)
+  // "A doutora mandou parar a losartana" é a consulta, não a dose.
+  const told = DOC.test(t) && /\b(mandou|disse|falou|pediu)\b/.test(t) && !/\breceitou\b/.test(t);
+  if (hasDrug(normalize(text)) && !told)
+    return add || SCHED.test(nums) || /\b(tomo|toma|tomar|tomando|uso|tenho)\b/.test(t)
       ? { to: "/remedios", search: { v: "novo", voz: 1 }, say: "Vamos cadastrar o remédio" }
       : { to: "/remedios", search: { v: "hoje", voz: 1 }, say: "Vamos anotar os remédios" };
-  if (MEASURE.test(t) && !/\b(marca\w*|agenda\w*)\b/.test(t))
+  const feels = /\b(dor|dores|tont\w*|enjo\w*|vomit\w*|tosse|cansad\w*|mal|ruim|fraquez\w*)\b/.test(
+    t,
+  );
+  // "Doze por oito", "setenta quilos", "38 de febre": o número já diz que é medição.
+  const bare =
+    /\b\d{1,3}(?:\.\d)?(?: e mei[oa])? (?:por|x) \d{1,3}\b/.test(nums) ||
+    /\b\d{2,3}(?:\.\d)? (?:quilos?|kg)\b/.test(nums) ||
+    (/\b(febre|graus)\b/.test(t) && /\b(3[5-9]|4[0-2])\b/.test(nums));
+  if (
+    (bare || (MEASURE.test(t) && (/\d/.test(nums) || !feels))) &&
+    !/\b(marca\w*|agenda\w*)\b/.test(t)
+  )
     return { to: "/como-estou", search: { v: "medir", voz: 1 }, say: "Vamos anotar a medição" };
   const phone = /\b(telefone|celular|contato|numero)\b/.test(t);
   if (
     (add &&
-      /\b(familia|familiar|contato|pessoa|filh[oa]|net[oa]|irma|irmao|vizinh[oa]|cuidadora?|telefone|celular)\b/.test(
+      /\b(familia|familiar|contato|pessoa|filh[oa]|net[oa]|irma|irmao|mae|pai|esposa|esposo|mulher|marido|ti[oa]|sobrinh[oa]|nora|genro|vizinh[oa]|amig[oa]|cuidadora?|telefone|celular)\b/.test(
         t,
       )) ||
     (phone && phoneDigits(t).length >= 8)
   )
     return { to: "/familia", search: { voz: 1 }, say: "Vamos cadastrar o contato" };
   if (DOC.test(t)) {
-    if (/\b(fui|passei|consultei|voltei|faltei|foi a consulta|como foi|ja fiz|paguei)\b/.test(t))
+    if (
+      /\b(fui|passei|consultei|voltei|faltei|foi a consulta|como foi|ja fiz|paguei|disse|mandou|pediu|falou)\b/.test(
+        t,
+      )
+    )
       return {
         to: "/consultas",
         search: { v: "registrar", voz: 1 },
@@ -468,31 +575,43 @@ export function routeVoice(text: string): VoiceRoute | undefined {
         search: { v: "medico", voz: 1 },
         say: "Vamos cadastrar o médico",
       };
-    if (/\b(marca\w*|agenda\w*|nova|tenho|preciso|quero ir|vou)\b/.test(t))
-      return { to: "/consultas", search: { v: "nova", voz: 1 }, say: "Vamos marcar a consulta" };
+    const book = /\b(marca\w*|agenda\w*|nova|tenho|preciso|quero ir|vou)\b/.test(t);
+    if (when || book)
+      return {
+        to: "/consultas",
+        search: { v: "nova", voz: 1 },
+        say: "Vamos marcar a consulta",
+        ...(book ? {} : { soft: true }),
+      };
     return { to: "/consultas", say: "Abrindo as consultas" };
   }
   if (ACT.test(t)) {
-    if (/\b(fiz|caminhei|andei|terminei|fui|pratiquei|voltei)\b/.test(t))
+    if (/\b(fiz|fez|caminhei|andei|joguei|corri|nadei|terminei|fui|foi|pratiquei|voltei)\b/.test(t))
       return {
         to: "/atividades",
         search: { v: "fiz", voz: 1 },
         say: "Vamos registrar o exercício",
       };
-    if (/\b(marca\w*|combina\w*|agenda\w*|vamos|vou|quero|tenho)\b/.test(t))
+    const book = /\b(marca\w*|combina\w*|agenda\w*|vamos|vou|quero|tenho)\b/.test(t);
+    if (when || book)
       return {
         to: "/atividades",
         search: { v: "marcar", voz: 1 },
         say: "Vamos marcar o exercício",
+        ...(book ? {} : { soft: true }),
       };
     return { to: "/atividades", say: "Abrindo exercício" };
   }
-  if (/\b(caminhei|corri|pedalei|malhei|dancei|nadei|me exercitei)\b/.test(t))
+  if (
+    /\b(caminhei|corri|pedalei|malhei|dancei|nadei|me exercitei|andei (?:\d|mei|no |na |ate |hoje|ontem))/.test(
+      nums,
+    )
+  )
     return { to: "/atividades", search: { v: "fiz", voz: 1 }, say: "Vamos registrar o exercício" };
-  if (/\b(historico|anotacoes|evolucao)\b/.test(t))
+  if (/\banotacoes\b/.test(t))
     return { to: "/como-estou", search: { v: "historico" }, say: "Abrindo o histórico" };
   if (
-    /\b(dor|dores|doi|doendo|dolorid\w*|sinto|sentindo|tontura|tont[oa]|enjoo|enjoad[oa]|vomit\w*|febre|tosse|garganta|coriza|nariz|cansad\w*|cansaco|falta de ar|triste|insonia|mal|bem|dormi|como estou)\b/.test(
+    /\b(dor|dores|doi|doendo|dolorid\w*|sinto|sentindo|tontura|tont[oa]|enjoo|enjoad[oa]|vomit\w*|febre|tosse|garganta|coriza|nariz|cansad\w*|cansaco|falta de ar|triste|insonia|mal|ruim|bem|dormi|como estou|barriga|cabeca|joelhos?|costas?|coluna|estomago|pernas?|diarreia|azia|gripe|gripad[oa]|resfriad[oa]|fraquez\w*|inchad[oa]|coceira|ansios[oa])\b/.test(
       t,
     )
   )
@@ -504,8 +623,12 @@ export function routeVoice(text: string): VoiceRoute | undefined {
   if (/\b(familia|filh[oa]|net[oa]|contatos?|rede de apoio|ligar para)\b/.test(t))
     return { to: "/familia", say: "Abrindo a rede de apoio" };
   if (/\b(amig[oa]s?)\b/.test(t)) return { to: "/atividades", say: "Abrindo exercício" };
-  if (/\b(letra|ajustes?|configura\w*|perfil|contraste)\b/.test(t))
-    return { to: "/configuracoes", say: "Abrindo os ajustes" };
+  if (/\b(letra|letras|ajustes?|configura\w*|perfil|contraste)\b/.test(t))
+    return {
+      to: "/configuracoes",
+      ...(/\bletras?\b/.test(t) ? { search: { aba: "leitura" } } : {}),
+      say: "Abrindo os ajustes",
+    };
   if (/\b(inicio|voltar|comeco|tela inicial)\b/.test(t))
     return { to: "/app", say: "Voltando ao início" };
   if (/\bajud\w*\b/.test(t)) return { to: "/sos", say: "Abrindo o SOS" };

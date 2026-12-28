@@ -7,6 +7,7 @@ import {
   fillDoses,
   fillMed,
   fillSymptoms,
+  fillVaccine,
   fillVisit,
   fillVitals,
   normalizeDose,
@@ -308,4 +309,51 @@ describe("medição no passado", () => {
     ["pressão doze por oito", { pressao: "12 por 8" }],
   ];
   it.each(cases)("%s", (t, want) => expect(fillVitals(t, NOW)).toEqual(want));
+});
+
+describe("falado errado ou pela metade", () => {
+  it.each<[string, Record<string, unknown>]>([
+    [
+      "bota aí o remédio da pressão losartana cinquenta de manhã e de noite",
+      { name: "Losartana", dosage: "50 mg", purpose: "Pressão", times: ["08:00", "20:00"] },
+    ],
+    ["remedo novo atenolol vinte e cinco", { name: "Atenolol", dosage: "25 mg" }],
+    ["puran cinquenta em jejum", { name: "Puran", dosage: "50 mcg", times: ["07:00"] }],
+    ["é um tal de sinvastatina que eu tomo de noite", { name: "Sinvastatina" }],
+    ["tenho que tomar vitamina d toda segunda", { name: "Vitamina D", semana: ["1"] }],
+  ])("%s", (t, w) => expect(fillMed(t)).toMatchObject(w));
+  it("dose que não existe na caixa não é inventada", () => {
+    expect(fillMed("puran quarenta e cinco")["dosage"]).toBeUndefined();
+    expect(fillMed("losartana hidroclorotiazida cinquenta doze e meio")["dosage"]).toBeUndefined();
+  });
+  it("dei, bebi e a parte do dia", () => {
+    expect(takenNames("tomei agorinha a losartana")).toEqual(["Losartana"]);
+    expect(takenNames("dei o ibuprofeno pro menino")).toEqual(["Ibuprofeno"]);
+    expect(takenAt("tomei paracetamol ontem de noite", NOW)).toBe("2026-12-22T20:00");
+  });
+  it.each<[string, boolean, Record<string, unknown>]>([
+    [
+      "marcar vacina da gripe dia cinco às nove no posto",
+      true,
+      { vac: ["Gripe"], day: "2027-01-05", time: ["09:00"], place: "Posto" },
+    ],
+    [
+      "tomou a tríplice viral segunda dose ontem",
+      false,
+      { vac: ["Tríplice viral"], dose: "2ª dose", day: "2026-12-22" },
+    ],
+    [
+      "a vacina do covid foi em março paguei cem",
+      false,
+      { vac: ["Covid-19"], day: "sem", price: 100 },
+    ],
+    [
+      "tomei a do tétano no posto de graça",
+      false,
+      { vac: ["dT (tétano e difteria)"], place: "Posto", price: 0 },
+    ],
+    ["sexta às oito catapora", true, { vac: ["Catapora (varicela)"], day: "2026-12-25" }],
+  ])("vacina: %s", (t, fut, w) => expect(fillVaccine(t, NOW, fut)).toMatchObject(w));
+  it("meningite sozinha não diz qual vacina", () =>
+    expect(fillVaccine("paguei trezentos na da meningite", NOW, false)).toEqual({ price: 300 }));
 });

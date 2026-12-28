@@ -31,6 +31,68 @@ export const matchWord = (w: string, vocab: readonly string[]): string | undefin
 /** Nome certo do remédio, ou undefined quando não conhece. */
 export const canonDrug = (w: string): string | undefined => matchWord(w, DRUGS);
 
+/** Marcas: valem para entender a fala, sem mexer na leitura da caixa. */
+const BRANDS =
+  "aas euthyrox selozok xarelto jardiance forxiga ozempic mounjaro aradois benicar diovan torsilax neosoro predsim alivium advil doril".split(
+    " ",
+  );
+export const isDrugWord = (w: string) => BRANDS.includes(w) || canonDrug(w) !== undefined;
+
 /** A frase cita um remédio conhecido? */
 export const hasDrug = (text: string): boolean =>
-  text.split(" ").some((w) => w.length >= 6 && canonDrug(w) !== undefined);
+  text
+    .split(" ")
+    .some(
+      (w) =>
+        DRUGS.includes(w) || BRANDS.includes(w) || (w.length >= 6 && canonDrug(w) !== undefined),
+    );
+
+// Doses que existem na caixa. Só servem para entender "losartana cinquenta" (sem dizer mg):
+// número fora da lista não vira dose, e a pessoa confere antes de salvar.
+const STRENGTHS: Record<string, string> = {
+  losartana: "25 50 100",
+  enalapril: "5 10 20",
+  captopril: "12.5 25 50",
+  anlodipino: "2.5 5 10",
+  atenolol: "25 50 100",
+  propranolol: "10 40 80",
+  carvedilol: "3.125 6.25 12.5 25",
+  valsartana: "40 80 160 320",
+  olmesartana: "20 40",
+  hidroclorotiazida: "12.5 25 50",
+  furosemida: "40",
+  espironolactona: "25 50 100",
+  clortalidona: "12.5 25 50",
+  metformina: "500 750 850 1000",
+  glifage: "500 750 850 1000",
+  gliclazida: "30 60",
+  sinvastatina: "10 20 40 80",
+  atorvastatina: "10 20 40 80",
+  rosuvastatina: "5 10 20 40",
+  omeprazol: "10 20 40",
+  pantoprazol: "20 40",
+  esomeprazol: "20 40",
+  dipirona: "500 1000",
+  paracetamol: "500 750",
+  ibuprofeno: "200 400 600",
+  nimesulida: "100",
+  amoxicilina: "250 500 875",
+  azitromicina: "500",
+  prednisona: "5 20",
+  loratadina: "10",
+  fluoxetina: "10 20",
+  sertralina: "25 50 100",
+  escitalopram: "10 15 20",
+  amitriptilina: "10 25 75",
+  clopidogrel: "75",
+  aas: "100",
+};
+const MCG = "levotiroxina puran euthyrox".split(" ");
+const MCG_DOSES = "25 38 50 62.5 75 88 100 112 125 137 150 175 200".split(" ");
+
+/** "losartana 50" → "50 mg"; "puran 50" → "50 mcg". Dose que não existe: undefined. */
+export function knownDose(drug: string, n: string): string | undefined {
+  const mcg = MCG.includes(drug);
+  const ok = mcg ? MCG_DOSES : (STRENGTHS[drug]?.split(" ") ?? []);
+  return ok.includes(n) ? `${n.replace(".", ",")} ${mcg ? "mcg" : "mg"}` : undefined;
+}

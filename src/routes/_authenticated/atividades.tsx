@@ -39,7 +39,7 @@ import {
 } from "@/components/voice-wizard";
 import { fillActivity, fillDone, parseMinutes } from "@/lib/voice-fill";
 import { normalize } from "@/lib/voice-parser";
-import { parseDate } from "@/lib/voice-tools";
+import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { dayKey } from "@/lib/med-schedule";
@@ -872,6 +872,23 @@ function ComoFoiForm({
       ask: "Você fez? Diga sim ou não.",
     },
     {
+      id: "day",
+      label: "Dia",
+      words: ["data"],
+      kind: "text",
+      optional: true,
+      when: did,
+      assume: () => (oldDay > today ? today : oldDay),
+      ask: "Que dia foi? Por exemplo: hoje, ou ontem.",
+      parse: (t) => parsePastDate(t, new Date()),
+      show: (v) =>
+        v === today
+          ? "Hoje"
+          : v === plusDays(today, -1)
+            ? "Ontem"
+            : String(v).split("-").reverse().join("/"),
+    },
+    {
       id: "minutes",
       label: "Tempo",
       words: ["minutos", "duracao"],
@@ -909,6 +926,7 @@ function ComoFoiForm({
   const onValue = (id: string, v: WizardValue) => {
     if (id === "act") setKind(String(v));
     if (id === "done" && typeof v === "boolean") setDone(v);
+    if (id === "day" && v) setDay(String(v));
     if (id === "minutes") setMinutes(typeof v === "number" ? v : undefined);
     if (id === "intensity") setIntensity(v ? (v as Intensity) : undefined);
     if (id === "feel") setFeel(Array.isArray(v) ? v.map(String) : []);
@@ -961,10 +979,11 @@ function ComoFoiForm({
             const { act, ...rest } = fillDone(t, ACT_OPTIONS, INTENSITY_OPTIONS, FEEL_OPTIONS);
             const no = /\bnao (fiz|fui|deu|consegui|foi)\b/.test(normalize(t));
             const yes = /\b(fiz|fui|consegui)\b/.test(normalize(t));
-            if (!a && /\bontem\b/.test(normalize(t))) setDay(plusDays(today, -1));
+            const d = parsePastDate(t, new Date(), true);
             return {
               ...(no || yes ? { done: !no } : {}),
               ...(no ? {} : rest),
+              ...(d && !no ? { day: d } : {}),
               ...(act && !a ? { act } : {}),
             };
           }}
