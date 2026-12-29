@@ -43,7 +43,9 @@ import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { dayKey } from "@/lib/med-schedule";
-import { buildIcs, downloadIcs, whatsappLink } from "@/lib/phone-links";
+import { CalendarButton } from "@/components/calendar-button";
+import { activityAlertSpec } from "@/lib/appt-alert";
+import { whatsappLink } from "@/lib/phone-links";
 import { profileQuery } from "@/lib/profile";
 import {
   ACTS,
@@ -59,7 +61,6 @@ import {
   actOf,
   actStatus,
   actSummary,
-  googleEventLink,
   nextDays,
   parseActPlace,
   pastActs,
@@ -178,43 +179,13 @@ function Fold({
 // ---------- Calendário e convite (o convite é sempre o último) ----------
 
 function CalendarButtons({ a }: { a: Activity }) {
-  const k = actOf(a.kind);
-  const place = parseActPlace(a.place).place;
-  const start = new Date(a.starts_at);
-  const title = `Cuidar+: ${k.t}`;
-  return (
-    <div className="grid grid-cols-2 gap-2">
-      <a
-        href={googleEventLink(title, start, 60, "Marcado no Cuidar+.", place)}
-        target="_blank"
-        rel="noreferrer"
-        className={`${bigBtn("outline")} px-2 text-base`}
-      >
-        <CalendarPlus aria-hidden /> Google Agenda
-      </a>
-      <BigButton
-        variant="outline"
-        className="px-2 text-base"
-        onClick={() =>
-          downloadIcs(
-            "cuidar-atividade",
-            buildIcs([
-              {
-                uid: `atv-${a.id}`,
-                title,
-                ...(place ? { location: place } : {}),
-                start,
-                durationMin: 60,
-                alarmsMin: [1440, 60],
-              },
-            ]),
-          )
-        }
-      >
-        <CalendarPlus aria-hidden /> Calendário do celular
-      </BigButton>
-    </div>
+  const spec = activityAlertSpec(
+    a.id,
+    actOf(a.kind).t,
+    new Date(a.starts_at),
+    parseActPlace(a.place).place,
   );
+  return <CalendarButton spec={spec} when="1 dia e 1 hora antes" variant="outline" />;
 }
 
 type ContactsApi = {

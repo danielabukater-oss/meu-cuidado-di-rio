@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 import {
-  BellRing,
   CalendarClock,
   CalendarDays,
   CalendarPlus,
@@ -38,7 +37,8 @@ import { useList, useSave } from "@/lib/db";
 import { quickFuture, quickPast, type Quick } from "@/lib/easy-date";
 import { NO_PAID, badPaid, paidCols, paidFrom, paidLabel, type Paid } from "@/lib/paid";
 import { inRange, pastRange, vaccineSpend, type PastRange } from "@/lib/spend";
-import { buildIcs, downloadIcs } from "@/lib/phone-links";
+import { vaccineAlertSpec } from "@/lib/appt-alert";
+import { CalendarButton } from "@/components/calendar-button";
 import { logEvent } from "@/lib/logger";
 import { useActivePerson } from "@/lib/person-data";
 import { titularQuery } from "@/lib/profile";
@@ -465,9 +465,11 @@ function Agendar({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
                 <div className="grid gap-2">
                   <TookButton v={v} busy={busy} onTook={(p) => void took(v, p)} />
                   {v.day >= today ? (
-                    <BigButton variant="outline" onClick={() => remind(v)}>
-                      <BellRing aria-hidden /> Lembrar no celular
-                    </BigButton>
+                    <CalendarButton
+                      spec={vaccineAlertSpec(v)}
+                      when={v.time ? "1 dia e 2 horas antes" : "1 dia antes e às 8h do dia"}
+                      variant="outline"
+                    />
                   ) : null}
                   <BigButton variant="outline" onClick={() => setEdit(v)}>
                     <Pencil aria-hidden /> Mudar
@@ -521,24 +523,6 @@ function TookButton({ v, busy, onTook }: { v: Visit; busy: boolean; onTook: (p: 
 }
 
 const itemsOf = (rows: VaccineRow[]) => rows.map((r) => ({ key: r.id, name: r.name }));
-
-/** Põe na agenda do celular: avisa 1 dia antes e na hora (sem hora, às 8h). */
-function remind(v: Visit) {
-  downloadIcs(
-    "vacina",
-    buildIcs([
-      {
-        uid: `vacina-${v.rows[0]?.id ?? v.key}`,
-        title: `Vacina: ${v.rows.map((r) => r.name).join(", ")}`,
-        description: "Levar a caderneta de vacinação.",
-        ...(v.place ? { location: v.place } : {}),
-        start: new Date(`${v.day}T${v.time ?? "08:00"}`),
-        durationMin: 30,
-        alarmsMin: v.time ? [1440, 120] : [1440, 0],
-      },
-    ]),
-  );
-}
 
 function AgendarForm({
   rows,

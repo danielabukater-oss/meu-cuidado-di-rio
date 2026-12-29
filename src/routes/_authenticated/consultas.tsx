@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success, bigBtn } from "@/components/big-ui";
-import { ApptAlert } from "@/components/appt-alert";
+import { CalendarButton } from "@/components/calendar-button";
 import { DataState } from "@/components/data-state";
 import { EasyDate } from "@/components/easy-date";
 import { EasyTime } from "@/components/easy-time";
@@ -57,6 +57,7 @@ import {
 import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
+import { apptAlertSpec } from "@/lib/appt-alert";
 import { titularQuery } from "@/lib/profile";
 import { groupsForDay } from "@/lib/med-schedule";
 import { useMeds } from "@/lib/meds-data";
@@ -645,7 +646,7 @@ function ApptCard({
       </div>
       {alert && !started ? (
         <div className="rounded-xl border-2 mod-edge p-3">
-          <ApptAlert a={a} />
+          <CalendarButton spec={apptAlertSpec(a)} when="1 dia e 2 horas antes" />
         </div>
       ) : null}
     </ApptRow>
@@ -1354,7 +1355,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
               <br />
               <b className="inline-block first-letter:uppercase">{fmt(saved.ret.starts_at)}</b>
             </p>
-            <ApptAlert a={saved.ret} />
+            <CalendarButton spec={apptAlertSpec(saved.ret)} when="1 dia e 2 horas antes" />
             <Link to="/consultas" search={{ tab: "proximas" }} className={bigBtn("secondary")}>
               <CalendarDays aria-hidden /> Ver as próximas
             </Link>
@@ -1796,7 +1797,7 @@ function NovaForm({
               de antes.
             </p>
           ) : null}
-          <ApptAlert a={saved} />
+          <CalendarButton spec={apptAlertSpec(saved)} when="1 dia e 2 horas antes" />
           <Link to="/consultas" search={{ tab: "proximas" }} className={bigBtn("secondary")}>
             <CalendarDays aria-hidden /> Ver as próximas
           </Link>

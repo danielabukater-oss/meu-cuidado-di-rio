@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Appt } from "@/lib/appointments";
-import { apptAlertSpec, apptGoogleLink } from "@/lib/appt-alert";
+import {
+  activityAlertSpec,
+  apptAlertSpec,
+  specGoogleLink,
+  vaccineAlertSpec,
+} from "@/lib/appt-alert";
+import type { VaccineRow, Visit } from "@/lib/vaccines";
 import { alarmIcs, alarmIcsUrl, decodeAlarm } from "@/lib/phone-alarm";
 
 const a: Appt = {
@@ -41,8 +47,34 @@ describe("aviso da consulta no calendário", () => {
     expect(ics.match(/^BEGIN:VALARM/gm)).toHaveLength(2);
   });
   it("Google Agenda já preenchido", () => {
-    const u = new URL(apptGoogleLink(a, "America/Sao_Paulo"));
+    const u = new URL(specGoogleLink(apptAlertSpec(a), "America/Sao_Paulo"));
     expect(u.searchParams.get("dates")).toBe("20270115T143000/20270115T153000");
     expect(u.searchParams.get("location")).toBe("Rua das Flores, 10");
+  });
+  it("vacina: sem hora avisa às 8h; com hora, 2 horas antes; o link volta igual", () => {
+    const v: Visit = {
+      key: "k",
+      day: "2027-02-10",
+      time: null,
+      place: null,
+      rows: [{ id: "v-1", name: "Gripe" } as VaccineRow],
+    };
+    const s = vaccineAlertSpec(v);
+    expect(alarmIcs(s)).toContain("DTSTART:20270210T080000");
+    expect(s.alarmsMin).toEqual([1440, 0]);
+    const h = vaccineAlertSpec({ ...v, time: "10:30:00", place: "Posto" });
+    expect(h.times).toEqual(["10:30"]);
+    expect(h.alarmsMin).toEqual([1440, 120]);
+    for (const x of [s, h]) {
+      const d = new URL(alarmIcsUrl("https://banco.exemplo", x)).searchParams.get("d");
+      expect(decodeAlarm(d)).toEqual(x);
+    }
+  });
+  it("exercício: avisa 1 dia e 1 hora antes; o link volta igual", () => {
+    const s = activityAlertSpec("x-1", "Caminhada", new Date(2027, 0, 20, 7, 0), "Praça");
+    expect(s.alarmsMin).toEqual([1440, 60]);
+    expect(alarmIcs(s)).toContain("DTSTART:20270120T070000");
+    const d = new URL(alarmIcsUrl("https://banco.exemplo", s)).searchParams.get("d");
+    expect(decodeAlarm(d)).toEqual(s);
   });
 });
