@@ -1,8 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
-import { adjustStock, deleteWhere, updateWhere, isMissing, useList, useSave } from "@/lib/db";
+import {
+  adjustStock,
+  deleteWhere,
+  removeDose,
+  updateWhere,
+  isMissing,
+  useList,
+  useSave,
+} from "@/lib/db";
 import { logEvent } from "@/lib/logger";
-import { dropBeforeSince } from "@/lib/med-since";
+import { dropBeforeSince, withoutDose } from "@/lib/med-since";
 import {
   dayKey,
   type DoseLog,
@@ -272,6 +280,29 @@ export function useDoseActions() {
     },
     pending: busy.length > 0,
   };
+}
+
+/** Excluir uma dose sem resposta que não era para existir: sai da lista, do histórico e das contas. */
+export function useDoseRemove() {
+  const qc = useQueryClient();
+  return useCallback(
+    async (medicationId: string, scheduledFor: string) => {
+      await removeDose(medicationId, (f) =>
+        withoutDose((f as Frequency | null) ?? { type: "daily" }, scheduledFor),
+      );
+      // "Não respondido" que o banco gravou de madrugada; se voltar, dropBeforeSince ignora.
+      await deleteWhere("dose_logs", {
+        medication_id: medicationId,
+        scheduled_for: scheduledFor,
+      }).catch(() => undefined);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["medications"] }),
+        qc.invalidateQueries({ queryKey: ["dose_logs"] }),
+      ]);
+      void logEvent("info", "Ação: dose sem resposta excluída");
+    },
+    [qc],
+  );
 }
 
 /** Dose com horário marcado: corrige quando a pessoa tomou de verdade (a dose e o estoque ficam iguais). */

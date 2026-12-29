@@ -7,6 +7,7 @@ import {
   addDays,
   allTimes,
   nowKey,
+  removedOf,
   sinceOf,
   type DoseLog,
   type Frequency,
@@ -38,9 +39,14 @@ export function withSince(next: Plan, old: Plan | undefined, now: Date): Frequen
     if (!had.includes(t)) desde[t] = sinceKey(now);
     else if (was[t]) desde[t] = was[t];
   }
-  const f = { ...next.frequency } as Frequency & { desde?: Record<string, string> };
+  const f = { ...next.frequency } as Frequency & {
+    desde?: Record<string, string>;
+    fora?: string[];
+  };
   delete f.desde;
-  return Object.keys(desde).length ? Object.assign(f, { desde }) : f;
+  delete f.fora;
+  const fora = removedOf(old?.frequency);
+  return Object.assign(f, Object.keys(desde).length ? { desde } : {}, fora.length ? { fora } : {});
 }
 
 /** Horários novos que já passaram hoje: só começam no próximo dia (aviso no cadastro). */
@@ -51,13 +57,19 @@ export function startsLater(next: Plan, old: Plan | undefined, now: Date): strin
   return timesOf(next).filter((t) => !had.includes(t) && `${today}T${t}` < cut);
 }
 
+/** Mesma frequência, sem aquela dose (só ela: os outros dias continuam). */
+export const withoutDose = (f: Frequency, key: string): Frequency =>
+  Object.assign({ ...f }, { fora: [...new Set([...removedOf(f), key])].sort() });
+
 /**
  * De madrugada o banco grava "não respondido" nos 3 últimos dias, sem conhecer o começo de cada
  * horário. O que ele gravou antes do começo não vale; resposta da pessoa sempre vale.
  */
 export function dropBeforeSince(logs: DoseLog[], meds: Medication[]): DoseLog[] {
   const by = new Map(meds.map((m) => [m.id, sinceOf(m.frequency)]));
+  const removed = new Set(meds.flatMap((m) => removedOf(m.frequency).map((k) => `${m.id}|${k}`)));
   return logs.filter((l) => {
+    if (l.status === "missed" && removed.has(`${l.medicationId}|${l.scheduledFor}`)) return false;
     const from = by.get(l.medicationId)?.[l.scheduledFor.slice(11, 16)];
     if (l.status !== "missed" || !from) return true;
     return l.scheduledFor >= from || l.scheduledFor.slice(0, 10) < addDays(from.slice(0, 10), -3);

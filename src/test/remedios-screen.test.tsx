@@ -180,25 +180,37 @@ describe("Remédios — Agenda", () => {
   it("mostra dose de ontem sem resposta e aceita resposta tardia", async () => {
     await open("/remedios?v=agenda");
     await screen.findByText("Ficaram sem resposta", {}, { timeout: 5000 });
-    const groups = screen.getAllByRole("group", { name: "Responder Losartana" });
-    // Os 2 de hoje + os de dias anteriores
-    expect(groups.length).toBeGreaterThan(2);
-    const late = within(screen.getByRole("region", { name: "Ficaram sem resposta" })).getAllByRole(
-      "group",
-      { name: "Responder Losartana" },
-    )[0]!;
+    const area = () => within(screen.getByRole("region", { name: "Ficaram sem resposta" }));
+    const linhas = () => area().getAllByRole("button", { name: /^Editar: Losartana/ });
+    const antes = linhas().length;
+    expect(antes).toBeGreaterThan(2);
+    fireEvent.click(linhas()[0]!);
     await act(async () => {
-      fireEvent.click(within(late).getByRole("button", { name: /Tomei/ }));
+      fireEvent.click(
+        within(area().getByRole("group", { name: "Responder Losartana" })).getByRole("button", {
+          name: /^Tomei/,
+        }),
+      );
     });
     await waitFor(() => expect(db["dose_logs"]).toHaveLength(1));
     expect(String(db["dose_logs"]![0]!["scheduled_for"]) < `${today}T00:00`).toBe(true);
     await screen.findByText(/Anotado que você tomou \(resposta tardia\)/);
-    // "Pular" tira da Agenda sem responder.
-    const before = screen.getAllByRole("button", { name: /Pular/ }).length;
+    await waitFor(() => expect(linhas()).toHaveLength(antes - 1));
+    // "Não lembro" tira da lista sem responder.
+    fireEvent.click(linhas()[0]!);
+    fireEvent.click(area().getAllByRole("button", { name: "Não lembro" }).at(-1)!);
+    await waitFor(() => expect(linhas()).toHaveLength(antes - 2));
+    expect(db["dose_logs"]).toHaveLength(1);
+    // Excluir: some só aquela dose; o remédio e as outras continuam.
+    fireEvent.click(linhas()[0]!);
+    fireEvent.click(area().getByRole("button", { name: /^Excluir/ }));
     await act(async () => {
-      fireEvent.click(screen.getAllByRole("button", { name: /Pular/ })[0]!);
+      fireEvent.click(area().getByRole("button", { name: /^Sim/ }));
     });
-    expect(screen.queryAllByRole("button", { name: /Pular/ })).toHaveLength(before - 1);
+    await waitFor(() => expect(linhas()).toHaveLength(antes - 3));
+    const f = db["medications"]![0]!["frequency"] as { type: string; fora: string[] };
+    expect(f.type).toBe("daily");
+    expect(f.fora).toHaveLength(1);
     expect(db["dose_logs"]).toHaveLength(1);
   }, 30000);
 });
@@ -473,5 +485,59 @@ describe("Remédios — cadastro novo", () => {
     await open("/remedios");
     await screen.findByRole("region", { name: "Hoje" }, { timeout: 5000 });
     expect(!!screen.queryByRole("button", { name: /08h00/ })).toBe(!passou);
+  }, 30000);
+});
+
+describe("Remédios — cartão amarelo de hoje", () => {
+  it("tocar no horário abre: tomei em outra hora e excluir", async () => {
+    await open("/remedios");
+    const hoje = within(await screen.findByRole("region", { name: "Hoje" }, { timeout: 5000 }));
+    const cartao = () => within(hoje.getByRole("region", { name: /00h00/ }));
+    await act(async () => {
+      fireEvent.click(cartao().getAllByRole("button")[0]!);
+    });
+    fireEvent.click(cartao().getByRole("button", { name: "Tomei em outra hora: Losartana" }));
+    fireEvent.change(cartao().getByRole("combobox", { name: "Dia" }), {
+      target: {
+        value: (cartao().getByRole("combobox", { name: "Dia" }) as HTMLSelectElement).options[1]!
+          .value,
+      },
+    });
+    await act(async () => {
+      fireEvent.click(cartao().getByRole("button", { name: "Salvar" }));
+    });
+    await waitFor(() => expect(db["dose_logs"]).toHaveLength(1));
+    expect(db["dose_logs"]![0]).toMatchObject({
+      scheduled_for: `${today}T00:00`,
+      status: "taken",
+    });
+    await waitFor(() =>
+      expect(Date.parse(String(db["dose_logs"]![0]!["recorded_at"]))).toBeLessThan(
+        new Date(`${today}T00:00`).getTime(),
+      ),
+    );
+    cleanup();
+
+    // Excluir a de hoje.
+    db["dose_logs"] = [];
+    await open("/remedios");
+    fireEvent.click(
+      await screen.findByRole(
+        "button",
+        { name: "Editar ou excluir: Losartana" },
+        { timeout: 5000 },
+      ),
+    );
+    const h = within(screen.getByRole("region", { name: "Hoje" }));
+    fireEvent.click(h.getByRole("button", { name: /^Excluir/ }));
+    await act(async () => {
+      fireEvent.click(h.getByRole("button", { name: /^Sim/ }));
+    });
+    await waitFor(() =>
+      expect((db["medications"]![0]!["frequency"] as { fora: string[] }).fora).toEqual([
+        `${today}T00:00`,
+      ]),
+    );
+    await waitFor(() => expect(h.queryByRole("region", { name: /00h00/ })).toBeNull());
   }, 30000);
 });

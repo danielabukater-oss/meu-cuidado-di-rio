@@ -34,7 +34,7 @@ import { DayRow, ROWS } from "@/components/day-rows";
 import { usePeriod } from "@/components/period-picker";
 import { MedTimeline } from "@/components/med-timeline";
 import { timeline } from "@/lib/med-timeline";
-import { EditTaken } from "@/components/taken-time";
+import { EditPending, EditTaken } from "@/components/taken-time";
 import { StateBadge, useNow } from "@/components/med-ui";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import {
@@ -391,7 +391,17 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
           }}
           extra={(id) => {
             const e = entryOf(id);
-            return e ? <EditTaken d={e} today={today} onSay={flow.setMsg} /> : null;
+            return e ? (
+              <>
+                <EditTaken d={e} today={today} onSay={flow.setMsg} />
+                <EditPending
+                  d={e}
+                  today={today}
+                  onTake={() => flow.run([e], "taken", today)}
+                  onSay={flow.setMsg}
+                />
+              </>
+            ) : null;
           }}
         />
         <BigButton
@@ -427,54 +437,48 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
                     <p className="text-lg font-bold">
                       {dayTitle(day.date, today)} ({day.doses.length})
                     </p>
-                    <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
-                      <button
-                        type="button"
-                        className={lateBtn}
-                        aria-label={`Tomei todos: ${dayTitle(day.date, today)}`}
-                        onClick={() => answer(day.doses, "taken")}
-                      >
-                        Tomei todos
-                      </button>
-                      <button
-                        type="button"
-                        className={lateBtn}
-                        aria-label={`Não tomei nenhum: ${dayTitle(day.date, today)}`}
-                        onClick={() => answer(day.doses, "skipped")}
-                      >
-                        Não tomei
-                      </button>
-                      <button
-                        type="button"
-                        className={lateBtn}
-                        aria-label={`Não lembro: ${dayTitle(day.date, today)}`}
-                        onClick={() => pular(day.doses)}
-                      >
-                        Não lembro
-                      </button>
-                    </div>
-                    <More title="Responder um por um">
+                    {day.doses.length > 1 ? (
+                      <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
+                        <button
+                          type="button"
+                          className={lateBtn}
+                          aria-label={`Tomei todos: ${dayTitle(day.date, today)}`}
+                          onClick={() => answer(day.doses, "taken")}
+                        >
+                          Tomei todos
+                        </button>
+                        <button
+                          type="button"
+                          className={lateBtn}
+                          aria-label={`Não tomei nenhum: ${dayTitle(day.date, today)}`}
+                          onClick={() => answer(day.doses, "skipped")}
+                        >
+                          Não tomei
+                        </button>
+                        <button
+                          type="button"
+                          className={lateBtn}
+                          aria-label={`Não lembro: ${dayTitle(day.date, today)}`}
+                          onClick={() => pular(day.doses)}
+                        >
+                          Não lembro
+                        </button>
+                      </div>
+                    ) : null}
+                    <ul className="space-y-2">
                       {day.doses.map((d) => (
-                        <div key={d.key} className="space-y-1 border-b-2 pb-3 last:border-0">
-                          <p className="text-lg font-bold">
-                            {brTime(d.time)} — {d.name}{" "}
-                            <span className="text-base font-normal">{d.dosage}</span>
-                          </p>
-                          <AnswerButtons
-                            d={d}
-                            busy={flow.isBusy(d.key)}
-                            onAnswer={(x, a) => void flow.toggle(x, a, today)}
-                          />
-                          <button
-                            type="button"
-                            className="press min-h-12 w-full text-base font-semibold underline"
-                            onClick={() => pular([d])}
-                          >
-                            Pular (não lembro)
-                          </button>
-                        </div>
+                        <LateDose
+                          key={d.key}
+                          d={d}
+                          today={today}
+                          busy={flow.isBusy(d.key)}
+                          onAnswer={(x, a) => void flow.toggle(x, a, today)}
+                          onTake={() => flow.run([d], "taken", today)}
+                          onSkip={() => pular([d])}
+                          onSay={flow.setMsg}
+                        />
                       ))}
-                    </More>
+                    </ul>
                   </div>
                 ))}
               </More>
@@ -533,8 +537,8 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
                     "taken",
                   )
                 }
-                onOpen={() => void nav({ search: { v: "agenda", g: s.time } })}
                 today={today}
+                onTake={(d) => flow.run([d], "taken", today)}
                 onSay={flow.setMsg}
               />
             ))}
@@ -547,6 +551,57 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
   );
 }
 
+/** Uma dose de outro dia sem resposta: tocar abre responder, dizer a hora certa ou excluir. */
+function LateDose({
+  d,
+  today,
+  busy,
+  onAnswer,
+  onTake,
+  onSkip,
+  onSay,
+}: {
+  d: DoseEntry;
+  today: string;
+  busy: boolean;
+  onAnswer: (d: DoseEntry, a: Answer) => void;
+  onTake: () => Promise<boolean>;
+  onSkip: () => void;
+  onSay: (m: { ok: boolean; t: string } | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="rounded-xl border-2 bg-card px-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Editar: ${d.name}, ${dayTitle(d.date, today)}, ${brTime(d.time)}`}
+        className="press flex min-h-12 w-full items-center gap-2 py-1 text-left"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="text-lg font-bold tabular-nums">{brTime(d.time)}</span>
+        <span className="min-w-0 flex-1 break-words text-lg font-bold leading-tight">
+          {d.name} <span className="text-base font-normal">{d.dosage}</span>
+        </span>
+        <Pencil className="size-5 shrink-0" aria-hidden />
+      </button>
+      {open ? (
+        <div className="space-y-2 pb-3">
+          <AnswerButtons d={d} busy={busy} onAnswer={onAnswer} />
+          <EditPending d={d} today={today} onTake={onTake} onSay={onSay} />
+          <button
+            type="button"
+            className="press min-h-12 w-full text-base font-semibold underline"
+            onClick={onSkip}
+          >
+            Não lembro
+          </button>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
 /** Um horário da Agenda ("Café da manhã – 08h00"), com Tomei / Não tomei em cada remédio. */
 function SlotCard({
   time,
@@ -556,8 +611,8 @@ function SlotCard({
   isBusy,
   onAnswer,
   onAll,
-  onOpen,
   today,
+  onTake,
   onSay,
 }: {
   time: string;
@@ -568,14 +623,17 @@ function SlotCard({
   isBusy: (key: string) => boolean;
   onAnswer: (d: DoseEntry, a: Answer) => void;
   onAll: () => void;
-  onOpen: () => void;
   today: string;
+  onTake: (d: DoseEntry) => Promise<boolean>;
   onSay: (m: { ok: boolean; t: string } | null) => void;
 }) {
   const pend = doses.filter((d) => d.state === "pending");
   const done = pend.length === 0;
   // Respondido: a caixa se fecha sozinha e fica na Agenda de hoje (sai quando virar o dia).
   const [open, setOpen] = useState(false);
+  const [editKey, setEditKey] = useState<string | null>(null);
+  /** "*" = tocou no horário: abre a edição de todos os que faltam nele. */
+  const editing = (d: DoseEntry) => editKey === "*" || editKey === d.key;
   const folds = done || later;
   const show = !folds || open;
   const took = doses.filter((d) => d.state === "taken").length;
@@ -600,8 +658,8 @@ function SlotCard({
     >
       <button
         type="button"
-        onClick={folds ? () => setOpen(!open) : onOpen}
-        aria-expanded={folds ? open : undefined}
+        onClick={() => (folds ? setOpen(!open) : setEditKey(editKey ? null : "*"))}
+        aria-expanded={folds ? open : !!editKey}
         className="flex min-h-12 w-full items-center gap-3 text-left"
       >
         <span className="text-xl font-bold tabular-nums">{brTime(time)}</span>
@@ -630,7 +688,7 @@ function SlotCard({
             <ChevronDown className="size-8 shrink-0" aria-hidden />
           )
         ) : (
-          <Clock className="size-7 shrink-0" aria-hidden />
+          <Pencil className="size-6 shrink-0" aria-hidden />
         )}
       </button>
       {show ? (
@@ -660,6 +718,22 @@ function SlotCard({
               ) : null}
               <AnswerButtons d={d} busy={isBusy(d.key)} onAnswer={onAnswer} />
               <EditTaken d={d} today={today} onSay={onSay} />
+              {d.state === "pending" && !later ? (
+                <>
+                  <button
+                    type="button"
+                    aria-expanded={editing(d)}
+                    aria-label={`Editar ou excluir: ${d.name}`}
+                    className="press flex min-h-12 w-full items-center justify-center gap-2 text-base font-semibold underline"
+                    onClick={() => setEditKey(editing(d) ? null : d.key)}
+                  >
+                    <Pencil className="size-5" aria-hidden /> Editar ou excluir
+                  </button>
+                  {editing(d) ? (
+                    <EditPending d={d} today={today} onTake={() => onTake(d)} onSay={onSay} />
+                  ) : null}
+                </>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -2008,6 +2082,7 @@ function DoseLine({
   onAnswer,
   onDelete,
   today,
+  onTake,
   onSay,
 }: {
   d: DoseEntry;
@@ -2019,6 +2094,7 @@ function DoseLine({
   /** Apagar o lançamento (a resposta gravada). */
   onDelete: (d: DoseEntry) => Promise<unknown>;
   today: string;
+  onTake: () => Promise<boolean>;
   onSay: (m: { ok: boolean; t: string } | null) => void;
 }) {
   const recorded = !!d.answeredAt || d.state === "taken" || d.state === "skipped";
@@ -2053,6 +2129,7 @@ function DoseLine({
           </p>
           <AnswerButtons d={d} busy={busy} onAnswer={onAnswer} />
           <EditTaken d={d} today={today} onSay={onSay} />
+          <EditPending d={d} today={today} onTake={onTake} onSay={onSay} />
           {changes.length ? (
             <details className="text-base">
               <summary className="cursor-pointer font-semibold">
@@ -2282,6 +2359,7 @@ function Historico() {
                                   c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
                               )}
                               today={today}
+                              onTake={() => flow.run([d], "taken", today)}
                               onSay={flow.setMsg}
                               onAnswer={(x, a) => {
                                 void flow.toggle(x, a, today);

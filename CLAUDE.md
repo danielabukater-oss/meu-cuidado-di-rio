@@ -83,6 +83,11 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Cadastrar ou acrescentar horário nunca cria dose para trás: cada horário novo guarda o começo em `frequency.desde` (`src/lib/med-since.ts`), com 30 minutos de folga. Contar doses do dia: `timesForDay`; estoque e alarme: `allTimes`.
 - O banco (`mark_missed_doses`) não conhece `desde`; o que ele marca antes do começo é tirado em `dropBeforeSince`, ao ler.
 
+## Excluir dose sem resposta
+
+- Dose prevista sem resposta (cartão amarelo de hoje, "Ficaram sem resposta", alarme e Histórico) abre "Tomei em outra hora" e "Excluir" (`EditPending`).
+- Excluir guarda a dose em `frequency.fora` do remédio: some da lista, do Histórico e das contas, e só ela. Não é o mesmo que "Não lembro" (sai da lista, mas conta como não respondida).
+
 ## Editar a hora em que tomou
 
 - Toda dose marcada como tomada tem "Editar a hora" (`EditTaken`, em `src/components/taken-time.tsx`): Registro, tela do alarme e Histórico.

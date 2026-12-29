@@ -99,11 +99,21 @@ export function sinceOf(f: unknown): Record<string, string> {
   return d && typeof d === "object" ? (d as Record<string, string>) : {};
 }
 
-/** Horários em que o remédio deve ser tomado no dia, sem os que ainda não valiam (cadastro novo). */
+/** Doses que a pessoa excluiu ("2026-12-29T08:00"): não eram para existir. */
+export function removedOf(f: unknown): string[] {
+  const x = (f as { fora?: unknown } | null | undefined)?.fora;
+  return Array.isArray(x) ? x.filter((k): k is string => typeof k === "string") : [];
+}
+
+/** Horários em que o remédio deve ser tomado no dia, sem os excluídos e sem os que ainda não valiam (cadastro novo). */
 export function timesForDay(med: Medication, day: Date): string[] {
   const since = sinceOf(med.frequency);
   const key = dayKey(day);
-  return allTimes(med, day).filter((t) => !since[t] || `${key}T${t}` >= since[t]);
+  const removed = removedOf(med.frequency);
+  return allTimes(med, day).filter((t) => {
+    const k = `${key}T${t}`;
+    return (!since[t] || k >= since[t]) && !removed.includes(k);
+  });
 }
 
 /** Todos os horários de um dia comum do remédio (estoque e alarme). */

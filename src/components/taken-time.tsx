@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Check, Pencil, X } from "lucide-react";
 import { BigButton, ErrorBox } from "@/components/big-ui";
+import { DeleteButton } from "@/components/delete-button";
 import { brTime, dayTitle, type DoseEntry } from "@/lib/med-doses";
 import { nowKey } from "@/lib/med-schedule";
-import { useDoseMove, useDoseRetime } from "@/lib/meds-data";
+import { useDoseMove, useDoseRemove, useDoseRetime } from "@/lib/meds-data";
 import { dayOptions, hourOptions, minuteOptions, partsOf, withPart } from "@/lib/taken-when";
 
 export const slim = "min-h-12 gap-2 px-2 py-1 text-base [&_svg]:size-6";
@@ -78,10 +79,13 @@ export function TimeLists({
 export function EditTaken({
   d,
   today,
+  onTake,
   onSay,
 }: {
   d: DoseEntry;
   today: string;
+  /** Dose ainda sem resposta: anota que tomou, já com a hora certa. */
+  onTake?: () => Promise<boolean>;
   onSay: (m: { ok: boolean; t: string } | null) => void;
 }) {
   const move = useDoseMove();
@@ -89,15 +93,17 @@ export function EditTaken({
   const [at, setAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(false);
-  if (d.state !== "taken") return null;
+  const taken = d.state === "taken";
+  if (!taken && !onTake) return null;
   // "Só quando precisar" guarda a hora na própria anotação; as outras, na resposta.
   const old = d.asNeeded || !d.answeredAt ? d.scheduledFor : nowKey(new Date(d.answeredAt));
 
   const save = async (key: string) => {
-    if (key === old && (d.asNeeded || d.answeredAt)) return setAt(null);
+    if (taken && key === old && (d.asNeeded || d.answeredAt)) return setAt(null);
     setErr(false);
     setBusy(true);
     try {
+      if (!taken && !(await onTake?.())) throw new Error("não salvou");
       if (d.asNeeded) await move(d.medId, old, key);
       else await retime(d.medId, d.scheduledFor, new Date(`${key}:00`).toISOString());
       onSay({ ok: true, t: `${d.name}: anotado que tomou ${atText(key, today)}.` });
@@ -115,14 +121,14 @@ export function EditTaken({
         type="button"
         variant="outline"
         className={slim}
-        aria-label={`Editar a hora: ${d.name}`}
+        aria-label={`${taken ? "Editar a hora" : "Tomei em outra hora"}: ${d.name}`}
         onClick={() => {
           onSay(null);
           setErr(false);
           setAt(old);
         }}
       >
-        <Pencil aria-hidden /> Editar a hora
+        <Pencil aria-hidden /> {taken ? "Editar a hora" : "Tomei em outra hora"}
       </BigButton>
     );
   const onTime = !d.asNeeded && d.scheduledFor !== old && d.scheduledFor <= nowKey(new Date());
@@ -166,6 +172,37 @@ export function EditTaken({
           <X aria-hidden /> Voltar
         </BigButton>
       </div>
+    </div>
+  );
+}
+
+/** Dose sem resposta: dizer a hora certa ou excluir o lançamento que não era para existir. */
+export function EditPending({
+  d,
+  today,
+  onTake,
+  onSay,
+}: {
+  d: DoseEntry;
+  today: string;
+  onTake: () => Promise<boolean>;
+  onSay: (m: { ok: boolean; t: string } | null) => void;
+}) {
+  const remove = useDoseRemove();
+  if (d.asNeeded || d.state === "taken" || d.state === "skipped") return null;
+  return (
+    <div className="space-y-2">
+      <EditTaken d={d} today={today} onTake={onTake} onSay={onSay} />
+      <DeleteButton
+        label="Excluir"
+        ask={`Excluir ${d.name} de ${atText(d.scheduledFor, today)}?`}
+        note="Some da lista e do histórico. Os outros dias continuam iguais."
+        className={slim}
+        onDelete={async () => {
+          await remove(d.medId, d.scheduledFor);
+          onSay({ ok: true, t: `Excluído: ${d.name} de ${atText(d.scheduledFor, today)}.` });
+        }}
+      />
     </div>
   );
 }

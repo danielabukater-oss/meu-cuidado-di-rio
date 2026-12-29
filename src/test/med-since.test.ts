@@ -7,7 +7,7 @@ import {
   type Frequency,
   type Medication,
 } from "@/lib/med-schedule";
-import { dropBeforeSince, startsLater, withSince } from "@/lib/med-since";
+import { dropBeforeSince, startsLater, withoutDose, withSince } from "@/lib/med-since";
 
 const now = new Date(2026, 11, 29, 12, 5);
 const hoje = new Date(2026, 11, 29);
@@ -64,5 +64,18 @@ describe("remédio novo vale daqui para a frente", () => {
     const tomou = dropBeforeSince([log("09:00", "taken")], [m]);
     const doses = buildDoses([m], tomou, "2026-12-29", "2026-12-29", now);
     expect(doses.map((d) => d.time)).toEqual(T);
+  });
+  it("excluir uma dose tira só ela, e editar o remédio não a traz de volta", () => {
+    const f = withoutDose(daily, "2026-12-29T09:00");
+    const m = med(T, f, "2026-12-01");
+    expect(timesForDay(m, hoje)).toEqual(["12:00", "18:00"]);
+    expect(timesForDay(m, amanha)).toEqual(T);
+    const log: DoseLog = {
+      medicationId: "m",
+      scheduledFor: "2026-12-29T09:00",
+      status: "missed",
+    };
+    expect(dropBeforeSince([log], [m])).toEqual([]);
+    expect(withSince({ times: T, frequency: daily }, m, now)).toEqual(f);
   });
 });

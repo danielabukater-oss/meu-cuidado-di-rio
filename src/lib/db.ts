@@ -190,6 +190,18 @@ export async function updateWhere(
   check(error, `mudar ${table}`);
 }
 
+/** Tira uma dose prevista do remédio, partindo do que está no banco (não do que está na tela). */
+export async function removeDose(
+  medicationId: string,
+  change: (frequency: unknown) => unknown,
+): Promise<void> {
+  const { data, error } = await from("medications").select("frequency").eq("id", medicationId);
+  check(error, "ler remédio");
+  const row = (data as { frequency: unknown }[] | null)?.[0];
+  if (!row) throw new Error("remédio não encontrado");
+  await updateWhere("medications", { id: medicationId }, { frequency: change(row.frequency) });
+}
+
 /**
  * Soma `delta` ao estoque de um remédio lendo o valor atual do banco (não o da tela),
  * para dois toques seguidos não descontarem duas vezes do mesmo número.
