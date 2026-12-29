@@ -1,12 +1,28 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Check, Pencil, Plus, Stethoscope, Trash2 } from "lucide-react";
 import { More, useFirst } from "@/components/compact";
-import { Pick } from "@/components/day-rows";
+import { DoctorFilter, useOrganize } from "@/components/doctor-filter";
 import { BigButton, ErrorBox, Field } from "@/components/big-ui";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import { useList, useSave } from "@/lib/db";
 import { doctorKey, type Appt } from "@/lib/appointments";
-import { doctorOptions, groupDoctors, type Doctor, type DoctorOption } from "@/lib/doctors";
+import {
+  doctorOptions,
+  groupDoctors,
+  specialtyLabel,
+  type Doctor,
+  type DoctorOption,
+} from "@/lib/doctors";
+import {
+  NO_PICKS,
+  UFS,
+  citiesOf,
+  filterDoctors,
+  joinPlace,
+  sectionsBy,
+  splitPlace,
+  type Picks,
+} from "@/lib/doctor-place";
 import { logEvent } from "@/lib/logger";
 import { useVoiceHere } from "@/lib/voice-here";
 import { cleanText, doctorText, fillAppointment, parseSpecialty } from "@/lib/voice-fill";
@@ -56,14 +72,17 @@ export function DoctorPicker({
       : null,
   );
   const [changing, setChanging] = useState(!value);
-  // Agrupados por especialidade; o filtro é opcional (null = todas).
-  const [spec, setSpec] = useState<string | null>(null);
-  const groups = groupDoctors(list);
-  const picked = groups.find((g) => g.key === spec);
-  const [first, more] = useFirst(
-    (picked ? [picked] : groups).flatMap((g) => g.doctors.map((d) => ({ d, g }))),
-    6,
-  );
+  const [picks, setPicks] = useState<Picks>(NO_PICKS);
+  const [by, setBy] = useOrganize();
+  const known = citiesOf(list);
+  const found = filterDoctors(list, picks);
+  const rows =
+    by === "nome"
+      ? found.map((d) => ({ d, head: "" }))
+      : sectionsBy(found, by).flatMap((g) =>
+          g.doctors.map((d, n) => ({ d, head: n ? "" : `${g.label} (${g.doctors.length})` })),
+        );
+  const [first, more] = useFirst(rows, 8);
   const k = doctorKey(value);
   if (form)
     return (
@@ -141,81 +160,62 @@ export function DoctorPicker({
           Nenhum médico ainda. Toque em Cadastrar médico: é só o nome e a especialidade.
         </p>
       )}
-      {register && list.length > 1 ? (
-        <Pick
-          label="Especialidade"
-          all={`Todas (${list.length})`}
-          value={picked?.key ?? "*"}
-          options={groups.map((g) => ({
-            key: g.key,
-            label: `${g.label} (${g.doctors.length})`,
-          }))}
-          onChange={(v) => setSpec(v === "*" ? null : v)}
-        />
+      {list.length > (register ? 1 : 4) ? (
+        <DoctorFilter list={list} picks={picks} onPicks={setPicks} by={by} onBy={setBy} />
       ) : null}
-      {!register && groups.length > 1 && list.length > 4 ? (
-        // Um toque filtra; poucos médicos nem precisam de filtro. Uma linha só, que corre de lado.
-        <div
-          role="group"
-          aria-label="Filtrar por especialidade"
-          className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-        >
-          {[{ key: null, label: "Todos" }, ...groups].map((g) => {
-            const on = g.key === (picked?.key ?? null);
-            return (
-              <button
-                key={g.key ?? "*"}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setSpec(on ? null : g.key)}
-                className={`press min-h-12 shrink-0 rounded-full border-2 px-4 text-base font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`}
-              >
-                {g.label}
-              </button>
-            );
-          })}
-        </div>
+      {list.length && !found.length ? (
+        <p className="text-lg">Nenhum médico com esses filtros.</p>
       ) : null}
       <ul className="grid gap-2">
-        {first.map(({ d, g }) => {
+        {first.map(({ d, head }) => {
           const on = !!k && doctorKey(d.name) === k;
+          const { city, uf } = splitPlace(d.place, known);
+          const info = [specialtyLabel(d.specialty), [city, uf].filter(Boolean).join(" - ")].filter(
+            Boolean,
+          );
           return (
-            <li
-              key={d.id || d.name}
-              className={`flex items-stretch overflow-hidden rounded-2xl border-2 ${on ? "mod-solid mod-edge" : "bg-card"}`}
-            >
-              <button
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  onPick(d);
-                  setMsg(null);
-                  setChanging(false);
-                }}
-                className="press flex min-h-16 min-w-0 flex-1 items-center gap-3 px-3 py-1 text-left"
+            <Fragment key={d.id || d.name}>
+              {head ? (
+                <li className="mod-text pt-2 text-lg font-bold leading-tight">{head}</li>
+              ) : null}
+              <li
+                className={`flex items-stretch overflow-hidden rounded-2xl border-2 ${on ? "mod-solid mod-edge" : "bg-card"}`}
               >
-                {on ? (
-                  <Check className="size-7 shrink-0" aria-hidden />
-                ) : (
-                  <Stethoscope className="size-7 shrink-0 letrao:hidden" aria-hidden />
-                )}
-                <span className="min-w-0">
-                  <span className="block text-lg font-bold leading-tight">{d.name}</span>
-                  {d.specialty ? <span className="block text-base">{g.label}</span> : null}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-label={`Corrigir ${d.name}`}
-                onClick={() => {
-                  setMsg(null);
-                  setForm(d);
-                }}
-                className="press flex w-14 shrink-0 items-center justify-center border-l-2"
-              >
-                <Pencil className="size-6" aria-hidden />
-              </button>
-            </li>
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    onPick(d);
+                    setMsg(null);
+                    setChanging(false);
+                  }}
+                  className="press flex min-h-16 min-w-0 flex-1 items-center gap-3 px-3 py-1 text-left"
+                >
+                  {on ? (
+                    <Check className="size-7 shrink-0" aria-hidden />
+                  ) : (
+                    <Stethoscope className="size-7 shrink-0 letrao:hidden" aria-hidden />
+                  )}
+                  <span className="min-w-0">
+                    <span className="block text-lg font-bold leading-tight">{d.name}</span>
+                    {info.length ? (
+                      <span className="block text-base leading-tight">{info.join(" · ")}</span>
+                    ) : null}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Corrigir ${d.name}`}
+                  onClick={() => {
+                    setMsg(null);
+                    setForm(d);
+                  }}
+                  className="press flex w-14 shrink-0 items-center justify-center border-l-2"
+                >
+                  <Pencil className="size-6" aria-hidden />
+                </button>
+              </li>
+            </Fragment>
           );
         })}
       </ul>
@@ -253,7 +253,24 @@ function DoctorForm({
   const { save, upsert, remove } = useSave("doctors");
   const [name, setName] = useState(d?.name ?? "");
   const [specialty, setSpecialty] = useState(d?.specialty ?? "");
-  const [place, setPlace] = useState(d?.place ?? "");
+  const cities = citiesOf(list);
+  const at0 = splitPlace(d?.place ?? null, cities);
+  const [street, setStreet] = useState(at0.street);
+  const [city, setCity] = useState(at0.city);
+  const [uf, setUf] = useState(at0.uf);
+  // Cidade já usada traz o estado; cidade nova sem estado: vale o mais comum do cadastro.
+  const state =
+    uf ||
+    (city.trim()
+      ? (cities.find((c) => doctorKey(c.city) === doctorKey(city)) ?? cities[0])?.uf || ""
+      : "");
+  const place = joinPlace({ street, city, uf: state });
+  const putPlace = (t: string) => {
+    const p = splitPlace(t, cities);
+    setStreet(p.street);
+    setCity(p.city);
+    setUf(p.uf);
+  };
   const [phone, setPhone] = useState(d?.phone ?? "");
   const [err, setErr] = useState<string | null>(null);
   const [wizard, setWizard] = useState(voz);
@@ -275,6 +292,7 @@ function DoctorForm({
       list.some((x) => x.id && x.id !== d?.id && doctorKey(x.name) === doctorKey(n))
     )
       return fail("Este médico já está cadastrado.");
+    if (city.trim() && !state) return fail("Escolha o estado (UF) da cidade.");
     const row = {
       name: n,
       specialty: specialty.trim() || null,
@@ -293,7 +311,7 @@ function DoctorForm({
       setDone([...done, { id, ...row }]);
       setName("");
       setSpecialty("");
-      setPlace("");
+      putPlace("");
       setPhone("");
       setErr(null);
       setWizard(false);
@@ -402,7 +420,7 @@ function DoctorForm({
             const t = String(v);
             if (id === "doctor") setName(t);
             if (id === "specialty") setSpecialty(t);
-            if (id === "place") setPlace(t);
+            if (id === "place") putPlace(t);
             if (id === "phone") setPhone(t);
           }}
           onFinish={() => salvar(d ? "lista" : "outro")}
@@ -442,14 +460,59 @@ function DoctorForm({
         })}
       </div>
       <More
-        title="Endereço e telefone"
+        title="Cidade, endereço e telefone"
         sub={[place, phone].filter(Boolean).join(" · ") || "Se quiser"}
       >
+        <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
+          <Field
+            id="doc-city"
+            label="Cidade"
+            value={city}
+            maxLength={60}
+            autoComplete="off"
+            onChange={(e) => setCity(e.target.value)}
+          />
+          <label className="block space-y-2 text-lg font-bold">
+            <span className="block">UF</span>
+            <select
+              value={state}
+              className="min-h-14 w-full rounded-xl border-2 border-input bg-card px-2 text-lg"
+              onChange={(e) => setUf(e.target.value)}
+            >
+              <option value="">—</option>
+              {UFS.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {/* Cidades já usadas: tocar em vez de digitar. */}
+        {cities.length ? (
+          <div role="group" aria-label="Cidades já usadas" className="flex flex-wrap gap-2">
+            {cities.slice(0, 4).map((c) => {
+              const on = doctorKey(c.city) === doctorKey(city) && c.uf === state;
+              return (
+                <button
+                  key={`${c.city}${c.uf}`}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setCity(on ? "" : c.city);
+                    setUf(on ? "" : c.uf);
+                  }}
+                  className={`press min-h-12 rounded-full border-2 px-3 text-base font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`}
+                >
+                  {c.city} - {c.uf}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         <Field
           id="doc-place"
-          label="Onde atende (opcional)"
-          value={place}
-          onChange={(e) => setPlace(e.target.value)}
+          label="Endereço (rua e número)"
+          value={street}
+          onChange={(e) => setStreet(e.target.value)}
         />
         <Field
           id="doc-phone"

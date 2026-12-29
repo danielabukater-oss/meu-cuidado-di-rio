@@ -91,18 +91,24 @@ export function Pick({
   return (
     <label className="block min-w-0 text-base font-bold">
       {label}
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`mt-1 min-h-14 w-full rounded-2xl border-2 px-2 text-lg font-bold ${value === empty ? "bg-card" : "mod-tint mod-edge"}`}
-      >
-        {all ? <option value="*">{all}</option> : null}
-        {options.map((o) => (
-          <option key={o.key} value={o.key}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <span className="relative mt-1 block">
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`min-h-12 w-full appearance-none truncate rounded-xl border-2 pl-3 pr-10 text-base font-bold ${value === empty ? "bg-card" : "mod-tint mod-edge"}`}
+        >
+          {all ? <option value="*">{all}</option> : null}
+          {options.map((o) => (
+            <option key={o.key} value={o.key}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2"
+          aria-hidden
+        />
+      </span>
     </label>
   );
 }

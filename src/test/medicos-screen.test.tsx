@@ -1,7 +1,7 @@
 // Teste de tela do Cadastro médico: só os cadastrados, com filtro por especialidade.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory, createRouter } from "@tanstack/react-router";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
@@ -104,16 +104,16 @@ beforeEach(() => {
   for (const k of Object.keys(db)) delete db[k];
   localStorage.clear();
   db["profiles"] = [{ id: "u1", full_name: "Maria Silva", consent_at: "2026-01-01T00:00:00Z" }];
-  const d = (id: string, name: string, specialty: string | null) => ({
+  const d = (id: string, name: string, specialty: string | null, place: string | null = null) => ({
     id,
     owner_id: "u1",
     name,
     specialty,
-    place: null,
+    place,
     phone: null,
   });
   db["doctors"] = [
-    d("d1", "Ana Lima", "Cardiologista"),
+    d("d1", "Ana Lima", "Cardiologista", "Rua A, 10, Sorocaba - SP"),
     d("d2", "Bruno Reis", "Pediatra"),
     d("d3", "Carla Dias", "cardiologia"),
   ];
@@ -133,24 +133,51 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Cadastro médico", () => {
-  it("mostra só os cadastrados e filtra pela especialidade deles", async () => {
+  const nomes = () =>
+    screen.getAllByRole("button", { name: /^Corrigir / }).map((b) => b.getAttribute("aria-label"));
+
+  it("filtra por várias especialidades e organiza por cidade, só com os cadastrados", async () => {
     await open("/consultas?v=medico");
-    const filtro = (await screen.findByLabelText(
-      "Especialidade",
-      {},
-      { timeout: 5000 },
-    )) as HTMLSelectElement;
-    await waitFor(() =>
-      expect([...filtro.options].map((o) => o.textContent)).toEqual([
-        "Todas (3)",
-        "Cardiologista (2)",
-        "Pediatra (1)",
-      ]),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Filtrar" }, { timeout: 5000 }));
+    const esp = within(screen.getByRole("group", { name: "Especialidade" }));
+    expect(esp.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Cardiologista (2)",
+      "Pediatra (1)",
+    ]);
     expect(screen.queryByText("Davi Antigo")).toBeNull();
-    fireEvent.change(filtro, { target: { value: filtro.options[1]!.value } });
-    expect(screen.getByText("Ana Lima")).toBeTruthy();
-    expect(screen.getByText("Carla Dias")).toBeTruthy();
-    expect(screen.queryByText("Bruno Reis")).toBeNull();
+    fireEvent.click(esp.getByRole("button", { name: /Cardiologista/ }));
+    expect(nomes()).toEqual(["Corrigir Ana Lima", "Corrigir Carla Dias"]);
+    // Várias de uma vez; tocar de novo desmarca.
+    fireEvent.click(esp.getByRole("button", { name: /Pediatra/ }));
+    expect(nomes()).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Filtrar (2)" })).toBeTruthy();
+    fireEvent.click(esp.getByRole("button", { name: /Cardiologista/ }));
+    expect(nomes()).toEqual(["Corrigir Bruno Reis"]);
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Organizar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cidade" }));
+    expect(screen.getByText("Sorocaba - SP (1)")).toBeTruthy();
+    expect(screen.getByText("Sem cidade (2)")).toBeTruthy();
+  }, 30000);
+
+  it("cidade usada entra com um toque, no fim do endereço", async () => {
+    await open("/consultas?v=medico");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Corrigir Bruno Reis" }, { timeout: 5000 }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Cidade, endereço e telefone/ }));
+    fireEvent.change(screen.getByLabelText("Endereço (rua e número)"), {
+      target: { value: "Rua B, 20" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sorocaba - SP" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar médico" }));
+    });
+    await waitFor(() =>
+      expect(db["doctors"]!.find((x) => x["id"] === "d2")!["place"]).toBe(
+        "Rua B, 20, Sorocaba - SP",
+      ),
+    );
   }, 30000);
 });

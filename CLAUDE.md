@@ -111,7 +111,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Remédios: Registro, Cadastro remédio, Histórico. Como estou: Registrar medições, Registrar sintomas, Evolução.
 - Consultas: Registro consultas (próximas, marcar e registrar), Cadastro médico (`v=medico`, lista de médicos), Histórico.
-- Cadastro médico: só os médicos cadastrados (os de consultas antigas aparecem apenas ao marcar), com o filtro "Especialidade" tirado deles.
+- Cadastro médico: só os médicos cadastrados (os de consultas antigas aparecem apenas ao marcar). Botões Filtrar (várias especialidades, cidades e estados) e Organizar (`doctor-filter.tsx`). Cidade e UF ficam no fim de `place`, "Rua, número, Cidade - UF" (`src/lib/doctor-place.ts`), sem coluna nova no banco.
 
 ## Cuidar junto (duas contas no mesmo cadastro)
 
