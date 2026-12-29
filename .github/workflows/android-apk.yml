@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 30
     env:
       CUIDAR_URL: ${{ inputs.site_url }}
+      # Digital pública da assinatura (não é segredo): confere que a chave é sempre a mesma.
+      DIGITAL: de2fd266a6fb4ef50a5f27b7c949c15d973e935e90fc996120830f191bfa07e3
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -56,8 +58,12 @@ jobs:
           CHAVE: ${{ secrets.ANDROID_KEYSTORE2 }}
         run: |
           if [ -z "$CHAVE" ]; then echo "::error::Falta o segredo ANDROID_KEYSTORE2"; exit 1; fi
-          mkdir -p ~/.android
-          printf '%s' "$CHAVE" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
+          # Pasta própria: no GitHub, o Android não procura a chave em ~/.android.
+          pasta="$RUNNER_TEMP/assinatura" && mkdir -p "$pasta"
+          printf '%s' "$CHAVE" | tr -d '[:space:]' | base64 -d > "$pasta/debug.keystore" || { echo "::error::O segredo não foi colado inteiro"; exit 1; }
+          digital=$(keytool -list -v -keystore "$pasta/debug.keystore" -storepass android 2>/dev/null | grep -m1 "SHA256:" | sed 's/.*SHA256: //; s/://g' | tr A-F a-f || true)
+          if [ "$digital" != "$DIGITAL" ]; then echo "::error::O segredo não é a chave do Cuidar+"; exit 1; fi
+          echo "ANDROID_USER_HOME=$pasta" >> "$GITHUB_ENV"
 
       - name: Compilar APK
         working-directory: android
@@ -66,7 +72,8 @@ jobs:
       - name: Conferir a assinatura
         run: |
           assinador=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          "$assinador" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -i "de2fd266a6fb4ef50a5f27b7c949c15d973e935e90fc996120830f191bfa07e3"
+          "$assinador" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | tee /tmp/certs
+          grep -qi "$DIGITAL" /tmp/certs
 
       - uses: actions/upload-artifact@v4
         with:
