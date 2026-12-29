@@ -1,13 +1,20 @@
 import { useState } from "react";
-import { Check, ChevronDown, ChevronUp, HandHelping, Pencil, Plus, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, HandHelping, Pencil, X } from "lucide-react";
 import { BigButton, ErrorBox } from "@/components/big-ui";
 import { More, useFirst } from "@/components/compact";
 import { DeleteButton } from "@/components/delete-button";
-import { WhenPicker } from "@/components/when-picker";
 import { brTime, dayTitle } from "@/lib/med-doses";
 import { nowKey, type DoseLog } from "@/lib/med-schedule";
 import { useDoseDelete, useDoseMove, type MedRow } from "@/lib/meds-data";
-import { resolveWhen, whenFromDate, type When } from "@/lib/symptom-when";
+import {
+  agoKey,
+  dayOptions,
+  hourOptions,
+  minuteOptions,
+  partsOf,
+  QUICK_AGO,
+  withPart,
+} from "@/lib/taken-when";
 
 /** "hoje às 14h35", "ontem às 22h10", "quinta, 24/12 às 08h00" */
 const atText = (at: string, today: string) => {
@@ -17,10 +24,16 @@ const atText = (at: string, today: string) => {
 };
 const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+const chip =
+  "press min-h-12 rounded-xl border-2 border-violet-300 bg-card px-2 text-base font-bold disabled:opacity-60";
+const pick =
+  "min-h-12 min-w-0 rounded-xl border-2 border-violet-600 bg-card px-2 text-lg font-bold";
+const slim = "min-h-12 gap-2 px-2 py-1 text-base [&_svg]:size-6";
+
 type Say = (m: { ok: boolean; t: string } | null) => void;
 type Take = (r: MedRow, at?: string) => Promise<boolean>;
 
-/** Agenda: remédios "só quando precisar", agrupados. TOMEI anota agora; no nome, muda a hora. */
+/** Primeiro item da Agenda, em roxo (as outras cores já dizem se tomou). Remédios "só quando precisar": TOMEI anota agora; no nome, muda a hora. */
 export function AsNeeded({
   rows,
   logs,
@@ -47,22 +60,28 @@ export function AsNeeded({
   return (
     <More
       remember="quando-precisar"
-      icon={<HandHelping className="size-7 shrink-0" aria-hidden />}
+      startOpen={rows.length <= 2}
+      tone="border-violet-600 !bg-violet-50"
+      icon={
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-700 text-white">
+          <HandHelping className="size-6" aria-hidden />
+        </span>
+      }
       title="Só quando precisar"
       sub={`${rows.length === 1 ? rows[0]?.name : `${rows.length} remédios`}${n ? " · tomou hoje" : ""}`}
     >
-      <ul className="-my-3 divide-y-2">
+      <ul className="-my-3 divide-y-2 divide-violet-200">
         {rows.map((r) => {
           const taken = takenOf(r.id);
           const open = openId === r.id;
           return (
-            <li key={r.id} className="space-y-3 py-3">
+            <li key={r.id} className="space-y-2 py-2">
               <div className="flex items-center gap-2 letrao:flex-col letrao:items-stretch">
                 <button
                   type="button"
                   aria-expanded={open}
                   aria-label={`${r.name}: mudar quando tomou`}
-                  className="press flex min-h-14 min-w-0 flex-1 items-center gap-1 text-left letrao:flex-none"
+                  className="press flex min-h-12 min-w-0 flex-1 items-center gap-1 text-left letrao:flex-none"
                   onClick={() => setOpenId(open ? null : r.id)}
                 >
                   <span className="min-w-0 flex-1">
@@ -85,7 +104,7 @@ export function AsNeeded({
                   type="button"
                   aria-label={`Tomei agora: ${r.name}`}
                   disabled={isBusy(`${r.id}|${nowKey(new Date())}`)}
-                  className="press flex min-h-14 shrink-0 items-center justify-center gap-1 rounded-2xl bg-secondary px-3 text-base font-bold text-secondary-foreground disabled:opacity-60"
+                  className="press flex min-h-12 shrink-0 items-center justify-center gap-1 rounded-xl bg-secondary px-3 text-base font-bold text-secondary-foreground disabled:opacity-60"
                   onClick={() => void onTake(r)}
                 >
                   <Check className="size-6" aria-hidden /> TOMEI
@@ -102,7 +121,7 @@ export function AsNeeded({
   );
 }
 
-/** Vezes já anotadas (últimos dias), para corrigir ou apagar, e anotar outra com hora certa. */
+/** Um toque anota há pouco; "Outra hora" ou uma anotação abre dia, hora e minutos numa linha só. */
 function WhenTaken({
   r,
   taken,
@@ -118,32 +137,27 @@ function WhenTaken({
 }) {
   const move = useDoseMove();
   const remove = useDoseDelete();
-  const [first, more] = useFirst(taken, 3);
-  // "novo" = anotar outra vez; data = corrigir aquela anotação; null = só a lista.
-  const [edit, setEdit] = useState<string | null>(taken.length ? null : "novo");
-  const [when, setWhen] = useState<When>({ mode: "ago", min: 0 });
+  const [first, more] = useFirst(taken, 2);
+  // "novo" = anotar outra vez; data = corrigir aquela anotação; null = só as opções.
+  const [edit, setEdit] = useState<string | null>(null);
+  const [at, setAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const at = resolveWhen(when, new Date());
 
   const start = (key: string) => {
     setErr(null);
     onSay(null);
-    setWhen(
-      key === "novo" ? { mode: "ago", min: 0 } : whenFromDate(new Date(`${key}:00`), new Date()),
-    );
+    setAt(key === "novo" ? nowKey(new Date()) : key);
     setEdit(key);
   };
-  const save = async () => {
-    const key = nowKey(resolveWhen(when, new Date()));
+  const save = async (key: string, old: string | null) => {
     setErr(null);
-    if (key === edit) return setEdit(null);
+    if (key === old) return setEdit(null);
     if (taken.includes(key)) return setErr("Já está anotado nesse horário. Escolha outro.");
     setBusy(true);
     try {
-      if (edit === "novo") {
-        if (!(await onTake(r, key))) throw new Error("não salvou");
-      } else if (edit) await move(r.id, edit, key);
+      if (old) await move(r.id, old, key);
+      else if (!(await onTake(r, key))) throw new Error("não salvou");
       onSay({ ok: true, t: `${r.name}: anotado que tomou ${atText(key, today)}.` });
       setEdit(null);
     } catch {
@@ -152,47 +166,125 @@ function WhenTaken({
       setBusy(false);
     }
   };
+  const error = err ? <ErrorBox>{err}</ErrorBox> : null;
 
   if (edit === null)
     return (
       <div className="space-y-2">
-        <p className="text-base font-bold">Toque para mudar a hora</p>
+        <p className="text-base font-bold">Tomou antes? Toque em quando foi:</p>
+        <div className="grid grid-cols-2 gap-2">
+          {QUICK_AGO.map((q) => (
+            <button
+              key={q.min}
+              type="button"
+              disabled={busy}
+              className={chip}
+              onClick={() => void save(agoKey(q.min, new Date()), null)}
+            >
+              {q.label}
+            </button>
+          ))}
+          <button type="button" disabled={busy} className={chip} onClick={() => start("novo")}>
+            Outra hora
+          </button>
+        </div>
+        {error}
+        {first.length ? (
+          <p className="pt-1 text-base font-bold">Corrigir o que já anotou:</p>
+        ) : null}
         {first.map((k) => (
           <button
             key={k}
             type="button"
             aria-label={`Mudar: ${atText(k, today)}`}
-            className="press flex min-h-14 w-full items-center gap-2 rounded-xl border-2 bg-card px-3 text-left text-lg font-bold"
+            className={`${chip} flex w-full items-center gap-2 !px-3 text-left`}
             onClick={() => start(k)}
           >
             <span className="min-w-0 flex-1">{up(atText(k, today))}</span>
-            <Pencil className="size-6 shrink-0" aria-hidden />
+            <Pencil className="size-5 shrink-0" aria-hidden />
           </button>
         ))}
         {more}
-        <BigButton variant="outline" className="min-h-14" onClick={() => start("novo")}>
-          <Plus aria-hidden /> Anotar outra vez
-        </BigButton>
       </div>
     );
 
+  const now = new Date();
+  const p = partsOf(at);
+  const old = edit === "novo" ? null : edit;
+  const set = (part: Partial<typeof p>) => setAt(withPart(at, part, new Date()));
   return (
-    <div className="space-y-3">
-      <p className="text-lg font-bold">
-        {edit === "novo" ? "Quando tomou?" : `Mudar: ${atText(edit, today)}`}
+    <div className="space-y-2">
+      <p className="text-base font-bold">
+        {old ? `Mudar: ${atText(old, today)}` : "Quando tomou?"}
       </p>
-      <WhenPicker when={when} onChange={setWhen} at={at} />
-      {err ? <ErrorBox>{err}</ErrorBox> : null}
-      <BigButton variant="secondary" loading={busy} onClick={() => void save()}>
-        <Check aria-hidden /> Salvar
-      </BigButton>
-      {edit !== "novo" ? (
+      <div className="flex flex-wrap gap-2">
+        <select
+          aria-label="Dia"
+          className={`${pick} min-w-32 flex-[2]`}
+          value={p.day}
+          onChange={(e) => set({ day: e.target.value })}
+        >
+          {dayOptions(at, now).map((d) => (
+            <option key={d.value} value={d.value}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+        <div className="flex min-w-36 flex-[2] gap-2">
+          <select
+            aria-label="Hora"
+            className={`${pick} flex-1`}
+            value={p.hour}
+            onChange={(e) => set({ hour: e.target.value })}
+          >
+            {hourOptions(at, now).map((h) => (
+              <option key={h} value={h}>
+                {h}h
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Minutos"
+            className={`${pick} flex-1`}
+            value={p.min}
+            onChange={(e) => set({ min: e.target.value })}
+          >
+            {minuteOptions(at, now).map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {error}
+      <div className="grid grid-cols-2 gap-2">
+        <BigButton
+          variant="secondary"
+          className={slim}
+          loading={busy}
+          onClick={() => void save(at, old)}
+        >
+          <Check aria-hidden /> Salvar
+        </BigButton>
+        <BigButton
+          variant="outline"
+          className={slim}
+          disabled={busy}
+          onClick={() => {
+            setErr(null);
+            setEdit(null);
+          }}
+        >
+          <X aria-hidden /> Voltar
+        </BigButton>
+      </div>
+      {old ? (
         <DeleteButton
-          what={`o ${r.name} de ${atText(edit, today)}`}
+          what={`o ${r.name} de ${atText(old, today)}`}
+          className={slim}
           onDelete={async () => {
             await remove({
               medicationId: r.id,
-              scheduledFor: edit,
+              scheduledFor: old,
               prev: "taken",
               pills: Number(r.pills) || 1,
             });
@@ -200,11 +292,6 @@ function WhenTaken({
             setEdit(null);
           }}
         />
-      ) : null}
-      {taken.length ? (
-        <BigButton variant="outline" disabled={busy} onClick={() => setEdit(null)}>
-          <X aria-hidden /> Cancelar
-        </BigButton>
       ) : null}
     </div>
   );

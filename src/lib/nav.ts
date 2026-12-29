@@ -43,8 +43,12 @@ export const NAV: L1Item[] = [
     mod: "remedios",
     part: "remedios",
     sub: [
-      { key: "agenda", label: "Agenda", target: { to: "/remedios", search: { v: "agenda" } } },
-      { key: "lista", label: "Meus remédios", target: { to: "/remedios", search: { v: "lista" } } },
+      { key: "agenda", label: "Registro", target: { to: "/remedios", search: { v: "agenda" } } },
+      {
+        key: "lista",
+        label: "Cadastro remédio",
+        target: { to: "/remedios", search: { v: "lista" } },
+      },
       {
         key: "historico",
         label: "Histórico",
@@ -61,12 +65,12 @@ export const NAV: L1Item[] = [
     sub: [
       {
         key: "registrar",
-        label: "Registrar",
+        label: "Registrar medições",
         target: { to: "/como-estou", search: { v: "medir" } },
       },
       {
         key: "sintomas",
-        label: "Sintomas",
+        label: "Registrar sintomas",
         target: { to: "/como-estou", search: { v: "sentir" } },
       },
       {
@@ -85,10 +89,14 @@ export const NAV: L1Item[] = [
     sub: [
       {
         key: "proximas",
-        label: "Próximas",
+        label: "Registro consultas",
         target: { to: "/consultas", search: { tab: "proximas" } },
       },
-      { key: "agendar", label: "Agendar", target: { to: "/consultas", search: { v: "nova" } } },
+      {
+        key: "medicos",
+        label: "Cadastro médico",
+        target: { to: "/consultas", search: { v: "medico" } },
+      },
       {
         key: "historico",
         label: "Histórico",
@@ -207,7 +215,8 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
         l2: v === "medir" ? "registrar" : v === "historico" ? "evolucao" : "sintomas",
       };
     case "/consultas": {
-      if (v === "nova" || v === "medico") return { l1: "consultas", l2: "agendar" };
+      if (v === "medico") return { l1: "consultas", l2: "medicos" };
+      if (v === "nova") return { l1: "consultas", l2: "proximas" };
       const tab = s(search["tab"]);
       const past =
         tab === "historico" ||

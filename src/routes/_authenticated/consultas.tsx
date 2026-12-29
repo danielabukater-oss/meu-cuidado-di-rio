@@ -154,13 +154,12 @@ const prefillOf = (a: Appt, date?: string) => ({
 
 function Consultas() {
   const s = Route.useSearch();
-  if (s.v === "nova" || s.v === "medico")
+  if (s.v === "medico") return <Medicos key={s.voz} voz={!!s.voz} />;
+  if (s.v === "nova")
     return (
       <Nova
         key={s.voz}
-        voz={s.v === "nova" && !!s.voz}
-        medico={s.v === "medico"}
-        medicoVoz={s.v === "medico" && !!s.voz}
+        voz={!!s.voz}
         editId={s.id}
         prefill={{
           doctor: s.doctor,
@@ -181,6 +180,36 @@ function Consultas() {
   if (s.tab === "relatorio")
     return <Navigate to="/relatorios" search={{ p: "consultas" }} replace />;
   return <Lista tab={s.tab === "medicos" ? "historico" : (s.tab ?? "proximas")} voz={false} />;
+}
+
+// ---------- Cadastro médico ----------
+
+/** Médicos cadastrados: cadastrar, corrigir e, tocando no nome, marcar consulta com ele. */
+function Medicos({ voz }: { voz: boolean }) {
+  const q = useList<Appt>("appointments", { order: "starts_at", ascending: true });
+  const nav = Route.useNavigate();
+  return (
+    <Screen title="Minhas consultas" back mod="consultas" icon={CalendarDays}>
+      <DataState q={q}>
+        <DoctorPicker
+          register
+          appts={q.data ?? []}
+          value=""
+          voz={voz}
+          onPick={(d) =>
+            void nav({
+              search: {
+                v: "nova",
+                doctor: d.name,
+                ...(d.specialty ? { specialty: d.specialty } : {}),
+                ...(d.place ? { place: d.place } : {}),
+              },
+            })
+          }
+        />
+      </DataState>
+    </Screen>
+  );
 }
 
 // ---------- Lista: Próximas / Histórico / Registrar consulta ----------
@@ -1537,15 +1566,10 @@ const fmtDay = (k: string) =>
  */
 function Nova({
   voz,
-  medico = false,
-  medicoVoz = false,
   editId,
   prefill,
 }: {
   voz: boolean;
-  /** Abriu para cadastrar o médico. */
-  medico?: boolean;
-  medicoVoz?: boolean;
   editId?: string | undefined;
   prefill: {
     doctor?: string | undefined;
@@ -1568,8 +1592,6 @@ function Nova({
     <NovaForm
       key={r?.id ?? "nova"}
       voz={voz}
-      medico={medico}
-      medicoVoz={medicoVoz}
       loading={list.isLoading}
       r={r}
       all={list.data ?? []}
@@ -1580,17 +1602,12 @@ function Nova({
 
 function NovaForm({
   voz,
-  medico = false,
-  medicoVoz = false,
   loading,
   r,
   all,
   prefill,
 }: {
   voz: boolean;
-  /** Abriu para cadastrar o médico. */
-  medico?: boolean;
-  medicoVoz?: boolean;
   loading: boolean;
   r?: Appt | undefined;
   all: Appt[];
@@ -1625,10 +1642,7 @@ function NovaForm({
   const [wizard, setWizard] = useState(voz);
   const doctors = useDoctors(all);
   const saveDoctor = useSave("doctors").upsert;
-  const [picking] = useState(medico);
-  useVoiceHere(
-    picking || saved ? null : { to: "/consultas", v: "nova", open: () => setWizard(true) },
-  );
+  useVoiceHere(saved ? null : { to: "/consultas", v: "nova", open: () => setWizard(true) });
   useEffect(() => {
     if (voz) setWizard(true);
   }, [voz]);
@@ -1831,7 +1845,6 @@ function NovaForm({
         <DoctorPicker
           appts={all}
           value={doctor}
-          voz={medicoVoz}
           onPick={(d) => {
             setDoctor(d.name);
             setSpecialty(d.specialty ?? "");

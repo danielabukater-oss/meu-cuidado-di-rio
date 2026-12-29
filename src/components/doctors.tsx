@@ -24,6 +24,7 @@ export function DoctorPicker({
   onPick,
   voz = false,
   next = "Salvar e marcar consulta",
+  register = false,
 }: {
   appts: Appt[];
   value: string;
@@ -32,10 +33,25 @@ export function DoctorPicker({
   voz?: boolean;
   /** Botão que salva o médico e segue com ele. */
   next?: string;
+  /** Aba "Cadastro médico": salvar volta para a lista, em vez de seguir com o médico. */
+  register?: boolean;
 }) {
   const { list } = useDoctors(appts);
   const [form, setForm] = useState<DoctorOption | "novo" | null>(voz ? "novo" : null);
+  const [talk, setTalk] = useState(voz);
   const [msg, setMsg] = useState<string | null>(null);
+  useVoiceHere(
+    register && !form
+      ? {
+          to: "/consultas",
+          v: "medico",
+          open: () => {
+            setTalk(true);
+            setForm("novo");
+          },
+        }
+      : null,
+  );
   const [changing, setChanging] = useState(!value);
   // Agrupados por especialidade; o filtro é opcional (null = todas).
   const [spec, setSpec] = useState<string | null>(null);
@@ -50,9 +66,10 @@ export function DoctorPicker({
     return (
       <DoctorForm
         d={form === "novo" ? undefined : form}
-        voz={voz}
+        voz={talk && form === "novo"}
         list={list}
-        next={next}
+        next={register ? "Salvar médico" : next}
+        register={register}
         onDone={(d, text) => {
           setForm(null);
           setMsg(text);
@@ -101,12 +118,16 @@ export function DoctorPicker({
         variant="secondary"
         onClick={() => {
           setMsg(null);
+          setTalk(false);
           setForm("novo");
         }}
       >
         <Plus aria-hidden /> Cadastrar médico
       </BigButton>
-      <h2 className="text-xl font-bold">Com qual médico?</h2>
+      <h2 className="text-xl font-bold">{register ? "Médicos cadastrados" : "Com qual médico?"}</h2>
+      {register && list.length ? (
+        <p className="text-base">Toque no nome para marcar consulta. No lápis, corrija.</p>
+      ) : null}
       {msg ? (
         <p role="status" className="text-lg font-bold text-success">
           ✓ {msg}
@@ -202,6 +223,7 @@ function DoctorForm({
   list,
   voz,
   next,
+  register = false,
   onDone,
   onCancel,
 }: {
@@ -209,6 +231,7 @@ function DoctorForm({
   list: DoctorOption[];
   voz: boolean;
   next: string;
+  register?: boolean;
   onDone: (d: DoctorOption | null, msg: string) => void;
   onCancel: () => void;
 }) {
@@ -261,7 +284,11 @@ function DoctorForm({
       setWizard(false);
       top.current?.scrollIntoView({ block: "center" });
     } else if (then === "usar") onDone({ id, ...row }, "Médico cadastrado!");
-    else onDone(null, d ? "Médico corrigido!" : "Médicos cadastrados!");
+    else
+      onDone(
+        null,
+        d ? "Médico corrigido!" : register ? "Médico cadastrado!" : "Médicos cadastrados!",
+      );
     return undefined;
   };
   const apagar = async () => {
@@ -425,7 +452,11 @@ function DoctorForm({
         </BigButton>
       ) : (
         <>
-          <BigButton type="button" loading={busy} onClick={() => void salvar(d ? "lista" : "usar")}>
+          <BigButton
+            type="button"
+            loading={busy}
+            onClick={() => void salvar(d || register ? "lista" : "usar")}
+          >
             <Check aria-hidden /> {d ? "Salvar médico" : next}
           </BigButton>
           {d ? null : (

@@ -360,7 +360,7 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
           className="mt-5"
           onClick={() => void nav({ search: { v: "agenda" } })}
         >
-          Ver a agenda do dia
+          Ver os remédios do dia
         </BigButton>
       </Screen>
     );
@@ -375,6 +375,16 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
         <div className="space-y-3">
           {slots.length || asNeeded.length ? doseWizard : null}
           {msgBox}
+          {asNeeded.length ? (
+            <AsNeeded
+              rows={asNeeded}
+              logs={logs}
+              today={today}
+              isBusy={flow.isBusy}
+              onTake={(r, at) => flow.run([asNeededEntry(r, today, at)], "taken", today)}
+              onSay={flow.setMsg}
+            />
+          ) : null}
           {low.length ? (
             <p className="flex items-center gap-2 rounded-2xl border-2 border-destructive bg-card px-3 py-2 text-lg font-bold">
               <AlertTriangle className="size-6 shrink-0 text-destructive" aria-hidden />
@@ -390,7 +400,9 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
             {slots.length === 0 && asNeeded.length === 0 ? (
               <p className="text-xl">
                 Nenhum remédio para hoje.{" "}
-                {rows.length === 0 ? "Peça a um familiar para cadastrar na aba Remédios." : ""}
+                {rows.length === 0
+                  ? "Peça a um familiar para cadastrar na aba Cadastro remédio."
+                  : ""}
               </p>
             ) : null}
             {overdue.length > 1 ? (
@@ -417,17 +429,6 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
               />
             ))}
           </section>
-
-          {asNeeded.length ? (
-            <AsNeeded
-              rows={asNeeded}
-              logs={logs}
-              today={today}
-              isBusy={flow.isBusy}
-              onTake={(r, at) => flow.run([asNeededEntry(r, today, at)], "taken", today)}
-              onSay={flow.setMsg}
-            />
-          ) : null}
 
           {lateDays.length ? (
             <section aria-label="Ficaram sem resposta">
@@ -560,13 +561,19 @@ function SlotCard({
         <span className="min-w-0 flex-1">
           <span className="block text-lg font-bold leading-tight">{label}</span>
           <span className="block text-base leading-tight">
-            {done
-              ? `Tudo respondido ✓${doneText ? ` · ${doneText}` : ""}`
-              : later
-                ? lista(pend.map((d) => d.name))
-                : pend.length > 1
-                  ? `${pend.length} para responder`
-                  : ""}
+            {done ? (
+              <>
+                <span className="sr-only">Tudo respondido: </span>
+                {notTook ? "" : "✓ "}
+                {doneText}
+              </>
+            ) : later ? (
+              lista(pend.map((d) => d.name))
+            ) : pend.length > 1 ? (
+              `${pend.length} para responder`
+            ) : (
+              ""
+            )}
           </span>
         </span>
         {folds ? (
@@ -1653,7 +1660,7 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
           </div>
           {uso === "as_needed" ? (
             <p className="text-lg">
-              Sem horário fixo. Na Agenda aparece o botão TOMEI AGORA, que anota a hora.
+              Sem horário fixo. Na aba Registro ele fica no topo, com o botão TOMEI.
             </p>
           ) : null}
 

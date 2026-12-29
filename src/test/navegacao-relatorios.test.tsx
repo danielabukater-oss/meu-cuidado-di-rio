@@ -149,9 +149,24 @@ const L1 = ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício", "Re
 describe("Navegação simples", () => {
   it("barra de baixo com 6 partes, casinha no topo e 3 abas abaixo do título", async () => {
     for (const [path, active, sub, subs] of [
-      ["/remedios", "Remédios", "Partes de Remédios", ["Agenda", "Meus remédios", "Histórico"]],
-      ["/como-estou", "Como estou", "Partes de Como estou", ["Registrar", "Sintomas", "Evolução"]],
-      ["/consultas", "Consultas", "Partes de Consultas", ["Próximas", "Agendar", "Histórico"]],
+      [
+        "/remedios",
+        "Remédios",
+        "Partes de Remédios",
+        ["Registro", "Cadastro remédio", "Histórico"],
+      ],
+      [
+        "/como-estou",
+        "Como estou",
+        "Partes de Como estou",
+        ["Registrar medições", "Registrar sintomas", "Evolução"],
+      ],
+      [
+        "/consultas",
+        "Consultas",
+        "Partes de Consultas",
+        ["Registro consultas", "Cadastro médico", "Histórico"],
+      ],
       ["/atividades", "Exercício", "Partes de Exercício", ["Próximos", "Registrar", "Histórico"]],
       [
         "/relatorios",
@@ -271,7 +286,7 @@ describe("Exercício e Rede de Apoio", () => {
 });
 
 describe("Consultas", () => {
-  it("Agendar abre o formulário; Registrar consulta abre pelo Histórico", async () => {
+  it("Marcar consulta e Cadastro médico abrem nas abas certas; Registrar consulta abre pelo Histórico", async () => {
     await open("/consultas?tab=historico");
     fireEvent.click(
       await screen.findByRole("link", { name: "Registrar consulta" }, { timeout: 5000 }),
@@ -289,7 +304,21 @@ describe("Consultas", () => {
     cleanup();
 
     await open("/consultas?v=nova");
-    await screen.findByRole("link", { name: "Agendar", current: "page" }, { timeout: 5000 });
+    await screen.findByRole(
+      "link",
+      { name: "Registro consultas", current: "page" },
+      { timeout: 5000 },
+    );
+    cleanup();
+
+    await open("/consultas?v=medico");
+    await screen.findByRole(
+      "link",
+      { name: "Cadastro médico", current: "page" },
+      { timeout: 5000 },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Cadastrar médico/ }));
+    expect(screen.getByRole("button", { name: /^Salvar médico/ })).toBeTruthy();
     cleanup();
 
     // Link antigo "Por médico" abre o Histórico.

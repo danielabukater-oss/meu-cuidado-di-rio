@@ -290,3 +290,44 @@ describe("Remédios — Histórico: apagar lançamento", () => {
     await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(30));
   }, 30000);
 });
+
+describe("Remédios — só quando precisar", () => {
+  it("vem primeiro na Agenda; anota com um toque e corrige a hora pelas listas", async () => {
+    db["medications"]!.push({
+      ...db["medications"]![0]!,
+      id: "m2",
+      name: "Dipirona",
+      times: [],
+      frequency: { type: "as_needed" },
+      stock: 10,
+    });
+    await open("/remedios");
+    const nome = await screen.findByRole(
+      "button",
+      { name: "Dipirona: mudar quando tomou" },
+      { timeout: 5000 },
+    );
+    const hoje = screen.getByRole("region", { name: "Hoje" });
+    expect(nome.compareDocumentPosition(hoje) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(nome);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Há 1 hora" }));
+    });
+    await waitFor(() => expect(db["dose_logs"]).toHaveLength(1));
+    fireEvent.click(await screen.findByRole("button", { name: /^Mudar: / }));
+    const dias = screen.getByRole("combobox", { name: "Dia" }) as HTMLSelectElement;
+    const ontem = dias.options[1]!.value;
+    fireEvent.change(dias, { target: { value: ontem } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Hora" }), { target: { value: "09" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Minutos" }), {
+      target: { value: "15" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    });
+    await waitFor(() =>
+      expect(db["dose_logs"]!.map((l) => l["scheduled_for"])).toEqual([`${ontem}T09:15`]),
+    );
+    expect(db["medications"]![1]!["stock"]).toBe(9);
+  }, 30000);
+});

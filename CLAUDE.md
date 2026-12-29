@@ -70,6 +70,17 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Lista comprida usa `useFirst` (poucos itens e "Ver mais").
 - Botão ou opção no lugar de campo de texto sempre que der.
 
+## Remédio "só quando precisar"
+
+- É o primeiro item da aba Registro (`v=agenda` no código), em roxo (amarelo, verde e vermelho já dizem se tomou). TOMEI anota agora.
+- Tomou antes: um toque (há 30 min, 1 h, 2 h) ou "Outra hora", com dia, hora e minutos em três listas numa linha
+  (`src/lib/taken-when.ts`). Sem digitar e sem o relógio do celular.
+
+## Nomes das abas (29/12/2026, a pedido)
+
+- Remédios: Registro, Cadastro remédio, Histórico. Como estou: Registrar medições, Registrar sintomas, Evolução.
+- Consultas: Registro consultas (próximas, marcar e registrar), Cadastro médico (`v=medico`, lista de médicos), Histórico.
+
 ## Cuidar junto (duas contas no mesmo cadastro)
 
 - Quem aceita o convite usa o próprio e-mail e lê/grava no cadastro de quem convidou. Todo acesso ao banco passa por `ownerFor` (`src/lib/shared-account.ts`, usado em `src/lib/db.ts`); nunca usar o id da conta logada direto em dado de saúde.
