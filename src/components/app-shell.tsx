@@ -6,7 +6,6 @@ import { PeopleProbe } from "@/components/people";
 import { CareProbe } from "@/components/care-together";
 import { HealthAutoSync } from "@/components/health-auto-sync";
 import { MedAlerts } from "@/components/med-alerts";
-import { WidgetLink } from "@/components/widget-link";
 import { BottomBar } from "@/components/app-nav";
 import { pathAllowed } from "@/lib/visible-mods";
 import { useVisibleMods } from "@/lib/visible-mods-data";
@@ -52,7 +51,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       <CareProbe />
       <MedAlerts />
       <HealthAutoSync />
-      <WidgetLink />
       <main className={loc.pathname === "/boas-vindas" ? "" : "pb-24"}>{children}</main>
       {loc.pathname !== "/boas-vindas" ? <BottomBar /> : null}
     </>

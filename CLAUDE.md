@@ -115,14 +115,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - A parte "Exames" foi tirada a pedido (27/12/2026). Não recriar botão, voz nem opção no Perfil; `/exames` leva ao Início. "Exames pedidos" dentro de Consultas continua.
 
-## Widgets da tela inicial
+## Só no navegador
 
-- Cinco: Remédios de hoje, Família, Próximas consultas, Anotar e Resumo da semana. Leem o banco com o app fechado pela função `widget_feed`, com uma chave só de leitura por aparelho (`widget_keys`, guardada como código). Widget nunca grava: todo registro abre a tela do app, já na pessoa certa.
-- Regras em dois lugares que precisam dizer o mesmo: `src/widgets/regras.js` (iPhone) e `scripts/android/widgets/java/Regras.java`. "Sem anotação" nunca vira "não tomou"; sem conferir depois do horário (ou há mais de 1 hora) o widget diz "Não consegui conferir", nunca que falta.
-- Android: só no APK. `scripts/android/widgets.mjs` põe os arquivos no projeto gerado; `teste-widgets.mjs` testa num Android de verdade. Mudou o Java: gerar APK novo (Actions → App Android). A assinatura é fixa (segredo `ANDROID_KEYSTORE2`): trocar a chave obriga todo mundo a desinstalar.
-- iPhone: sem conta paga da Apple, vai pelo Scriptable (`src/widgets/iphone.js`, copiado em Perfil → Aplicativo e conta → Widgets). Mudou o texto: quem já colou precisa copiar de novo.
-- Toque (`src/components/widget-link.tsx`): confere cadastro e pessoa antes de abrir; pessoa que não existe abre o Início. "Sair" devolve a chave e apaga o que o widget guardou.
-
-## Página Instalar
-
-- `/instalar` (sem login) é o link para mandar aos amigos: Android baixa o APK da última versão publicada (Releases, `cuidar-mais.apk`); iPhone põe na tela inicial. O APK só é publicado depois que os testes do Android passam (Actions → App Android).
+- Decisão do Daniel (28/12/2026), por segurança: o Cuidar+ é usado pelo navegador, sem baixar nada. Não gerar nem publicar APK, e não recriar os widgets, sem ele pedir.
+- `/instalar` (sem login) é o link para mandar aos amigos: abre no navegador e ensina a pôr o ícone na tela.
