@@ -114,7 +114,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 ## Aviso da consulta no celular
 
 - Só nas consultas, a pedido (29/12/2026); no cadastro de remédio não. Ao marcar (ou mudar dia/hora), a tela seguinte oferece `ApptAlert` (`src/components/appt-alert.tsx`, regras em `src/lib/appt-alert.ts`).
-- iPhone: link .ics da função `cuidar` (avisos 1 dia e 2 horas antes); se ela não responder certo, baixa o arquivo. Android: Google Agenda preenchido (o link não leva o horário do aviso) ou arquivo para o calendário Samsung. O navegador não consegue pôr alarme no app Relógio.
+- Decisão do Daniel: nunca baixar arquivo na consulta. iPhone abre o Calendário pelo link da função `cuidar` (avisos 1 dia e 2 horas antes). Android e computador abrem o Google Agenda preenchido; o link não leva o horário do aviso (o Samsung mostra a consulta se o calendário dele estiver ligado à conta Google). O navegador não consegue pôr alarme no app Relógio.
 - O app não apaga nem muda o que já está no calendário: sempre avisar a pessoa.
 
 ## Exames

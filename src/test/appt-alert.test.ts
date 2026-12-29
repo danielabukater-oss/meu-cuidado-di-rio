@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Appt } from "@/lib/appointments";
-import { apptAlertSpec, apptGoogleLink, hasApptAlerts } from "@/lib/appt-alert";
+import { apptAlertSpec, apptGoogleLink } from "@/lib/appt-alert";
 import { alarmIcs, alarmIcsUrl, decodeAlarm } from "@/lib/phone-alarm";
 
 const a: Appt = {
@@ -22,16 +22,14 @@ describe("aviso da consulta no calendário", () => {
     expect(ics).toContain("SUMMARY:Consulta: Dr. Carlos");
     expect(ics).toContain("LOCATION:Rua das Flores\\, 10");
     expect(ics.match(/TRIGGER/g)).toHaveLength(2);
-    expect(hasApptAlerts(ics)).toBe(true);
+    expect(ics).toContain("TRIGGER:-PT1440M");
+    expect(ics).toContain("TRIGGER:-PT120M");
     expect(ics).not.toContain("RRULE");
   });
   it("o link do iPhone leva tudo e volta igual", () => {
     const s = apptAlertSpec(a);
     const d = new URL(alarmIcsUrl("https://banco.exemplo", s)).searchParams.get("d");
     expect(decodeAlarm(d)).toEqual(s);
-  });
-  it("percebe quando o servidor ainda não manda os dois avisos", () => {
-    expect(hasApptAlerts("TRIGGER:-PT0M")).toBe(false);
   });
   it("recusa avisos estranhos no link", () => {
     const bad = { ...apptAlertSpec(a), alarmsMin: [-5] };

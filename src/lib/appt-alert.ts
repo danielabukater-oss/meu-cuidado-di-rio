@@ -1,4 +1,4 @@
-// Aviso da consulta no calendário do celular (iPhone, Android ou computador).
+// Aviso da consulta no calendário do celular (iPhone, Android ou computador), sem baixar arquivo.
 // Funções puras; quem abre os links é src/components/appt-alert.tsx.
 
 import { googleEventLink } from "./activities";
@@ -39,7 +39,3 @@ export function apptGoogleLink(a: Appt, tz?: string): string {
     tz || undefined,
   );
 }
-
-/** O link do servidor já devolve os dois avisos? (versão antiga da função não devolvia) */
-export const hasApptAlerts = (ics: string) =>
-  APPT_ALERTS.every((m) => ics.includes(`TRIGGER:-PT${m}M`));
