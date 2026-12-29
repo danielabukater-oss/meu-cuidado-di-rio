@@ -331,3 +331,70 @@ describe("Remédios — só quando precisar", () => {
     expect(db["medications"]![1]!["stock"]).toBe(9);
   }, 30000);
 });
+
+describe("Remédios — tocar de novo desmarca", () => {
+  const depois = () => act(() => new Promise<void>((r) => setTimeout(r, 900)));
+
+  it("Tomei e Não tomei: o segundo toque apaga a resposta e acerta o estoque", async () => {
+    await open("/remedios");
+    await screen.findAllByRole("group", { name: "Responder Losartana" }, { timeout: 5000 });
+    const hoje = () => screen.getByRole("region", { name: "Hoje" });
+    const botao = (name: RegExp) =>
+      within(within(hoje()).getAllByRole("group", { name: "Responder Losartana" })[0]!).getByRole(
+        "button",
+        { name },
+      );
+    for (const [name, estoque] of [
+      [/^Tomei/, 29],
+      [/^Não tomei/, 30],
+    ] as const) {
+      await act(async () => {
+        fireEvent.click(botao(name));
+      });
+      await waitFor(() => expect(db["dose_logs"]).toHaveLength(1));
+      await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(estoque));
+      // A caixa respondida abre e continua aberta depois.
+      const caixa = within(hoje()).getAllByRole("button", { name: /Tudo respondido/ })[0]!;
+      if (caixa.getAttribute("aria-expanded") === "false") fireEvent.click(caixa);
+      // Toque duplo sem querer: continua anotado.
+      await act(async () => {
+        fireEvent.click(botao(name));
+      });
+      expect(db["dose_logs"]).toHaveLength(1);
+      await depois();
+      expect(botao(name).getAttribute("aria-pressed")).toBe("true");
+      await act(async () => {
+        fireEvent.click(botao(name));
+      });
+      await waitFor(() => expect(db["dose_logs"]).toHaveLength(0));
+      await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(30));
+      await waitFor(() => expect(botao(name).getAttribute("aria-pressed")).toBe("false"));
+    }
+  }, 30000);
+
+  it("Só quando precisar: TOMEI vira TOMOU e o segundo toque desmarca, sem dose repetida", async () => {
+    db["medications"] = [
+      {
+        ...db["medications"]![0]!,
+        id: "m2",
+        name: "Dipirona",
+        times: [],
+        frequency: { type: "as_needed" },
+        stock: 10,
+      },
+    ];
+    await open("/remedios");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Tomei agora: Dipirona" }, { timeout: 5000 }),
+    );
+    const off = await screen.findByRole("button", { name: "Desmarcar: Dipirona" });
+    await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(9));
+    await depois();
+    await act(async () => {
+      fireEvent.click(off);
+    });
+    await waitFor(() => expect(db["dose_logs"]).toHaveLength(0));
+    await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(10));
+    await screen.findByRole("button", { name: "Tomei agora: Dipirona" });
+  }, 30000);
+});

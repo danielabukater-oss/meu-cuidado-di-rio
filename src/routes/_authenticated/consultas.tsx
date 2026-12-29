@@ -803,7 +803,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
   const [doctor, setDoctor] = useState(a?.doctor ?? "");
   const [specialty, setSpecialty] = useState(a?.specialty ?? "");
   const [day, setDay] = useState(a ? dayKeyOf(new Date(a.starts_at)) : dayKeyOf(new Date()));
-  const [kind, setKind] = useState<VisitKind | undefined>(af?.kind ?? n.kind);
+  const [kind, setKind] = useState<VisitKind | null | undefined>(af?.kind ?? n.kind);
   const [done, setDone] = useState<boolean | undefined>(
     af?.done ?? (a && new Date(a.starts_at) > new Date() ? undefined : true),
   );
@@ -848,7 +848,8 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
   };
   const date = day;
   const autoKind = doctor.trim() && date ? defaultKind(all, doctor, startsAt(), a?.id) : undefined;
-  const k = kind ?? autoKind;
+  // null = a pessoa desmarcou: fica sem tipo.
+  const k = kind === null ? undefined : (kind ?? autoKind);
 
   const pickReturn = (label: string) => {
     if (returnIn === label && returnDate) {
@@ -860,7 +861,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
     applyReturn(label, day);
   };
   const applyReturn = (label: string, from: string) => {
-    const d = returnDateFrom(startsAt(from), label);
+    const d = returnDateFrom(startsAt(from || dayKeyOf(new Date())), label);
     setReturnIn(label);
     setReturnDate(d ? onWeekday(d) : "");
   };
@@ -1025,7 +1026,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
       label: "Tipo",
       kind: "choice",
       optional: true,
-      initial: kind,
+      initial: kind ?? undefined,
       ask: "Foi a primeira consulta ou um retorno?",
       options: [
         { value: "primeira", label: "Primeira consulta", aliases: ["primeira", "primeira vez"] },
@@ -1154,7 +1155,11 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
 
   const today = dayKeyOf(new Date());
   const yesterday = dayKeyOf(new Date(Date.now() - 86400000));
-  const other = otherDay || (date !== today && date !== yesterday);
+  const other = otherDay || (!!date && date !== today && date !== yesterday);
+  const outroDia = () => {
+    if (other) setDate("");
+    setOtherDay(!other);
+  };
   const days = [
     { label: "Hoje", key: today },
     { label: "Ontem", key: yesterday },
@@ -1163,11 +1168,11 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
       label: x.label,
       on: !other && date === x.key,
       pick: () => {
+        setDate(!other && date === x.key ? "" : x.key);
         setOtherDay(false);
-        setDate(x.key);
       },
     }))
-    .concat([{ label: "Outro dia", on: other, pick: () => setOtherDay(true) }]);
+    .concat([{ label: "Outro dia", on: other, pick: outroDia }]);
   const dateField = (
     <EasyDate id="reg-date" label="Dia da consulta" side="past" value={date} onChange={setDate} />
   );
@@ -1361,7 +1366,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
                   key={x}
                   aria-pressed={k === x}
                   className={chip(k === x)}
-                  onClick={() => setKind(x)}
+                  onClick={() => setKind(k === x ? null : x)}
                 >
                   {KIND_TEXT[x]}
                 </button>
@@ -1881,7 +1886,7 @@ function NovaForm({
                   key={x ?? "consulta"}
                   aria-pressed={(kind === "retorno") === (x === "retorno")}
                   className={chip((kind === "retorno") === (x === "retorno"))}
-                  onClick={() => setKind(x)}
+                  onClick={() => setKind(kind === x ? undefined : x)}
                 >
                   {x ? "Retorno" : "Consulta"}
                 </button>

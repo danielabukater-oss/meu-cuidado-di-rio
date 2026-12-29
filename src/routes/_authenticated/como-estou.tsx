@@ -274,6 +274,7 @@ function SymptomForm({
       if (k === WELL) return { syms: [WELL], regions: [] };
       return { syms: [...x.syms.filter((s) => s !== WELL), k] };
     });
+  // A força é uma escala (sempre tem um número): tocar no mesmo não troca o que a pessoa disse.
   const setInt = (k: string, n: number) =>
     patch((x) => ({ ints: { ...x.ints, [k]: clampInt(n) } }));
   const setAll = (n: number) => {
@@ -1157,7 +1158,7 @@ function NumPick({
               type="button"
               aria-pressed={value === String(o)}
               className={`press min-h-12 rounded-xl border-2 text-lg font-bold ${value === String(o) ? "mod-solid mod-edge" : "bg-card"}`}
-              onClick={() => onChange(String(o))}
+              onClick={() => onChange(value === String(o) ? "" : String(o))}
             >
               {o}
             </button>

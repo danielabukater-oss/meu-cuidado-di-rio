@@ -75,7 +75,7 @@ export function HistFilterBar({
             aria-pressed={f.cat === c.k}
             className={`${chip(f.cat === c.k)} !px-1 !text-base leading-tight`}
             onClick={() => {
-              onChange({ cat: c.k, keys: [] });
+              onChange({ cat: f.cat === c.k ? "tudo" : c.k, keys: [] });
             }}
           >
             {c.label}

@@ -56,7 +56,7 @@ export function ReportProblem() {
                 key={o}
                 role="radio"
                 aria-checked={choice === o}
-                onClick={() => setChoice(o)}
+                onClick={() => setChoice(choice === o ? null : o)}
                 className={`min-h-14 rounded-2xl border-2 px-4 text-left text-lg font-bold ${choice === o ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"}`}
               >
                 {o}

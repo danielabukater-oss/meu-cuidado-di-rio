@@ -70,6 +70,14 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Lista comprida usa `useFirst` (poucos itens e "Ver mais").
 - Botão ou opção no lugar de campo de texto sempre que der.
 
+## Tocar marca, tocar de novo desmarca (29/12/2026, regra para todas as partes)
+
+- Toda opção que a pessoa marca (Tomei, Não tomei, Sim, Não, dia, hora, tipo…) desmarca no segundo toque. Botão novo: já nascer assim.
+- Fica vazio quando pode; se o app sempre precisa de um valor (tamanho da letra, tipo de uso), volta ao padrão.
+- Fora da regra: a força do sintoma de 0 a 5 (sempre tem um número; desmarcar trocaria o que a pessoa disse), abas, filtro de período e escolha da pessoa, que sempre têm um ativo.
+- Remédio: `flow.toggle` (apaga a resposta e devolve o estoque); ignora toque duplo em menos de 0,8 s. Voz e "Tomei todos" usam `flow.run`, que nunca desmarca.
+- "Só quando precisar": por 1 hora o botão fica TOMOU; tocar de novo desmarca, em vez de anotar outra dose.
+
 ## Remédio "só quando precisar"
 
 - É o primeiro item da aba Registro (`v=agenda` no código), em roxo (amarelo, verde e vermelho já dizem se tomou). TOMEI anota agora.

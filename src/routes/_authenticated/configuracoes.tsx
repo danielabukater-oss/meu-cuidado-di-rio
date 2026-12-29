@@ -350,7 +350,9 @@ function Perfil() {
                   type="button"
                   aria-label={x.label}
                   aria-pressed={p.font_scale === x.key}
-                  onClick={() => void updateProfile({ font_scale: x.key })}
+                  onClick={() =>
+                    void updateProfile({ font_scale: p.font_scale === x.key ? "A" : x.key })
+                  }
                   className={`press flex h-16 items-center justify-center rounded-2xl border-2 font-bold leading-none ${p.font_scale === x.key ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"}`}
                   style={{ fontSize: x.show }}
                 >

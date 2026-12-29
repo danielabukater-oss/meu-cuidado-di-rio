@@ -21,6 +21,8 @@ export function WhenPicker({
   const dayMode = when.mode === "day" ? when : null;
   const custom = dayMode && dayMode.day !== "hoje" && dayMode.day !== "ontem";
   const setDay = (day: string) => onChange({ mode: "day", day, time: dayMode?.time ?? hhmm(now) });
+  // Tocar de novo no que está marcado desmarca: volta para "Agora".
+  const none = () => onChange({ mode: "ago", min: 0 });
   return (
     <section className="space-y-3">
       <div role="group" aria-label="Há quanto tempo" className="grid grid-cols-3 gap-2">
@@ -32,7 +34,7 @@ export function WhenPicker({
               type="button"
               aria-pressed={on}
               className={`${smallChip(on)} !min-h-12 !px-1 !text-base`}
-              onClick={() => onChange({ mode: "ago", min: w.min })}
+              onClick={() => onChange({ mode: "ago", min: on ? 0 : w.min })}
             >
               {w.label}
             </button>
@@ -44,7 +46,7 @@ export function WhenPicker({
           type="button"
           aria-pressed={dayMode?.day === "hoje"}
           className={`${smallChip(dayMode?.day === "hoje")} !text-base`}
-          onClick={() => setDay("hoje")}
+          onClick={() => (dayMode?.day === "hoje" ? none() : setDay("hoje"))}
         >
           Hoje
         </button>
@@ -52,7 +54,7 @@ export function WhenPicker({
           type="button"
           aria-pressed={dayMode?.day === "ontem"}
           className={`${smallChip(dayMode?.day === "ontem")} !text-base`}
-          onClick={() => setDay("ontem")}
+          onClick={() => (dayMode?.day === "ontem" ? none() : setDay("ontem"))}
         >
           Ontem
         </button>
@@ -60,7 +62,7 @@ export function WhenPicker({
           type="button"
           aria-pressed={!!custom}
           className={`${smallChip(!!custom)} !px-1 !text-base`}
-          onClick={() => setDay(custom ? dayMode.day : addDays(today, -2))}
+          onClick={() => (custom ? none() : setDay(addDays(today, -2)))}
         >
           Outro dia
         </button>
@@ -73,7 +75,9 @@ export function WhenPicker({
               type="button"
               aria-pressed={dayMode.time === x.time}
               className={`${smallChip(dayMode.time === x.time)} !px-1 !text-base`}
-              onClick={() => onChange({ ...dayMode, time: x.time })}
+              onClick={() =>
+                onChange({ ...dayMode, time: dayMode.time === x.time ? hhmm(now) : x.time })
+              }
             >
               {x.label}
             </button>

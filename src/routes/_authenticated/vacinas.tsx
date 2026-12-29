@@ -684,7 +684,7 @@ function AgendarForm({
             type="button"
             aria-pressed={tookToday}
             className={small(tookToday)}
-            onClick={() => setTookToday(true)}
+            onClick={() => setTookToday(!tookToday)}
           >
             Já tomou
           </button>

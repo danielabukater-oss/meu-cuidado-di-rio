@@ -63,6 +63,7 @@ import {
   type Platform,
 } from "@/lib/phone-alarm";
 import { profileQuery, titularQuery } from "@/lib/profile";
+import { isDoubleTap } from "@/lib/taken-when";
 import { LATE_DAYS, addSkipped, readSkipped, writeSkipped } from "@/lib/late-skip";
 import {
   addDays,
@@ -167,7 +168,7 @@ const NO_DOSE = "dose não informada";
 const pillsText = (n: number) =>
   `${String(n).replace(".", ",")} ${n === 1 ? "comprimido" : "comprimidos"}`;
 
-/** Botões Tomei / Não tomei de UMA dose (servem para responder e para corrigir). */
+/** Botões Tomei / Não tomei de UMA dose: um toque marca, outro toque no mesmo desmarca. */
 function AnswerButtons({
   d,
   busy,
@@ -212,10 +213,15 @@ function AnswerButtons({
 /** Liga a resposta da tela ao banco (mesma lógica para botões e voz). */
 function useAnswerFlow(logs: DoseLog[]) {
   const { answer, isBusy } = useDoseAnswer();
+  const erase = useDoseDelete();
+  // Quando cada dose foi respondida ou desmarcada: toque duplo sem querer não desfaz.
+  const last = useRef(new Map<string, number>());
+  const undoing = useRef(new Set<string>());
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const prevOf = (medId: string, sf: string) =>
     logs.find((l) => l.medicationId === medId && l.scheduledFor === sf)?.status;
   const run = async (doses: DoseEntry[], a: Answer, today: string) => {
+    doses.forEach((d) => last.current.set(d.key, Date.now()));
     const ok = await answer(
       doses.map((d) => ({
         medicationId: d.medId,
@@ -240,7 +246,34 @@ function useAnswerFlow(logs: DoseLog[]) {
       });
     return ok;
   };
-  return { run, msg, setMsg, isBusy };
+  /** Toque no botão: marca; tocar de novo na mesma resposta desmarca (a voz usa só `run`). */
+  const toggle = async (d: DoseEntry, a: Answer, today: string) => {
+    if (d.state !== a) return run([d], a, today);
+    if (undoing.current.has(d.key) || isDoubleTap(last.current.get(d.key), Date.now())) return true;
+    undoing.current.add(d.key);
+    try {
+      await erase({
+        medicationId: d.medId,
+        scheduledFor: d.scheduledFor,
+        prev: d.state,
+        pills: d.pills,
+      });
+      last.current.set(d.key, Date.now());
+      setMsg({
+        ok: true,
+        t: d.asNeeded
+          ? `Desmarcado: ${d.name}.`
+          : `Desmarcado: ${d.name} das ${brTime(d.time)} ficou sem resposta.`,
+      });
+      return true;
+    } catch {
+      setMsg({ ok: false, t: "Não consegui desmarcar. Confira a internet e toque de novo." });
+      return false;
+    } finally {
+      undoing.current.delete(d.key);
+    }
+  };
+  return { run, toggle, msg, setMsg, isBusy };
 }
 
 function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
@@ -352,7 +385,7 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
           }
           onItem={(id, st) => {
             const e = entryOf(id);
-            if (e) answer([e], st);
+            if (e) void flow.toggle(e, st, today);
           }}
         />
         <BigButton
@@ -382,6 +415,9 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
               today={today}
               isBusy={flow.isBusy}
               onTake={(r, at) => flow.run([asNeededEntry(r, today, at)], "taken", today)}
+              onUndo={(r, at) =>
+                void flow.toggle({ ...asNeededEntry(r, today, at), state: "taken" }, "taken", today)
+              }
               onSay={flow.setMsg}
             />
           ) : null}
@@ -418,7 +454,7 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
                 doses={s.doses}
                 later={s.time > nowHM}
                 isBusy={flow.isBusy}
-                onAnswer={(d, a) => answer([d], a)}
+                onAnswer={(d, a) => void flow.toggle(d, a, today)}
                 onAll={() =>
                   answer(
                     s.doses.filter((d) => d.state === "pending"),
@@ -479,7 +515,7 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
                           <AnswerButtons
                             d={d}
                             busy={flow.isBusy(d.key)}
-                            onAnswer={(x, a) => answer([x], a)}
+                            onAnswer={(x, a) => void flow.toggle(x, a, today)}
                           />
                           <button
                             type="button"
@@ -1650,7 +1686,7 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
                   aria-label={USAGE_LABEL[u]}
                   aria-pressed={uso === u}
                   className={`${small(uso === u)} flex min-h-20 flex-col items-center justify-center gap-1`}
-                  onClick={() => setUso(u)}
+                  onClick={() => setUso(uso === u ? "continuous" : u)}
                 >
                   <Icon className="size-7 shrink-0" aria-hidden />
                   {USAGE_SHORT[u]}
@@ -1675,7 +1711,10 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
                     aria-label={`${d} dias`}
                     aria-pressed={end === addDays(start, d - 1)}
                     className={small(end === addDays(start, d - 1))}
-                    onClick={() => setEnd(addDays(start, d - 1))}
+                    onClick={() => {
+                      const e = addDays(start, d - 1);
+                      setEnd(end === e ? "" : e);
+                    }}
                   >
                     {d}
                   </button>
@@ -1703,7 +1742,7 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
                     className={small(freq.type === t)}
                     onClick={() =>
                       setFreq(
-                        t === "daily"
+                        t === "daily" || freq.type === t
                           ? { type: "daily" }
                           : t === "weekdays"
                             ? { type: "weekdays", days: [1, 2, 3, 4, 5] }
@@ -2140,7 +2179,7 @@ function Historico() {
                     type="button"
                     aria-pressed={answer === x.key}
                     className={`${histChip(answer === x.key)} !px-1 !text-base`}
-                    onClick={() => setAnswer(x.key)}
+                    onClick={() => setAnswer(answer === x.key ? "*" : x.key)}
                   >
                     {x.label}
                   </button>
@@ -2203,7 +2242,7 @@ function Historico() {
                                   c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
                               )}
                               onAnswer={(x, a) => {
-                                void flow.run([x], a, today);
+                                void flow.toggle(x, a, today);
                                 setOpenDose(null);
                               }}
                               onDelete={(x) =>

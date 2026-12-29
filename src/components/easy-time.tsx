@@ -59,7 +59,7 @@ export function EasyTime({
             aria-pressed={hour === h}
             aria-label={`${h} horas`}
             className={chip(hour === h)}
-            onClick={() => set(h, minute)}
+            onClick={() => (hour === h ? onChange("") : set(h, minute))}
           >
             {h}h
           </button>
@@ -79,7 +79,7 @@ export function EasyTime({
             aria-label={`${m} minutos`}
             disabled={hour == null}
             className={`${chip(hour != null && minute === m)} disabled:opacity-50`}
-            onClick={() => hour != null && set(hour, m)}
+            onClick={() => hour != null && set(hour, minute === m ? 0 : m)}
           >
             :{pad(m)}
           </button>

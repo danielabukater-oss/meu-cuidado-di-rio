@@ -187,9 +187,15 @@ export function SamsungImport() {
               disabled={!!busy}
               className={chip(o === who)}
               onClick={() => {
-                setKey(o.key);
                 setMsg(null);
                 setUndo(null);
+                // Tocar de novo desmarca (com uma pessoa só, ela continua valendo).
+                if (o === who && all.length > 1) {
+                  setKey(null);
+                  setPlan(null);
+                  return;
+                }
+                setKey(o.key);
                 try {
                   localStorage.setItem(KEY, o.key);
                 } catch {

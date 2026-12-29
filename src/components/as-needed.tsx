@@ -8,6 +8,7 @@ import { nowKey, type DoseLog } from "@/lib/med-schedule";
 import { useDoseDelete, useDoseMove, type MedRow } from "@/lib/meds-data";
 import {
   agoKey,
+  justTaken,
   dayOptions,
   hourOptions,
   minuteOptions,
@@ -40,6 +41,7 @@ export function AsNeeded({
   today,
   isBusy,
   onTake,
+  onUndo,
   onSay,
 }: {
   rows: MedRow[];
@@ -47,6 +49,8 @@ export function AsNeeded({
   today: string;
   isBusy: (key: string) => boolean;
   onTake: Take;
+  /** Tocou de novo: apaga a anotação que acabou de fazer. */
+  onUndo: (r: MedRow, at: string) => void;
   onSay: Say;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -74,6 +78,8 @@ export function AsNeeded({
         {rows.map((r) => {
           const taken = takenOf(r.id);
           const open = openId === r.id;
+          // Tomou há menos de 1 hora: marcado; tocar de novo desmarca (nunca vira dose repetida).
+          const on = justTaken(taken[0], new Date());
           return (
             <li key={r.id} className="space-y-2 py-2">
               <div className="flex items-center gap-2 letrao:flex-col letrao:items-stretch">
@@ -102,12 +108,16 @@ export function AsNeeded({
                 </button>
                 <button
                   type="button"
-                  aria-label={`Tomei agora: ${r.name}`}
+                  aria-pressed={on}
+                  aria-label={on ? `Desmarcar: ${r.name}` : `Tomei agora: ${r.name}`}
                   disabled={isBusy(`${r.id}|${nowKey(new Date())}`)}
-                  className="press flex min-h-12 shrink-0 items-center justify-center gap-1 rounded-xl bg-secondary px-3 text-base font-bold text-secondary-foreground disabled:opacity-60"
-                  onClick={() => void onTake(r)}
+                  className={`press flex min-h-12 shrink-0 items-center justify-center gap-1 rounded-xl border-2 border-success px-3 text-base font-bold disabled:opacity-60 ${on ? "bg-success text-white" : "bg-card"}`}
+                  onClick={() => {
+                    if (on && taken[0]) onUndo(r, taken[0]);
+                    else void onTake(r);
+                  }}
                 >
-                  <Check className="size-6" aria-hidden /> TOMEI
+                  {on ? <Check className="size-6" aria-hidden /> : null} {on ? "TOMOU" : "TOMEI"}
                 </button>
               </div>
               {open ? (

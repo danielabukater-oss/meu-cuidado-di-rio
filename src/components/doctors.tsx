@@ -152,7 +152,7 @@ export function DoctorPicker({
                 key={g.key ?? "*"}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setSpec(g.key)}
+                onClick={() => setSpec(on ? null : g.key)}
                 className={`press min-h-12 shrink-0 rounded-full border-2 px-4 text-base font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`}
               >
                 {g.label}

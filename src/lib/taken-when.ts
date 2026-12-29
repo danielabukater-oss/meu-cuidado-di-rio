@@ -14,6 +14,17 @@ export const QUICK_AGO = [
 
 export const agoKey = (min: number, now: Date) => nowKey(new Date(now.getTime() - min * 60000));
 
+/** Anotou há menos de 1 hora: o botão fica marcado, e tocar de novo desmarca. */
+export function justTaken(key: string | undefined, now: Date): boolean {
+  if (!key) return false;
+  const ms = now.getTime() - new Date(`${key}:00`).getTime();
+  return ms > -60000 && ms < 3600000;
+}
+
+/** Segundo toque logo em seguida é tremor ou pressa, não vontade de desmarcar. */
+export const isDoubleTap = (last: number | undefined, now: number) =>
+  last !== undefined && now - last < 800;
+
 const pad = (n: number) => String(n).padStart(2, "0");
 export const partsOf = (key: string) => ({
   day: key.slice(0, 10),

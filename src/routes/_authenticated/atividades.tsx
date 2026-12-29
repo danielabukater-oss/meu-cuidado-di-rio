@@ -481,8 +481,9 @@ function ActPick({ value, onPick }: { value: string | null; onPick: (k: string) 
                     type="button"
                     aria-pressed={value === x.k}
                     onClick={() => {
-                      onPick(x.k);
-                      setEditing(false);
+                      const off = value === x.k;
+                      onPick(off ? "" : x.k);
+                      setEditing(off);
                     }}
                     className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 text-left text-lg font-bold ${value === x.k ? "mod-solid mod-edge" : "bg-background"}`}
                   >
@@ -542,6 +543,7 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
   const salvar = async (): Promise<string | undefined> => {
     const name = act?.trim();
     if (!name) return fail("Escolha o que vai fazer.");
+    if (!day) return fail("Escolha o dia.");
     if (!time) return fail("Escolha o horário.");
     const starts = new Date(`${day}T${time}`);
     if (starts.getTime() < Date.now() - 3600000)
@@ -670,8 +672,8 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
               type="button"
               aria-pressed={!other && day === d.key}
               onClick={() => {
+                setDay(!other && day === d.key ? "" : d.key);
                 setOther(false);
-                setDay(d.key);
               }}
               className={`press flex min-h-16 flex-col items-center justify-center rounded-xl border-2 leading-tight ${!other && day === d.key ? "mod-solid mod-edge" : "bg-card"}`}
             >
@@ -682,7 +684,10 @@ function AgendarForm({ voz, onCancel }: { voz: boolean; onCancel: () => void }) 
           <button
             type="button"
             aria-pressed={other}
-            onClick={() => setOther(true)}
+            onClick={() => {
+              if (other) setDay("");
+              setOther(!other);
+            }}
             className={`press min-h-16 rounded-xl border-2 text-base font-bold ${other ? "mod-solid mod-edge" : "bg-card"}`}
           >
             Outro dia
@@ -928,7 +933,7 @@ function ComoFoiForm({
     <button
       type="button"
       aria-pressed={done === v}
-      onClick={() => setDone(v)}
+      onClick={() => setDone(done === v ? undefined : v)}
       className={chip(done === v)}
     >
       {v ? "Sim" : "Não"}

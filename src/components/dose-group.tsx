@@ -105,21 +105,23 @@ export function DoseGroupScreen({
                 </BigButton>
               </div>
             ) : (
-              // Já respondido: dá para corrigir (troca para a outra resposta).
-              <BigButton
-                variant="outline"
-                onClick={() => onItem(med.id, status === "taken" ? "skipped" : "taken")}
-              >
-                {status === "taken" ? (
-                  <>
-                    <X aria-hidden /> Corrigir: não tomei
-                  </>
-                ) : (
-                  <>
-                    <Check aria-hidden /> Corrigir: tomei
-                  </>
-                )}
-              </BigButton>
+              // Já respondido: o outro botão corrige; tocar de novo no marcado desmarca.
+              <div className="grid grid-cols-2 gap-2">
+                <BigButton
+                  variant={status === "taken" ? "secondary" : "outline"}
+                  aria-pressed={status === "taken"}
+                  onClick={() => onItem(med.id, "taken")}
+                >
+                  <Check aria-hidden /> TOMEI
+                </BigButton>
+                <BigButton
+                  variant={status === "skipped" ? "danger" : "outline"}
+                  aria-pressed={status === "skipped"}
+                  onClick={() => onItem(med.id, "skipped")}
+                >
+                  <X aria-hidden /> NÃO TOMEI
+                </BigButton>
+              </div>
             )}
           </li>
         ))}

@@ -92,7 +92,7 @@ export function EasyDate({
               key={q.label}
               type="button"
               aria-pressed={value === q.day}
-              onClick={() => put(q.day)}
+              onClick={() => put(value === q.day ? "" : q.day)}
               className={`press min-h-12 flex-1 whitespace-nowrap rounded-xl border-2 px-2 text-base font-bold ${value === q.day ? "mod-solid mod-edge" : "bg-card"}`}
             >
               {q.label}

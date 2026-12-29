@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { agoKey, dayOptions, hourOptions, minuteOptions, withPart } from "@/lib/taken-when";
+import {
+  agoKey,
+  dayOptions,
+  hourOptions,
+  isDoubleTap,
+  justTaken,
+  minuteOptions,
+  withPart,
+} from "@/lib/taken-when";
 
 const now = new Date(2026, 11, 29, 18, 42);
 
@@ -18,6 +26,15 @@ describe("Só quando precisar: dia e hora em listas", () => {
     expect(d.map((x) => x.label).slice(0, 3)).toEqual(["Hoje", "Ontem", "Domingo, 27/12"]);
     expect(d).toHaveLength(8);
     expect(dayOptions("2026-12-01T10:00", now).at(-1)?.value).toBe("2026-12-01");
+  });
+  it("fica marcado por 1 hora; toque duplo não desmarca", () => {
+    expect(justTaken("2026-12-29T18:42", now)).toBe(true);
+    expect(justTaken("2026-12-29T17:43", now)).toBe(true);
+    expect(justTaken("2026-12-29T17:42", now)).toBe(false);
+    expect(justTaken(undefined, now)).toBe(false);
+    expect(isDoubleTap(1000, 1400)).toBe(true);
+    expect(isDoubleTap(1000, 2000)).toBe(false);
+    expect(isDoubleTap(undefined, 1)).toBe(false);
   });
   it("horas e minutos que ainda não chegaram não aparecem", () => {
     expect(hourOptions("2026-12-29T17:00", now).at(-1)).toBe("18");
