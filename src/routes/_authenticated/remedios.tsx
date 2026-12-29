@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 import {
   Pill,
@@ -64,6 +64,7 @@ import {
   type Platform,
 } from "@/lib/phone-alarm";
 import { profileQuery, titularQuery } from "@/lib/profile";
+import { medSections, periodText } from "@/lib/med-sections";
 import { startsLater, withSince } from "@/lib/med-since";
 import { isDoubleTap } from "@/lib/taken-when";
 import { LATE_DAYS, addSkipped, readSkipped, writeSkipped } from "@/lib/late-skip";
@@ -1136,13 +1137,38 @@ const when = (r: MedRow): string =>
     .filter(Boolean)
     .join(", ");
 
+const sectionIcon = (Icon: typeof Pill, cls: string) => (
+  <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${cls}`}>
+    <Icon className="size-6" aria-hidden />
+  </span>
+);
+/** Cada tipo de uso com a sua cor; "Só quando precisar" é roxo também no Registro. */
+const SECTION_LOOK = {
+  precisar: {
+    tone: "border-violet-600 !bg-violet-50",
+    icon: sectionIcon(HandHelping, "bg-violet-700 text-white"),
+  },
+  continuo: { tone: "mod-edge", icon: sectionIcon(InfinityIcon, "mod-solid") },
+  periodo: { tone: "", icon: sectionIcon(CalendarRange, "mod-tint mod-text") },
+  antigos: { tone: "!bg-muted", icon: sectionIcon(Clock, "bg-card") },
+};
+
+function SectionList({ meds, item }: { meds: MedRow[]; item: (r: MedRow) => ReactNode }) {
+  const [first, more] = useFirst(meds, 8);
+  return (
+    <>
+      <ul className="space-y-2">{first.map(item)}</ul>
+      {more}
+    </>
+  );
+}
+
 function MedList() {
   const { meds, rows } = useMeds(1);
   const { save, remove } = useSave("medications");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [bellOpen, setBellOpen] = useState<string | null>(null);
   const [opened, setOpen] = useState<string | null>(null);
-  const [first, more] = useFirst(rows, 8);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const plat: Platform =
     typeof navigator === "undefined"
@@ -1193,6 +1219,191 @@ function MedList() {
     }
   };
 
+  const today = dayKey(new Date());
+  /** Um remédio da lista: nome, dose e horários; tocar abre os detalhes. */
+  const item = (r: MedRow, old: boolean) => {
+    const m = toMedication(r);
+    const uso = usageOf(m);
+    const canAlarm = uso !== "as_needed";
+    const on = canAlarm && alarmOn(r.frequency);
+    const spec = on ? alarmSpec(r) : null;
+    const isOpen = opened === r.id;
+    const left = stockDaysLeft(m);
+    const lowStock = r.active && left !== undefined && left <= LOW_STOCK_DAYS;
+    const panel = bellOpen === r.id && canAlarm;
+    return (
+      <li key={r.id} className="rounded-2xl border-2 bg-card">
+        {/* Fechado: nome, dose e horários. Toque abre o resto. */}
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-label={`${r.name}, ${r.dosage}. ${scheduleText(r)}. Ver detalhes`}
+          onClick={() => {
+            setOpen(isOpen ? null : r.id);
+            setConfirm(null);
+            setBellOpen(null);
+          }}
+          className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
+        >
+          <span className="min-w-0 flex-1 space-y-1">
+            <span className="block text-xl font-bold leading-tight">
+              {r.name}{" "}
+              <span className="text-base font-normal text-muted-foreground">
+                {r.is_example ? "(EXEMPLO)" : r.dosage === NO_DOSE ? "" : r.dosage}
+              </span>
+            </span>
+            <span className="flex flex-wrap items-center gap-1 text-base font-bold">
+              {(uso === "as_needed" ? ["Se precisar"] : hours(r)).map((t) => (
+                <span key={t} className="mod-tint rounded-lg px-2">
+                  {t}
+                </span>
+              ))}
+              {old && r.end_date ? (
+                <span className="font-normal">{periodText(r.start_date, r.end_date, today)}</span>
+              ) : when(r) ? (
+                <span className="font-normal">{when(r)}</span>
+              ) : null}
+            </span>
+            {lowStock ? (
+              <span className="block text-base font-bold text-destructive">
+                Está acabando: {r.stock} em casa
+              </span>
+            ) : null}
+          </span>
+          {canAlarm && !on ? (
+            <BellOff className="size-6 shrink-0 text-muted-foreground" aria-hidden />
+          ) : null}
+          {isOpen ? (
+            <ChevronUp className="size-7 shrink-0" aria-hidden />
+          ) : (
+            <ChevronDown className="size-7 shrink-0" aria-hidden />
+          )}
+        </button>
+        {isOpen ? (
+          <div className="space-y-3 border-t-2 p-3">
+            <dl className="space-y-1 text-lg">
+              {(
+                [
+                  ["Tomar", `${pillsText(Number(r.pills) || 1)} por vez`],
+                  ["Quando", scheduleText(r)],
+                  [
+                    "Uso",
+                    USAGE_LABEL[uso] +
+                      (uso === "period" && r.end_date ? `, até ${brDate(r.end_date)}` : ""),
+                  ],
+                  ["Para", r.purpose],
+                  ["Princípio ativo", medExtra(r.frequency).ativo],
+                  ["Observação", medExtra(r.frequency).obs],
+                  ["Médico", r.doctor],
+                  ["Em casa", r.stock == null ? "" : String(r.stock).replace(".", ",")],
+                ] as const
+              )
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-3">
+                    <dt className="shrink-0 text-muted-foreground">{k}</dt>
+                    <dd className="text-right font-bold">{v}</dd>
+                  </div>
+                ))}
+            </dl>
+            <div className={`grid gap-2 ${canAlarm ? "grid-cols-3" : "grid-cols-2"}`}>
+              <Link
+                to="/remedios"
+                search={{ v: "novo", id: r.id }}
+                className={`${bigBtn("outline")} flex-col gap-0 px-1 text-base`}
+              >
+                <Pencil aria-hidden /> Editar
+              </Link>
+              {canAlarm ? (
+                <button
+                  type="button"
+                  aria-expanded={panel}
+                  aria-label={`Alarme de ${r.name}: ${on ? "ligado" : "desligado"}`}
+                  onClick={() => setBellOpen(panel ? null : r.id)}
+                  className={`press flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 px-1 text-base font-bold [&_svg]:size-7 ${on ? "mod-solid mod-edge" : "border-primary bg-card text-primary"}`}
+                >
+                  {on ? <BellRing aria-hidden /> : <BellOff aria-hidden />} Alarme
+                </button>
+              ) : null}
+              {confirm === r.id ? (
+                <BigButton
+                  variant="danger"
+                  className="flex-col gap-0 px-1 text-base"
+                  onClick={() => void remove.mutateAsync(r.id).then(() => setConfirm(null))}
+                >
+                  Apagar mesmo
+                </BigButton>
+              ) : (
+                <BigButton
+                  variant="outline"
+                  className="flex-col gap-0 px-1 text-base"
+                  onClick={() => setConfirm(r.id)}
+                >
+                  <Trash2 aria-hidden /> Apagar
+                </BigButton>
+              )}
+            </div>
+            {confirm === r.id ? (
+              <p className="text-base text-destructive">
+                Apagar também apaga o histórico deste remédio. Se ele só parou de ser usado, prefira
+                Editar e colocar a data de fim.
+              </p>
+            ) : null}
+
+            {panel ? (
+              <div className="space-y-3 rounded-xl border-2 mod-edge p-3">
+                <p className="text-lg">Toca: {scheduleText(r)}.</p>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  disabled={save.isPending}
+                  onClick={() => void setAlarm(r, !on)}
+                  className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 text-left text-lg font-bold [&_svg]:size-7 ${on ? "mod-tint mod-edge" : "bg-muted"}`}
+                >
+                  {on ? <Bell aria-hidden /> : <BellOff aria-hidden />}
+                  <span className="flex-1">Alarme {on ? "ligado" : "desligado"}</span>
+                  <span className="text-base font-semibold underline">
+                    {on ? "Desligar" : "Ligar"}
+                  </span>
+                </button>
+                {spec && plat === "android" ? (
+                  <div className="space-y-2">
+                    <p className="text-lg font-bold">Colocar o alarme no celular</p>
+                    <p className="text-base">
+                      Abre o Google Agenda já repetindo. Toque em Salvar. Faça um horário de cada
+                      vez.
+                    </p>
+                    {googleCalendarLinks(
+                      spec,
+                      Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo",
+                    ).map((g) => (
+                      <a
+                        key={g.time}
+                        href={g.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={bigBtn("secondary")}
+                      >
+                        <CalendarPlus aria-hidden /> Alarme das {brTime(g.time)}
+                      </a>
+                    ))}
+                  </div>
+                ) : spec ? (
+                  <BigButton variant="secondary" onClick={() => toPhone(r)}>
+                    <CalendarPlus aria-hidden /> Colocar o alarme no celular
+                  </BigButton>
+                ) : null}
+                <Link to="/remedios" search={{ v: "novo", id: r.id }} className={bigBtn("outline")}>
+                  <Clock aria-hidden /> Mudar horários
+                </Link>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </li>
+    );
+  };
   return (
     <Screen title="Meus remédios" back mod="remedios" icon={Pill}>
       <DataState q={meds}>
@@ -1205,193 +1416,27 @@ function MedList() {
           </div>
         ) : null}
         {rows.length === 0 ? <p className="text-xl">Nenhum remédio cadastrado ainda.</p> : null}
-        <ul className="space-y-2" aria-label="Remédios cadastrados">
-          {first.map((r) => {
-            const m = toMedication(r);
-            const uso = usageOf(m);
-            const canAlarm = uso !== "as_needed";
-            const on = canAlarm && alarmOn(r.frequency);
-            const spec = on ? alarmSpec(r) : null;
-            const isOpen = opened === r.id;
-            const left = stockDaysLeft(m);
-            const lowStock = r.active && left !== undefined && left <= LOW_STOCK_DAYS;
-            const panel = bellOpen === r.id && canAlarm;
-            return (
-              <li key={r.id} className="rounded-2xl border-2 bg-card">
-                {/* Fechado: nome, dose e horários. Toque abre o resto. */}
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-label={`${r.name}, ${r.dosage}. ${scheduleText(r)}. Ver detalhes`}
-                  onClick={() => {
-                    setOpen(isOpen ? null : r.id);
-                    setConfirm(null);
-                    setBellOpen(null);
-                  }}
-                  className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
-                >
-                  <span className="min-w-0 flex-1 space-y-1">
-                    <span className="block text-xl font-bold leading-tight">
-                      {r.name}{" "}
-                      <span className="text-base font-normal text-muted-foreground">
-                        {r.is_example ? "(EXEMPLO)" : r.dosage === NO_DOSE ? "" : r.dosage}
-                      </span>
-                    </span>
-                    <span className="flex flex-wrap items-center gap-1 text-base font-bold">
-                      {(uso === "as_needed" ? ["Se precisar"] : hours(r)).map((t) => (
-                        <span key={t} className="mod-tint rounded-lg px-2">
-                          {t}
-                        </span>
-                      ))}
-                      {when(r) ? <span className="font-normal">{when(r)}</span> : null}
-                    </span>
-                    {lowStock ? (
-                      <span className="block text-base font-bold text-destructive">
-                        Está acabando: {r.stock} em casa
-                      </span>
-                    ) : null}
+        <div className="space-y-3">
+          {medSections(rows, today).map((x) => (
+            <More
+              key={x.key}
+              remember={`cadastro-${x.kind === "periodo" ? x.key : x.kind}`}
+              title={x.title}
+              sub={
+                <>
+                  <span className="block whitespace-normal leading-tight">
+                    {x.meds.map((r) => r.name).join(", ")}
                   </span>
-                  {canAlarm && !on ? (
-                    <BellOff className="size-6 shrink-0 text-muted-foreground" aria-hidden />
-                  ) : null}
-                  {isOpen ? (
-                    <ChevronUp className="size-7 shrink-0" aria-hidden />
-                  ) : (
-                    <ChevronDown className="size-7 shrink-0" aria-hidden />
-                  )}
-                </button>
-                {isOpen ? (
-                  <div className="space-y-3 border-t-2 p-3">
-                    <dl className="space-y-1 text-lg">
-                      {(
-                        [
-                          ["Tomar", `${pillsText(Number(r.pills) || 1)} por vez`],
-                          ["Quando", scheduleText(r)],
-                          [
-                            "Uso",
-                            USAGE_LABEL[uso] +
-                              (uso === "period" && r.end_date ? `, até ${brDate(r.end_date)}` : ""),
-                          ],
-                          ["Para", r.purpose],
-                          ["Princípio ativo", medExtra(r.frequency).ativo],
-                          ["Observação", medExtra(r.frequency).obs],
-                          ["Médico", r.doctor],
-                          ["Em casa", r.stock == null ? "" : String(r.stock).replace(".", ",")],
-                        ] as const
-                      )
-                        .filter(([, v]) => v)
-                        .map(([k, v]) => (
-                          <div key={k} className="flex justify-between gap-3">
-                            <dt className="shrink-0 text-muted-foreground">{k}</dt>
-                            <dd className="text-right font-bold">{v}</dd>
-                          </div>
-                        ))}
-                    </dl>
-                    <div className={`grid gap-2 ${canAlarm ? "grid-cols-3" : "grid-cols-2"}`}>
-                      <Link
-                        to="/remedios"
-                        search={{ v: "novo", id: r.id }}
-                        className={`${bigBtn("outline")} flex-col gap-0 px-1 text-base`}
-                      >
-                        <Pencil aria-hidden /> Editar
-                      </Link>
-                      {canAlarm ? (
-                        <button
-                          type="button"
-                          aria-expanded={panel}
-                          aria-label={`Alarme de ${r.name}: ${on ? "ligado" : "desligado"}`}
-                          onClick={() => setBellOpen(panel ? null : r.id)}
-                          className={`press flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 px-1 text-base font-bold [&_svg]:size-7 ${on ? "mod-solid mod-edge" : "border-primary bg-card text-primary"}`}
-                        >
-                          {on ? <BellRing aria-hidden /> : <BellOff aria-hidden />} Alarme
-                        </button>
-                      ) : null}
-                      {confirm === r.id ? (
-                        <BigButton
-                          variant="danger"
-                          className="flex-col gap-0 px-1 text-base"
-                          onClick={() => void remove.mutateAsync(r.id).then(() => setConfirm(null))}
-                        >
-                          Apagar mesmo
-                        </BigButton>
-                      ) : (
-                        <BigButton
-                          variant="outline"
-                          className="flex-col gap-0 px-1 text-base"
-                          onClick={() => setConfirm(r.id)}
-                        >
-                          <Trash2 aria-hidden /> Apagar
-                        </BigButton>
-                      )}
-                    </div>
-                    {confirm === r.id ? (
-                      <p className="text-base text-destructive">
-                        Apagar também apaga o histórico deste remédio. Se ele só parou de ser usado,
-                        prefira Editar e colocar a data de fim.
-                      </p>
-                    ) : null}
-
-                    {panel ? (
-                      <div className="space-y-3 rounded-xl border-2 mod-edge p-3">
-                        <p className="text-lg">Toca: {scheduleText(r)}.</p>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={on}
-                          disabled={save.isPending}
-                          onClick={() => void setAlarm(r, !on)}
-                          className={`press flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 text-left text-lg font-bold [&_svg]:size-7 ${on ? "mod-tint mod-edge" : "bg-muted"}`}
-                        >
-                          {on ? <Bell aria-hidden /> : <BellOff aria-hidden />}
-                          <span className="flex-1">Alarme {on ? "ligado" : "desligado"}</span>
-                          <span className="text-base font-semibold underline">
-                            {on ? "Desligar" : "Ligar"}
-                          </span>
-                        </button>
-                        {spec && plat === "android" ? (
-                          <div className="space-y-2">
-                            <p className="text-lg font-bold">Colocar o alarme no celular</p>
-                            <p className="text-base">
-                              Abre o Google Agenda já repetindo. Toque em Salvar. Faça um horário de
-                              cada vez.
-                            </p>
-                            {googleCalendarLinks(
-                              spec,
-                              Intl.DateTimeFormat().resolvedOptions().timeZone ||
-                                "America/Sao_Paulo",
-                            ).map((g) => (
-                              <a
-                                key={g.time}
-                                href={g.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className={bigBtn("secondary")}
-                              >
-                                <CalendarPlus aria-hidden /> Alarme das {brTime(g.time)}
-                              </a>
-                            ))}
-                          </div>
-                        ) : spec ? (
-                          <BigButton variant="secondary" onClick={() => toPhone(r)}>
-                            <CalendarPlus aria-hidden /> Colocar o alarme no celular
-                          </BigButton>
-                        ) : null}
-                        <Link
-                          to="/remedios"
-                          search={{ v: "novo", id: r.id }}
-                          className={bigBtn("outline")}
-                        >
-                          <Clock aria-hidden /> Mudar horários
-                        </Link>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-        {more ? <div className="mt-2">{more}</div> : null}
+                  {x.note ? <b className="block first-letter:uppercase">{x.note}</b> : null}
+                </>
+              }
+              tone={SECTION_LOOK[x.kind].tone}
+              icon={SECTION_LOOK[x.kind].icon}
+            >
+              <SectionList meds={x.meds} item={(r) => item(r, x.kind === "antigos")} />
+            </More>
+          ))}
+        </div>
       </DataState>
     </Screen>
   );

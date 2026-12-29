@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Check, Pencil, Plus, Stethoscope, Trash2 } from "lucide-react";
 import { More, useFirst } from "@/components/compact";
+import { Pick } from "@/components/day-rows";
 import { BigButton, ErrorBox, Field } from "@/components/big-ui";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import { useList, useSave } from "@/lib/db";
@@ -36,7 +37,9 @@ export function DoctorPicker({
   /** Aba "Cadastro médico": salvar volta para a lista, em vez de seguir com o médico. */
   register?: boolean;
 }) {
-  const { list } = useDoctors(appts);
+  const { list: every } = useDoctors(appts);
+  // No cadastro, só os que a pessoa cadastrou (sem os que só aparecem em consultas antigas).
+  const list = register ? every.filter((d) => d.id) : every;
   const [form, setForm] = useState<DoctorOption | "novo" | null>(voz ? "novo" : null);
   const [talk, setTalk] = useState(voz);
   const [msg, setMsg] = useState<string | null>(null);
@@ -67,7 +70,7 @@ export function DoctorPicker({
       <DoctorForm
         d={form === "novo" ? undefined : form}
         voz={talk && form === "novo"}
-        list={list}
+        list={every}
         next={register ? "Salvar médico" : next}
         register={register}
         onDone={(d, text) => {
@@ -138,7 +141,19 @@ export function DoctorPicker({
           Nenhum médico ainda. Toque em Cadastrar médico: é só o nome e a especialidade.
         </p>
       )}
-      {groups.length > 1 && list.length > 4 ? (
+      {register && list.length > 1 ? (
+        <Pick
+          label="Especialidade"
+          all={`Todas (${list.length})`}
+          value={picked?.key ?? "*"}
+          options={groups.map((g) => ({
+            key: g.key,
+            label: `${g.label} (${g.doctors.length})`,
+          }))}
+          onChange={(v) => setSpec(v === "*" ? null : v)}
+        />
+      ) : null}
+      {!register && groups.length > 1 && list.length > 4 ? (
         // Um toque filtra; poucos médicos nem precisam de filtro. Uma linha só, que corre de lado.
         <div
           role="group"

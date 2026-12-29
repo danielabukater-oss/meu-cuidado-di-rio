@@ -228,7 +228,15 @@ describe("Remédios — outras abas", () => {
       },
     ];
     await open("/remedios?v=lista");
-    // Lista curta: tocar no remédio abre os detalhes e os botões.
+    // Agrupado: a seção vem fechada; tocar nela mostra os remédios.
+    const secao = await screen.findByRole(
+      "button",
+      { name: /^Uso contínuo.*Losartana/ },
+      { timeout: 5000 },
+    );
+    expect(secao.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(secao);
+    // Tocar no remédio abre os detalhes e os botões.
     fireEvent.click(
       await screen.findByRole("button", { name: /Losartana.*Ver detalhes/ }, { timeout: 5000 }),
     );

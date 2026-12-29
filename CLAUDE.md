@@ -83,6 +83,10 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Cadastrar ou acrescentar horário nunca cria dose para trás: cada horário novo guarda o começo em `frequency.desde` (`src/lib/med-since.ts`), com 30 minutos de folga. Contar doses do dia: `timesForDay`; estoque e alarme: `allTimes`.
 - O banco (`mark_missed_doses`) não conhece `desde`; o que ele marca antes do começo é tirado em `dropBeforeSince`, ao ler.
 
+## Cadastro em seções
+
+- A lista de Cadastro remédio vem em seções fechadas, montadas sozinhas pelas datas (`src/lib/med-sections.ts`): Só quando precisar, Uso contínuo, uma por período (mesmo começo e fim) e Antigos. Passou o último dia, o remédio vai para Antigos sem ninguém mexer. A pessoa não cria nem dá nome a seção.
+
 ## Excluir dose sem resposta
 
 - Dose prevista sem resposta (cartão amarelo de hoje, "Ficaram sem resposta", alarme e Histórico) abre "Tomei em outra hora" e "Excluir" (`EditPending`).
@@ -103,6 +107,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Remédios: Registro, Cadastro remédio, Histórico. Como estou: Registrar medições, Registrar sintomas, Evolução.
 - Consultas: Registro consultas (próximas, marcar e registrar), Cadastro médico (`v=medico`, lista de médicos), Histórico.
+- Cadastro médico: só os médicos cadastrados (os de consultas antigas aparecem apenas ao marcar), com o filtro "Especialidade" tirado deles.
 
 ## Cuidar junto (duas contas no mesmo cadastro)
 
