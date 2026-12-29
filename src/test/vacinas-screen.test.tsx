@@ -207,4 +207,40 @@ describe("Vacinas — Caderneta", () => {
     });
     await screen.findByText("Lia, 4 anos");
   }, 30000);
+
+  it("gripe já tomada: valor e lugar entram pela Caderneta, e dá para apagar", async () => {
+    db["vaccines"] = [
+      {
+        id: "g1",
+        owner_id: "u1",
+        code: `gripe@${iso(-30)}`,
+        name: "Gripe",
+        dose: null,
+        status: "tomou",
+        taken_on: iso(-30),
+        due_on: null,
+        due_time: null,
+        place: null,
+        paid: null,
+        price: null,
+      },
+    ];
+    await open("/vacinas");
+    await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
+    await tocar(/^Próximas/);
+    const linha = `Dia, valor e lugar de Gripe de ${br(iso(-30))}`;
+    await tocar(linha);
+    await tocar("Sim");
+    fireEvent.change(screen.getByLabelText("Quanto pagou?"), { target: { value: "120,00" } });
+    fireEvent.change(screen.getByLabelText("Onde tomou"), { target: { value: "Clínica Sol" } });
+    await tocar("Salvar");
+    await waitFor(() =>
+      expect(db["vaccines"]![0]).toMatchObject({ paid: true, price: 120, place: "Clínica Sol" }),
+    );
+    await screen.findByText(/R\$\s?120,00 · Clínica Sol/);
+    await tocar(linha);
+    await tocar("Apagar");
+    await tocar("Apagar");
+    await waitFor(() => expect(db["vaccines"]).toHaveLength(0));
+  }, 30000);
 });

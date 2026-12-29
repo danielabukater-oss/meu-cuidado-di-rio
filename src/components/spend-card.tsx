@@ -114,14 +114,23 @@ export function SpendCard({
 
 function Lines({ title, rows }: { title: string; rows: { label: string; value: number }[] }) {
   const [list, more] = useFirst(rows, 5);
+  const top = Math.max(1, ...rows.map((r) => r.value));
   return (
     <section aria-label={title}>
       <h3 className="text-lg font-bold">{title}</h3>
       <ul className="divide-y-2">
         {list.map((r) => (
-          <li key={r.label} className="flex items-baseline justify-between gap-3 py-2 text-lg">
-            <span className="min-w-0 break-words first-letter:uppercase">{r.label}</span>
-            <b className="shrink-0">{fmtMoney(r.value)}</b>
+          <li key={r.label} className="py-2 text-lg">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 break-words first-letter:uppercase">{r.label}</span>
+              <b className="shrink-0">{fmtMoney(r.value)}</b>
+            </span>
+            <span aria-hidden className="mt-1 block h-3 overflow-hidden rounded-full bg-muted">
+              <span
+                className="mod-solid block h-full rounded-full"
+                style={{ width: `${Math.max(2, (100 * r.value) / top)}%` }}
+              />
+            </span>
           </li>
         ))}
       </ul>

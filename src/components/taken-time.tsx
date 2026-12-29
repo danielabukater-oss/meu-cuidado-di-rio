@@ -176,7 +176,39 @@ export function EditTaken({
   );
 }
 
-/** Dose sem resposta: dizer a hora certa ou excluir o lançamento que não era para existir. */
+/** Excluir a dose inteira (respondida ou não): o lançamento que não era para existir. */
+export function ExcludeDose({
+  d,
+  today,
+  onSay,
+}: {
+  d: DoseEntry;
+  today: string;
+  onSay: (m: { ok: boolean; t: string } | null) => void;
+}) {
+  const remove = useDoseRemove();
+  // "Só quando precisar" não tem dose prevista: lá é "Apagar" a anotação.
+  if (d.asNeeded) return null;
+  return (
+    <DeleteButton
+      label="Excluir"
+      ask={`Excluir ${d.name} de ${atText(d.scheduledFor, today)}?`}
+      note={`Some da lista e do histórico. Os outros dias continuam iguais.${d.state === "taken" ? " Os comprimidos voltam para o estoque." : ""}`}
+      className={slim}
+      onDelete={async () => {
+        await remove({
+          medicationId: d.medId,
+          scheduledFor: d.scheduledFor,
+          prev: d.state,
+          pills: d.pills,
+        });
+        onSay({ ok: true, t: `Excluído: ${d.name} de ${atText(d.scheduledFor, today)}.` });
+      }}
+    />
+  );
+}
+
+/** Dose sem resposta: dizer a hora certa ou excluir. */
 export function EditPending({
   d,
   today,
@@ -188,21 +220,11 @@ export function EditPending({
   onTake: () => Promise<boolean>;
   onSay: (m: { ok: boolean; t: string } | null) => void;
 }) {
-  const remove = useDoseRemove();
   if (d.asNeeded || d.state === "taken" || d.state === "skipped") return null;
   return (
     <div className="space-y-2">
       <EditTaken d={d} today={today} onTake={onTake} onSay={onSay} />
-      <DeleteButton
-        label="Excluir"
-        ask={`Excluir ${d.name} de ${atText(d.scheduledFor, today)}?`}
-        note="Some da lista e do histórico. Os outros dias continuam iguais."
-        className={slim}
-        onDelete={async () => {
-          await remove(d.medId, d.scheduledFor);
-          onSay({ ok: true, t: `Excluído: ${d.name} de ${atText(d.scheduledFor, today)}.` });
-        }}
-      />
+      <ExcludeDose d={d} today={today} onSay={onSay} />
     </div>
   );
 }

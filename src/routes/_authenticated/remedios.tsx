@@ -34,7 +34,7 @@ import { DayRow, ROWS } from "@/components/day-rows";
 import { usePeriod } from "@/components/period-picker";
 import { MedTimeline } from "@/components/med-timeline";
 import { timeline } from "@/lib/med-timeline";
-import { EditPending, EditTaken } from "@/components/taken-time";
+import { EditPending, EditTaken, ExcludeDose } from "@/components/taken-time";
 import { StateBadge, useNow } from "@/components/med-ui";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import {
@@ -719,6 +719,9 @@ function SlotCard({
               ) : null}
               <AnswerButtons d={d} busy={isBusy(d.key)} onAnswer={onAnswer} />
               <EditTaken d={d} today={today} onSay={onSay} />
+              {d.state === "taken" || d.state === "skipped" ? (
+                <ExcludeDose d={d} today={today} onSay={onSay} />
+              ) : null}
               {d.state === "pending" && !later ? (
                 <>
                   <button
@@ -2187,17 +2190,15 @@ function DoseLine({
               </ul>
             </details>
           ) : null}
-          {recorded ? (
+          {!recorded ? null : d.asNeeded ? (
             <DeleteButton
               what="este lançamento"
-              note={
-                d.asNeeded
-                  ? "O registro sai do histórico."
-                  : `A dose de ${brTime(d.time)} volta a ficar sem resposta.${d.state === "taken" ? " Os comprimidos voltam para o estoque." : ""}`
-              }
+              note="O registro sai do histórico."
               onDelete={() => onDelete(d)}
             />
-          ) : null}
+          ) : (
+            <ExcludeDose d={d} today={today} onSay={onSay} />
+          )}
         </div>
       ) : null}
     </li>

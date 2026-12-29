@@ -87,9 +87,9 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - A lista de Cadastro remédio vem em seções fechadas, montadas sozinhas pelas datas (`src/lib/med-sections.ts`): Só quando precisar, Uso contínuo, uma por período (mesmo começo e fim) e Antigos. Passou o último dia, o remédio vai para Antigos sem ninguém mexer. A pessoa não cria nem dá nome a seção.
 
-## Excluir dose sem resposta
+## Excluir dose
 
-- Dose prevista sem resposta (cartão amarelo de hoje, "Ficaram sem resposta", alarme e Histórico) abre "Tomei em outra hora" e "Excluir" (`EditPending`).
+- Toda dose prevista tem "Excluir" (`ExcludeDose`), respondida ou não: Registro, "Ficaram sem resposta", alarme e Histórico. Sem resposta tem também "Tomei em outra hora" (`EditPending`). Desmarcar é tocar de novo na resposta: a dose volta a ficar sem resposta.
 - Excluir guarda a dose em `frequency.fora` do remédio: some da lista, do Histórico e das contas, e só ela. Não é o mesmo que "Não lembro" (sai da lista, mas conta como não respondida).
 
 ## Editar a hora em que tomou
@@ -129,6 +129,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - "Outra vacina" (`VacinaForm`): o dia decide. Futuro = `marcada` (`due_on`/`due_time`); passado ou "Já tomou" = `tomou`. As opções vêm de `optionGroups`.
 - `v=agendar` e `v=registrar` abrem a Caderneta; servem à voz para saber se "sexta" é a próxima ou a que passou.
 - Vacina marcada aparece no Início; quando a parte está ligada, fica no rodapé depois de Consultas.
+- Toda dose tomada (inclusive gripe, covid-19 e dT) mostra na Caderneta uma linha para pôr ou corrigir dia, valor e lugar, e apagar (`DoseLine`). Tudo opcional.
 - Valor pago (`paid`, `price`): "Pagou?" em todo jeito de registrar dose tomada (`paid-field.tsx`, `src/lib/paid.ts`).
 - Rede de Apoio não é parte ligável: fica só no Perfil. `/familia` continua existindo para links antigos e voz.
 - Limite de 5 pessoas (titular + 4): `MAX_EXTRA_PEOPLE` e a função `people_limit` do banco andam juntos.

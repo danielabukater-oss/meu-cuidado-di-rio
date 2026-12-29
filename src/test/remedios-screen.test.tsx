@@ -268,7 +268,7 @@ describe("Remédios — outras abas", () => {
 });
 
 describe("Remédios — Histórico: apagar lançamento", () => {
-  it("apaga a resposta com confirmação e devolve o estoque", async () => {
+  it("exclui a dose com confirmação e devolve o estoque", async () => {
     db["dose_logs"] = [
       {
         id: "d1",
@@ -283,10 +283,10 @@ describe("Remédios — Histórico: apagar lançamento", () => {
     await open("/remedios?v=historico");
     await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
-    // Tudo fechado: "Apagar" só aparece ao tocar na dose que tem resposta gravada.
-    expect(screen.queryByRole("button", { name: /^Apagar$/ })).toBeNull();
+    // Tudo fechado: "Excluir" só aparece ao tocar na dose que tem resposta gravada.
+    expect(screen.queryByRole("button", { name: /^Excluir$/ })).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: /Tomado$/ })[0]!);
-    const apagar = screen.getAllByRole("button", { name: /^Apagar$/ });
+    const apagar = screen.getAllByRole("button", { name: /^Excluir$/ });
     expect(apagar).toHaveLength(1);
     await act(async () => {
       fireEvent.click(apagar[0]!);
@@ -295,19 +295,23 @@ describe("Remédios — Histórico: apagar lançamento", () => {
     expect(within(dialog).getByText(/comprimidos voltam para o estoque/)).toBeTruthy();
     // Cancelar não apaga nada.
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole("button", { name: /Cancelar/ }));
+      fireEvent.click(within(dialog).getByRole("button", { name: /Não/ }));
     });
     expect(db["dose_logs"]).toHaveLength(1);
     await act(async () => {
-      fireEvent.click(screen.getAllByRole("button", { name: /^Apagar$/ })[0]!);
+      fireEvent.click(screen.getAllByRole("button", { name: /^Excluir$/ })[0]!);
     });
     await act(async () => {
       fireEvent.click(
-        within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Apagar$/ }),
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Sim$/ }),
       );
     });
     await waitFor(() => expect(db["dose_logs"]).toHaveLength(0));
     await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(30));
+    // Não volta como "sem resposta": a dose saiu mesmo.
+    expect((db["medications"]![0]!["frequency"] as { fora: string[] }).fora).toEqual([
+      `${today}T00:00`,
+    ]);
   }, 30000);
 });
 
@@ -547,5 +551,31 @@ describe("Remédios — cartão amarelo de hoje", () => {
       ]),
     );
     await waitFor(() => expect(h.queryByRole("region", { name: /00h00/ })).toBeNull());
+  }, 30000);
+});
+
+describe("Remédios — excluir dose já respondida no Registro", () => {
+  it("some da lista, sem voltar como pendente", async () => {
+    db["dose_logs"] = [
+      {
+        id: "d1",
+        owner_id: "u1",
+        medication_id: "m1",
+        scheduled_for: `${today}T00:00`,
+        status: "skipped",
+        recorded_at: new Date().toISOString(),
+      },
+    ];
+    await open("/remedios");
+    const hoje = within(await screen.findByRole("region", { name: "Hoje" }, { timeout: 5000 }));
+    const cartao = () => within(hoje.getByRole("region", { name: /00h00/ }));
+    fireEvent.click(cartao().getByRole("button", { name: /Tudo respondido/ }));
+    fireEvent.click(cartao().getByRole("button", { name: /^Excluir$/ }));
+    await act(async () => {
+      fireEvent.click(cartao().getByRole("button", { name: /^Sim$/ }));
+    });
+    await waitFor(() => expect(db["dose_logs"]).toHaveLength(0));
+    await waitFor(() => expect(hoje.queryByRole("region", { name: /00h00/ })).toBeNull());
+    expect(db["medications"]![0]!["stock"]).toBe(30);
   }, 30000);
 });

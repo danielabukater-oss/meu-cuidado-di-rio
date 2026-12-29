@@ -993,7 +993,7 @@ function PorIdade({
           p,
         )
       }
-      onUnplan={(i) => run(() => remove.mutateAsync(i.row?.id ?? ""))}
+      onErase={(i) => run(() => remove.mutateAsync(i.row?.id ?? ""))}
       onAll={() => {
         keepIt(g.at);
         void bulk([g]);
@@ -1047,6 +1047,7 @@ function PorIdade({
         <RepeatCard
           key={r.base}
           r={r}
+          rows={rows}
           today={today}
           birth={birth}
           busy={busy}
@@ -1104,6 +1105,7 @@ function PorIdade({
                   {r.everyText}
                   {r.last ? `, a última foi em ${brDay(r.last)}` : ""}
                 </p>
+                <RepeatTaken base={r.base} rows={rows} birth={birth} run={run} />
               </li>
             ))}
           </ul>
@@ -1163,7 +1165,7 @@ function GroupCard({
   birth,
   onMark,
   onPlan,
-  onUnplan,
+  onErase,
   onAll,
   onEdit,
   onSameDay,
@@ -1175,7 +1177,7 @@ function GroupCard({
   birth: string;
   onMark: (i: Item, s: "tomou" | "nao") => void;
   onPlan: (items: Item[], p: Plan) => Promise<boolean>;
-  onUnplan: (i: Item) => Promise<boolean>;
+  onErase: (i: Item) => Promise<boolean>;
   onAll: () => void;
   onEdit: (id: string, p: RowPatch) => Promise<boolean>;
   onSameDay: (ids: string[], d: string) => Promise<boolean>;
@@ -1255,7 +1257,7 @@ function GroupCard({
             quick={quick}
             onMark={(st) => onMark(i, st)}
             onPlan={(p) => onPlan([i], p)}
-            onUnplan={() => onUnplan(i)}
+            onErase={() => onErase(i)}
             onEdit={(p) => onEdit(i.row?.id ?? "", p)}
           />
         ))}
@@ -1333,7 +1335,7 @@ function DoseItem({
   quick,
   onMark,
   onPlan,
-  onUnplan,
+  onErase,
   onEdit,
 }: {
   i: Item;
@@ -1343,7 +1345,7 @@ function DoseItem({
   quick: Quick[];
   onMark: (s: "tomou" | "nao") => void;
   onPlan: (p: Plan) => Promise<boolean>;
-  onUnplan: () => Promise<boolean>;
+  onErase: () => Promise<boolean>;
   onEdit: (p: RowPatch) => Promise<boolean>;
 }) {
   const [planning, setPlanning] = useState(false);
@@ -1405,7 +1407,7 @@ function DoseItem({
           {...(marked
             ? {
                 onRemove: async () => {
-                  if (await onUnplan()) setPlanning(false);
+                  if (await onErase()) setPlanning(false);
                 },
               }
             : {})}
@@ -1436,6 +1438,7 @@ function DoseItem({
           birth={birth}
           quick={quick}
           onSave={onEdit}
+          onRemove={onErase}
         />
       ) : null}
     </li>
@@ -1519,15 +1522,17 @@ function DoseLine({
   birth,
   quick,
   onSave,
+  onRemove,
 }: {
   label: string;
   r: VaccineRow;
   birth: string;
   quick: Quick[];
   onSave: (p: RowPatch) => Promise<boolean>;
+  onRemove: () => Promise<unknown>;
 }) {
   const [open, setOpen] = useState(false);
-  const info = [r.taken_on ? `Em ${brDay(r.taken_on)}` : "", paidLabel(r)]
+  const info = [r.taken_on ? `Em ${brDay(r.taken_on)}` : "", paidLabel(r), r.place]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -1535,24 +1540,66 @@ function DoseLine({
       <button
         type="button"
         aria-expanded={open}
-        aria-label={`Dia e valor de ${label}`}
+        aria-label={`Dia, valor e lugar de ${label}`}
         className="press flex min-h-12 items-center gap-2 text-left text-lg font-bold text-primary underline"
         onClick={() => setOpen(!open)}
       >
         <Pencil className="size-5 shrink-0" aria-hidden />
-        {info || "Colocar dia e valor (se quiser)"}
+        <span className="min-w-0 break-words">
+          {info || "Colocar dia, valor e lugar (se quiser)"}
+        </span>
       </button>
       {open ? (
-        <EditRow
-          r={r}
-          birth={birth}
-          quick={quick}
-          onSave={async (p) => {
-            if (await onSave(p)) setOpen(false);
-          }}
-        />
+        <>
+          <EditRow
+            r={r}
+            birth={birth}
+            quick={quick}
+            onSave={async (p) => {
+              if (await onSave(p)) setOpen(false);
+            }}
+          />
+          <DeleteButton what={`o registro de ${label}`} onDelete={onRemove} />
+        </>
       ) : null}
     </>
+  );
+}
+
+/** Gripe, covid-19 e dT: cada vez que tomou, para corrigir ou apagar ali mesmo. */
+function RepeatTaken({
+  base: rep,
+  rows,
+  birth,
+  run,
+}: {
+  base: string;
+  rows: VaccineRow[];
+  birth: string;
+  run: (f: () => Promise<unknown>) => Promise<boolean>;
+}) {
+  const { save, remove } = useSave("vaccines");
+  const took = rows
+    .filter((x) => x.status === "tomou" && baseOf(x.code) === rep)
+    .sort((a, b) => (b.taken_on ?? "").localeCompare(a.taken_on ?? ""));
+  const [list, more] = useFirst(took, 2);
+  if (!took.length) return null;
+  return (
+    <div>
+      <p className="text-base font-bold">Já tomou:</p>
+      {list.map((x) => (
+        <DoseLine
+          key={x.id}
+          label={`${x.name}${x.taken_on ? ` de ${brDay(x.taken_on)}` : ""}`}
+          r={x}
+          birth={birth}
+          quick={[]}
+          onSave={(p) => run(() => save.mutateAsync({ id: x.id, ...p }))}
+          onRemove={() => remove.mutateAsync(x.id)}
+        />
+      ))}
+      {more}
+    </div>
   );
 }
 
@@ -1636,6 +1683,7 @@ function badDay(d: string, min: string | null, max: string, optional: boolean): 
 /** Gripe, covid-19 e dT: cada vez que toma vira um registro, e a próxima conta da última. */
 function RepeatCard({
   r,
+  rows,
   today,
   birth,
   busy,
@@ -1643,6 +1691,7 @@ function RepeatCard({
   onPlan,
 }: {
   r: RepeatItem;
+  rows: VaccineRow[];
   today: string;
   birth: string;
   busy: boolean;
@@ -1654,6 +1703,7 @@ function RepeatCard({
   const [d, setD] = useState(today);
   const [err, setErr] = useState<string | null>(null);
   const [paid, setPaid] = useState<Paid>(NO_PAID);
+  const [place, setPlace] = useState("");
   const no = r.state === "nao";
   return (
     <More title={r.name} sub={r.last ? `Última: ${brDay(r.last)}` : `Repete ${r.everyText}`}>
@@ -1683,6 +1733,13 @@ function RepeatCard({
         <>
           <DayField id={`rep-${r.base}`} value={d} onChange={setD} birth={birth} />
           <PaidField id={`rep-pago-${r.base}`} value={paid} onChange={setPaid} />
+          <Field
+            id={`rep-lugar-${r.base}`}
+            label="Onde tomou (se quiser)"
+            value={place}
+            maxLength={80}
+            onChange={(e) => setPlace(e.target.value)}
+          />
           {err ? <ErrorBox>{err}</ErrorBox> : null}
           <BigButton
             loading={busy}
@@ -1697,6 +1754,7 @@ function RepeatCard({
                   dose: null,
                   status: "tomou",
                   taken_on: d,
+                  place: place.trim() || null,
                   ...paidCols(paid),
                 });
                 if (r.noRow) await remove.mutateAsync(r.noRow.id);
@@ -1707,6 +1765,7 @@ function RepeatCard({
           </BigButton>
         </>
       ) : null}
+      <RepeatTaken base={r.base} rows={rows} birth={birth} run={run} />
     </More>
   );
 }

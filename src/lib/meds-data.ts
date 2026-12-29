@@ -282,26 +282,27 @@ export function useDoseActions() {
   };
 }
 
-/** Excluir uma dose sem resposta que não era para existir: sai da lista, do histórico e das contas. */
+/** Excluir uma dose prevista, respondida ou não: sai da lista, do histórico e das contas. */
 export function useDoseRemove() {
   const qc = useQueryClient();
+  const erase = useDoseDelete();
   return useCallback(
-    async (medicationId: string, scheduledFor: string) => {
-      await removeDose(medicationId, (f) =>
-        withoutDose((f as Frequency | null) ?? { type: "daily" }, scheduledFor),
+    async (i: {
+      medicationId: string;
+      scheduledFor: string;
+      prev?: string | undefined;
+      pills?: number;
+    }) => {
+      // Primeiro a resposta (com o estoque), inclusive o "não respondido" que o banco grava de
+      // madrugada; depois a dose. Se ele gravar de novo, dropBeforeSince ignora.
+      await erase(i);
+      await removeDose(i.medicationId, (f) =>
+        withoutDose((f as Frequency | null) ?? { type: "daily" }, i.scheduledFor),
       );
-      // "Não respondido" que o banco gravou de madrugada; se voltar, dropBeforeSince ignora.
-      await deleteWhere("dose_logs", {
-        medication_id: medicationId,
-        scheduled_for: scheduledFor,
-      }).catch(() => undefined);
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["medications"] }),
-        qc.invalidateQueries({ queryKey: ["dose_logs"] }),
-      ]);
-      void logEvent("info", "Ação: dose sem resposta excluída");
+      await qc.invalidateQueries({ queryKey: ["medications"] });
+      void logEvent("info", "Ação: dose excluída");
     },
-    [qc],
+    [qc, erase],
   );
 }
 
