@@ -52,7 +52,7 @@ function icsUtc(d: Date): string {
 function esc(s: string): string {
   return s
     .replace(/\\/g, "\\\\")
-    .replace(/\n/g, "\\n")
+    .replace(/\r\n?|\n/g, "\\n")
     .replace(/([,;])/g, "\\$1");
 }
 

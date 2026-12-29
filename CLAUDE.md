@@ -111,6 +111,12 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - A escolha é sempre em grupos fechados, um aberto por vez, e se recolhe ao escolher.
 - Próximos só tem voz e "Marcar exercício"; Registrar só tem voz e "Já fiz" (mais o que já passou e falta dizer como foi). Rotas: `v=marcar` abre em Próximos, `v=fiz` em Registrar.
 
+## Aviso da consulta no celular
+
+- Só nas consultas, a pedido (29/12/2026); no cadastro de remédio não. Ao marcar (ou mudar dia/hora), a tela seguinte oferece `ApptAlert` (`src/components/appt-alert.tsx`, regras em `src/lib/appt-alert.ts`).
+- iPhone: link .ics da função `cuidar` (avisos 1 dia e 2 horas antes); se ela não responder certo, baixa o arquivo. Android: Google Agenda preenchido (o link não leva o horário do aviso) ou arquivo para o calendário Samsung. O navegador não consegue pôr alarme no app Relógio.
+- O app não apaga nem muda o que já está no calendário: sempre avisar a pessoa.
+
 ## Exames
 
 - A parte "Exames" foi tirada a pedido (27/12/2026). Não recriar botão, voz nem opção no Perfil; `/exames` leva ao Início. "Exames pedidos" dentro de Consultas continua.

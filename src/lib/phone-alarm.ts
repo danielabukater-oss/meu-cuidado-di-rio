@@ -16,6 +16,11 @@ export type AlarmSpec = {
   times: string[];
   /** Regra RFC 5545 sem "RRULE:", ex.: "FREQ=DAILY" ou "FREQ=WEEKLY;BYDAY=MO,WE". */
   rrule: string;
+  /** Minutos antes para avisar; sem isso, avisa na hora (remédio). */
+  alarmsMin?: number[];
+  /** Quanto dura, em minutos; sem isso, 10. */
+  minutes?: number;
+  place?: string;
   /** Identificador estável (para o calendário atualizar em vez de duplicar). */
   uid: string;
 };
@@ -58,7 +63,14 @@ export function decodeAlarm(s: string | null): AlarmSpec | null {
       a.times.length <= 24 &&
       a.times.every((t) => typeof t === "string" && /^\d{2}:\d{2}$/.test(t)) &&
       typeof a.rrule === "string" &&
-      /^FREQ=(DAILY|WEEKLY)[A-Z0-9=;,]*$/.test(a.rrule) &&
+      (a.rrule === "" || /^FREQ=(DAILY|WEEKLY)[A-Z0-9=;,]*$/.test(a.rrule)) &&
+      (a.alarmsMin === undefined ||
+        (Array.isArray(a.alarmsMin) &&
+          a.alarmsMin.length <= 5 &&
+          a.alarmsMin.every((m) => Number.isInteger(m) && m >= 0 && m <= 10080))) &&
+      (a.minutes === undefined ||
+        (Number.isInteger(a.minutes) && a.minutes > 0 && a.minutes <= 1440)) &&
+      (a.place === undefined || (typeof a.place === "string" && a.place.length <= 300)) &&
       typeof a.uid === "string" &&
       /^[\w-]{1,80}$/.test(a.uid);
     return ok ? (a as AlarmSpec) : null;
@@ -77,9 +89,10 @@ export function alarmIcsEvents(a: AlarmSpec): IcsEvent[] {
       title: a.title,
       description: a.details,
       start: new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1, h ?? 8, mi ?? 0),
-      durationMin: 10,
+      ...(a.place ? { location: a.place } : {}),
+      durationMin: a.minutes ?? 10,
       rrule: a.rrule,
-      alarmsMin: [0],
+      alarmsMin: a.alarmsMin ?? [0],
     };
   });
 }

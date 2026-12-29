@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success, bigBtn } from "@/components/big-ui";
+import { ApptAlert } from "@/components/appt-alert";
 import { DataState } from "@/components/data-state";
 import { EasyDate } from "@/components/easy-date";
 import { EasyTime } from "@/components/easy-time";
@@ -56,7 +57,6 @@ import {
 import { parseDate, parsePastDate } from "@/lib/voice-tools";
 import { useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
-import { buildIcs, downloadIcs } from "@/lib/phone-links";
 import { titularQuery } from "@/lib/profile";
 import { groupsForDay } from "@/lib/med-schedule";
 import { useMeds } from "@/lib/meds-data";
@@ -546,25 +546,6 @@ const whenText = (d: Date, now: Date) => {
   return n <= 0 ? "Hoje" : n === 1 ? "Amanhã" : `Em ${n} dias`;
 };
 
-/** Põe a consulta na agenda do celular, com aviso 1 dia e 2 horas antes. */
-function reminder(a: Appt) {
-  const obs = notesText(parseNotes(a.notes));
-  downloadIcs(
-    "consulta",
-    buildIcs([
-      {
-        uid: `consulta-${a.id}`,
-        title: `${kindOf(a) === "retorno" ? "Retorno" : "Consulta"}: ${a.doctor}`,
-        ...(a.place ? { location: a.place } : {}),
-        ...(obs ? { description: obs } : {}),
-        start: new Date(a.starts_at),
-        durationMin: 60,
-        alarmsMin: [1440, 120],
-      },
-    ]),
-  );
-}
-
 /** Uma linha por consulta (dia, hora, médico); todas fechadas, abre só a que a pessoa tocar. */
 function ApptCard({
   a,
@@ -582,6 +563,7 @@ function ApptCard({
   onToggle: () => void;
 }) {
   const { remove } = useSave("appointments");
+  const [alert, setAlert] = useState(false);
   const n = parseNotes(a.notes);
   const obs = notesText(n);
   const at = new Date(a.starts_at);
@@ -638,9 +620,16 @@ function ApptCard({
             <NotebookPen aria-hidden /> Registrar como foi
           </Link>
         ) : null}
-        <BigButton variant="outline" aria-label="Lembrete no celular" onClick={() => reminder(a)}>
-          <CalendarPlus aria-hidden /> Lembrete
-        </BigButton>
+        {started ? null : (
+          <BigButton
+            variant="outline"
+            aria-label="Avisar no celular"
+            aria-expanded={alert}
+            onClick={() => setAlert(!alert)}
+          >
+            <CalendarPlus aria-hidden /> Avisar
+          </BigButton>
+        )}
         <Link to="/consultas" search={{ v: "resumo", id: a.id }} className={bigBtn("secondary")}>
           <FileText aria-hidden /> Resumo
         </Link>
@@ -654,6 +643,11 @@ function ApptCard({
           <Trash2 aria-hidden /> Apagar
         </BigButton>
       </div>
+      {alert && !started ? (
+        <div className="rounded-xl border-2 mod-edge p-3">
+          <ApptAlert a={a} />
+        </div>
+      ) : null}
     </ApptRow>
   );
 }
@@ -1360,9 +1354,7 @@ function RegistrarForm({ a, all, voz }: { a?: Appt | undefined; all: Appt[]; voz
               <br />
               <b className="inline-block first-letter:uppercase">{fmt(saved.ret.starts_at)}</b>
             </p>
-            <BigButton onClick={() => saved.ret && reminder(saved.ret)}>
-              <CalendarPlus aria-hidden /> Pôr lembrete no celular
-            </BigButton>
+            <ApptAlert a={saved.ret} />
             <Link to="/consultas" search={{ tab: "proximas" }} className={bigBtn("secondary")}>
               <CalendarDays aria-hidden /> Ver as próximas
             </Link>
@@ -1609,7 +1601,10 @@ function NovaForm({
     kind?: VisitKind | undefined;
   };
 }) {
-  const { save } = useSave("appointments");
+  const { save, upsert } = useSave("appointments");
+  // O número nasce aqui: salvar de novo nunca duplica, e o aviso do celular usa o mesmo.
+  const [newId] = useState(() => crypto.randomUUID());
+  const [saved, setSaved] = useState<Appt | null>(null);
   const nav = Route.useNavigate();
   const start = r ? new Date(r.starts_at) : null;
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -1630,7 +1625,9 @@ function NovaForm({
   const doctors = useDoctors(all);
   const saveDoctor = useSave("doctors").upsert;
   const [picking] = useState(medico);
-  useVoiceHere(picking ? null : { to: "/consultas", v: "nova", open: () => setWizard(true) });
+  useVoiceHere(
+    picking || saved ? null : { to: "/consultas", v: "nova", open: () => setWizard(true) },
+  );
   useEffect(() => {
     if (voz) setWizard(true);
   }, [voz]);
@@ -1648,8 +1645,8 @@ function NovaForm({
       return fail("Já existe uma consulta com este médico neste dia. Abra ela para editar.");
     setErr(null);
     try {
-      await save.mutateAsync({
-        ...(r ? { id: r.id } : {}),
+      const appt: Appt = {
+        id: r?.id ?? newId,
         doctor: d,
         specialty: specialty.trim() || null,
         place: place.trim() || null,
@@ -1661,7 +1658,9 @@ function NovaForm({
           ...(kind ? { kind } : {}),
           ...(n0.after ? { after: n0.after } : {}),
         }),
-      });
+      };
+      if (r) await save.mutateAsync(appt);
+      else await upsert.mutateAsync({ onConflict: "id", rows: [appt] });
       // Médico novo entra no cadastro sozinho: na próxima vez é só tocar no nome.
       if (doctors.q.isSuccess && !doctors.saved.some((x) => doctorKey(x.name) === doctorKey(d)))
         void saveDoctor
@@ -1678,7 +1677,12 @@ function NovaForm({
           })
           .catch(() => undefined);
       void logEvent("info", r ? "Ação: consulta editada" : "Ação: consulta marcada");
-      void nav({ search: { tab: "proximas" } });
+      // Marcou agora ou mudou o dia/hora: oferece o aviso no calendário do celular.
+      const changed = !r || new Date(r.starts_at).getTime() !== new Date(appt.starts_at).getTime();
+      if (changed && new Date(appt.starts_at) > new Date()) {
+        setSaved(appt);
+        window.scrollTo(0, 0);
+      } else void nav({ search: { tab: "proximas" } });
     } catch {
       return fail("Não consegui salvar. Tente de novo.");
     }
@@ -1774,6 +1778,31 @@ function NovaForm({
   const chip = (on: boolean) =>
     `press min-h-14 w-full rounded-xl border-2 px-3 text-left text-lg font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
   const extraQs = qs.filter((q) => !QUESTIONS.includes(q));
+
+  if (saved)
+    return (
+      <Screen title="Consulta marcada" back mod="consultas" icon={CalendarDays}>
+        <div className="space-y-4">
+          <Success>{r ? "Consulta mudada!" : "Consulta marcada!"}</Success>
+          <p className="text-xl">
+            <b>{saved.doctor}</b>
+            <br />
+            <span className="inline-block first-letter:uppercase">{fmt(saved.starts_at)}</span>
+          </p>
+          <h2 className="text-xl font-bold">Quer um aviso no celular?</h2>
+          {r ? (
+            <p className="text-lg">
+              Se já tinha posto no calendário, apague o aviso antigo: ele está com o dia ou a hora
+              de antes.
+            </p>
+          ) : null}
+          <ApptAlert a={saved} />
+          <Link to="/consultas" search={{ tab: "proximas" }} className={bigBtn("secondary")}>
+            <CalendarDays aria-hidden /> Ver as próximas
+          </Link>
+        </div>
+      </Screen>
+    );
 
   return (
     <Screen
@@ -1910,7 +1939,7 @@ function NovaForm({
           </fieldset>
         </More>
         {err ? <ErrorBox>{err}</ErrorBox> : null}
-        <BigButton type="submit" loading={save.isPending}>
+        <BigButton type="submit" loading={save.isPending || upsert.isPending}>
           Salvar consulta
         </BigButton>
       </form>
