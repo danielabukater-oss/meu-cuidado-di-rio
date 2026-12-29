@@ -3,33 +3,15 @@ import { Check, ChevronDown, ChevronUp, HandHelping, Pencil, X } from "lucide-re
 import { BigButton, ErrorBox } from "@/components/big-ui";
 import { More, useFirst } from "@/components/compact";
 import { DeleteButton } from "@/components/delete-button";
-import { brTime, dayTitle } from "@/lib/med-doses";
+import { atText, slim, TimeLists } from "@/components/taken-time";
 import { nowKey, type DoseLog } from "@/lib/med-schedule";
 import { useDoseDelete, useDoseMove, type MedRow } from "@/lib/meds-data";
-import {
-  agoKey,
-  justTaken,
-  dayOptions,
-  hourOptions,
-  minuteOptions,
-  partsOf,
-  QUICK_AGO,
-  withPart,
-} from "@/lib/taken-when";
+import { agoKey, justTaken, QUICK_AGO } from "@/lib/taken-when";
 
-/** "hoje às 14h35", "ontem às 22h10", "quinta, 24/12 às 08h00" */
-const atText = (at: string, today: string) => {
-  const day = dayTitle(at.slice(0, 10), today);
-  const short = /^(Hoje|Ontem)/.test(day) ? (day.split(",")[0] ?? day) : day;
-  return `${short.charAt(0).toLowerCase()}${short.slice(1)} às ${brTime(at.slice(11, 16))}`;
-};
 const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const chip =
   "press min-h-12 rounded-xl border-2 border-violet-300 bg-card px-2 text-base font-bold disabled:opacity-60";
-const pick =
-  "min-h-12 min-w-0 rounded-xl border-2 border-violet-600 bg-card px-2 text-lg font-bold";
-const slim = "min-h-12 gap-2 px-2 py-1 text-base [&_svg]:size-6";
 
 type Say = (m: { ok: boolean; t: string } | null) => void;
 type Take = (r: MedRow, at?: string) => Promise<boolean>;
@@ -218,53 +200,13 @@ function WhenTaken({
       </div>
     );
 
-  const now = new Date();
-  const p = partsOf(at);
   const old = edit === "novo" ? null : edit;
-  const set = (part: Partial<typeof p>) => setAt(withPart(at, part, new Date()));
   return (
     <div className="space-y-2">
       <p className="text-base font-bold">
         {old ? `Mudar: ${atText(old, today)}` : "Quando tomou?"}
       </p>
-      <div className="flex flex-wrap gap-2">
-        <select
-          aria-label="Dia"
-          className={`${pick} min-w-32 flex-[2]`}
-          value={p.day}
-          onChange={(e) => set({ day: e.target.value })}
-        >
-          {dayOptions(at, now).map((d) => (
-            <option key={d.value} value={d.value}>
-              {d.label}
-            </option>
-          ))}
-        </select>
-        <div className="flex min-w-36 flex-[2] gap-2">
-          <select
-            aria-label="Hora"
-            className={`${pick} flex-1`}
-            value={p.hour}
-            onChange={(e) => set({ hour: e.target.value })}
-          >
-            {hourOptions(at, now).map((h) => (
-              <option key={h} value={h}>
-                {h}h
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Minutos"
-            className={`${pick} flex-1`}
-            value={p.min}
-            onChange={(e) => set({ min: e.target.value })}
-          >
-            {minuteOptions(at, now).map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <TimeLists at={at} onChange={setAt} edge="border-violet-600" />
       {error}
       <div className="grid grid-cols-2 gap-2">
         <BigButton

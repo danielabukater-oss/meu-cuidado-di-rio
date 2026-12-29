@@ -78,6 +78,16 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Remédio: `flow.toggle` (apaga a resposta e devolve o estoque); ignora toque duplo em menos de 0,8 s. Voz e "Tomei todos" usam `flow.run`, que nunca desmarca.
 - "Só quando precisar": por 1 hora o botão fica TOMOU; tocar de novo desmarca, em vez de anotar outra dose.
 
+## Remédio novo vale daqui para a frente
+
+- Cadastrar ou acrescentar horário nunca cria dose para trás: cada horário novo guarda o começo em `frequency.desde` (`src/lib/med-since.ts`), com 30 minutos de folga. Contar doses do dia: `timesForDay`; estoque e alarme: `allTimes`.
+- O banco (`mark_missed_doses`) não conhece `desde`; o que ele marca antes do começo é tirado em `dropBeforeSince`, ao ler.
+
+## Editar a hora em que tomou
+
+- Toda dose marcada como tomada tem "Editar a hora" (`EditTaken`, em `src/components/taken-time.tsx`): Registro, tela do alarme e Histórico.
+- Dose com horário: muda só `recorded_at` (quando tomou); `scheduled_for` é a dose prevista e nunca muda. "Só quando precisar": muda `scheduled_for`.
+
 ## Remédio "só quando precisar"
 
 - Fica no topo da aba Registro (`v=agenda` no código), em roxo; só "Ficaram sem resposta" (dias anteriores, em amarelo) vem antes, quando existe (amarelo, verde e vermelho já dizem se tomou). TOMEI anota agora.

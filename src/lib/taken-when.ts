@@ -45,11 +45,16 @@ export function withPart(
 }
 
 /** Hoje, ontem e os dias da última semana (e o dia da anotação, se for mais antigo). */
-export function dayOptions(key: string, now: Date): { value: string; label: string }[] {
+export function dayOptions(
+  key: string,
+  now: Date,
+  also?: string,
+): { value: string; label: string }[] {
   const today = nowKey(now).slice(0, 10);
   const days = Array.from({ length: 8 }, (_, i) => addDays(today, -i));
-  const { day } = partsOf(key);
-  if (!days.includes(day)) days.push(day);
+  for (const day of [partsOf(key).day, also])
+    if (day && day < today && !days.includes(day)) days.push(day);
+  days.sort().reverse();
   return days.map((d) => {
     const t = dayTitle(d, today);
     return { value: d, label: d >= addDays(today, -1) ? (t.split(",")[0] ?? t) : t };

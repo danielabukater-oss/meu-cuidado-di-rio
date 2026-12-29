@@ -34,6 +34,7 @@ import { DayRow, ROWS } from "@/components/day-rows";
 import { usePeriod } from "@/components/period-picker";
 import { MedTimeline } from "@/components/med-timeline";
 import { timeline } from "@/lib/med-timeline";
+import { EditTaken } from "@/components/taken-time";
 import { StateBadge, useNow } from "@/components/med-ui";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import {
@@ -63,6 +64,7 @@ import {
   type Platform,
 } from "@/lib/phone-alarm";
 import { profileQuery, titularQuery } from "@/lib/profile";
+import { startsLater, withSince } from "@/lib/med-since";
 import { isDoubleTap } from "@/lib/taken-when";
 import { LATE_DAYS, addSkipped, readSkipped, writeSkipped } from "@/lib/late-skip";
 import {
@@ -74,7 +76,7 @@ import {
   nowKey,
   rruleFor,
   stockDaysLeft,
-  timesForDay,
+  allTimes,
   usageOf,
   USAGE_LABEL,
   type DoseLog,
@@ -387,6 +389,10 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
             const e = entryOf(id);
             if (e) void flow.toggle(e, st, today);
           }}
+          extra={(id) => {
+            const e = entryOf(id);
+            return e ? <EditTaken d={e} today={today} onSay={flow.setMsg} /> : null;
+          }}
         />
         <BigButton
           variant="outline"
@@ -528,6 +534,8 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
                   )
                 }
                 onOpen={() => void nav({ search: { v: "agenda", g: s.time } })}
+                today={today}
+                onSay={flow.setMsg}
               />
             ))}
           </section>
@@ -549,6 +557,8 @@ function SlotCard({
   onAnswer,
   onAll,
   onOpen,
+  today,
+  onSay,
 }: {
   time: string;
   label: string;
@@ -559,6 +569,8 @@ function SlotCard({
   onAnswer: (d: DoseEntry, a: Answer) => void;
   onAll: () => void;
   onOpen: () => void;
+  today: string;
+  onSay: (m: { ok: boolean; t: string } | null) => void;
 }) {
   const pend = doses.filter((d) => d.state === "pending");
   const done = pend.length === 0;
@@ -642,9 +654,12 @@ function SlotCard({
                 {d.purpose ? ` · para ${d.purpose}` : ""}
               </p>
               {d.answeredAt ? (
-                <p className="text-base text-muted-foreground">Respondido {answerText(d)}</p>
+                <p className="text-base text-muted-foreground">
+                  {d.state === "taken" ? "Tomou" : "Respondido"} {answerText(d)}
+                </p>
               ) : null}
               <AnswerButtons d={d} busy={isBusy(d.key)} onAnswer={onAnswer} />
+              <EditTaken d={d} today={today} onSay={onSay} />
             </li>
           ))}
         </ul>
@@ -1017,7 +1032,7 @@ function alarmSpec(r: MedRow, now = new Date()): AlarmSpec | null {
   const base = new Date(y ?? 2000, (mo ?? 1) - 1, da ?? 1);
   const times =
     m.frequency.type === "interval"
-      ? timesForDay({ ...m, startDate: "0000-01-01", endDate: null }, base)
+      ? allTimes({ ...m, startDate: "0000-01-01", endDate: null }, base)
       : [...new Set(m.times)].sort();
   if (!times.length) return null;
   return {
@@ -1384,6 +1399,15 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
     setErr(t);
     return t;
   };
+  // Vale daqui para a frente: horário novo que já passou hoje só começa no próximo dia.
+  const plan = {
+    times: uso === "as_needed" ? [] : [...times].sort(),
+    frequency: uso === "as_needed" ? ({ type: "as_needed" } as const) : freq,
+  };
+  const oldPlan = r ? { times: r.times ?? [], frequency: initialFreq } : undefined;
+  // Remédio novo com começo escolhido num dia passado: respeita o dia que a pessoa escolheu.
+  const back = !r && start < dayKey(new Date());
+  const later = back ? [] : startsLater(plan, oldPlan, new Date());
   const salvar = async (): Promise<string | undefined> => {
     const n = name.trim();
     const d = dosage.trim();
@@ -1401,9 +1425,11 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
         name: n,
         dosage: d,
         pills,
-        times: uso === "as_needed" ? [] : [...times].sort(),
+        times: plan.times,
         frequency: withExtra(
-          uso === "as_needed" ? { type: "as_needed" } : withAlarm(freq, alarmOn(initialFreq)),
+          uso === "as_needed"
+            ? plan.frequency
+            : withAlarm(back ? freq : withSince(plan, oldPlan, new Date()), alarmOn(initialFreq)),
           { ativo, obs },
         ),
         purpose: purpose.trim() || null,
@@ -1862,6 +1888,12 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
               ) : null}
             </>
           ) : null}
+          {later.length && (start || dayKey(new Date())) <= dayKey(new Date()) ? (
+            <p className="mod-tint rounded-xl p-2 text-base font-bold">
+              {lista(later.map(brTime))} já {later.length > 1 ? "passaram" : "passou"} hoje:{" "}
+              {later.length > 1 ? "começam" : "começa"} no próximo dia.
+            </p>
+          ) : null}
         </section>
 
         <section className="rounded-2xl border-2 bg-card">
@@ -1975,6 +2007,8 @@ function DoseLine({
   onToggle,
   onAnswer,
   onDelete,
+  today,
+  onSay,
 }: {
   d: DoseEntry;
   changes: DoseChangeRow[];
@@ -1984,6 +2018,8 @@ function DoseLine({
   onAnswer: (d: DoseEntry, a: Answer) => void;
   /** Apagar o lançamento (a resposta gravada). */
   onDelete: (d: DoseEntry) => Promise<unknown>;
+  today: string;
+  onSay: (m: { ok: boolean; t: string } | null) => void;
 }) {
   const recorded = !!d.answeredAt || d.state === "taken" || d.state === "skipped";
   return (
@@ -2009,9 +2045,14 @@ function DoseLine({
         <div className="space-y-2 pb-3">
           <p className="text-base">
             {STATE_TEXT[d.state]}
-            {d.answeredAt ? ` · respondido ${answerText(d)}` : ""}
+            {d.asNeeded
+              ? ` às ${brTime(d.time)}`
+              : d.answeredAt
+                ? `${d.state === "taken" ? "" : " · respondido"} ${answerText(d)}`
+                : ""}
           </p>
           <AnswerButtons d={d} busy={busy} onAnswer={onAnswer} />
+          <EditTaken d={d} today={today} onSay={onSay} />
           {changes.length ? (
             <details className="text-base">
               <summary className="cursor-pointer font-semibold">
@@ -2240,9 +2281,12 @@ function Historico() {
                                 (c) =>
                                   c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
                               )}
+                              today={today}
+                              onSay={flow.setMsg}
                               onAnswer={(x, a) => {
                                 void flow.toggle(x, a, today);
-                                setOpenDose(null);
+                                // Tomou: continua aberta, para poder acertar a hora.
+                                if (a !== "taken" || x.state === "taken") setOpenDose(null);
                               }}
                               onDelete={(x) =>
                                 apagarDose({

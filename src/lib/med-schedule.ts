@@ -93,8 +93,21 @@ export function isAsNeededOn(med: Medication, day: Date): boolean {
   return key >= med.startDate && !(med.endDate && key > med.endDate);
 }
 
-/** Horários em que o remédio deve ser tomado no dia indicado. */
+/** Desde quando vale cada horário ("09:00" → "2026-12-29T11:45"); ver src/lib/med-since.ts. */
+export function sinceOf(f: unknown): Record<string, string> {
+  const d = (f as { desde?: unknown } | null | undefined)?.desde;
+  return d && typeof d === "object" ? (d as Record<string, string>) : {};
+}
+
+/** Horários em que o remédio deve ser tomado no dia, sem os que ainda não valiam (cadastro novo). */
 export function timesForDay(med: Medication, day: Date): string[] {
+  const since = sinceOf(med.frequency);
+  const key = dayKey(day);
+  return allTimes(med, day).filter((t) => !since[t] || `${key}T${t}` >= since[t]);
+}
+
+/** Todos os horários de um dia comum do remédio (estoque e alarme). */
+export function allTimes(med: Medication, day: Date): string[] {
   if (med.active === false) return [];
   const key = dayKey(day);
   if (key < med.startDate) return [];
@@ -179,7 +192,7 @@ export function shouldAlertFamily(g: DoseGroup, now: Date): boolean {
 export function stockDaysLeft(med: Medication, day = new Date()): number | undefined {
   if (med.stock == null || med.frequency.type === "as_needed") return undefined;
   const perDay =
-    Math.max(1, timesForDay({ ...med, startDate: "0000-01-01", endDate: null }, day).length) *
+    Math.max(1, allTimes({ ...med, startDate: "0000-01-01", endDate: null }, day).length) *
     med.pills;
   return Math.floor(med.stock / perDay);
 }

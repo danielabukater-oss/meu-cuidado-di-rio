@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Check, Clock, X, Pill, MessageCircle } from "lucide-react";
 import { BigButton, bigBtn } from "@/components/big-ui";
 import {
@@ -49,6 +50,7 @@ export function DoseGroupScreen({
   familyPhone,
   onTakeAll,
   onItem,
+  extra,
 }: {
   group: DoseGroup;
   now?: Date;
@@ -56,6 +58,8 @@ export function DoseGroupScreen({
   familyPhone?: string | null;
   onTakeAll: () => void;
   onItem: (medicationId: string, status: "taken" | "skipped" | "snoozed") => void;
+  /** Embaixo dos botões de cada remédio (editar a hora). */
+  extra?: (medicationId: string) => ReactNode;
 }) {
   const late = shouldAlertFamily(group, now);
   return (
@@ -123,6 +127,7 @@ export function DoseGroupScreen({
                 </BigButton>
               </div>
             )}
+            {extra?.(med.id)}
           </li>
         ))}
       </ul>

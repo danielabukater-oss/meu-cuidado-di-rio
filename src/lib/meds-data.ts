@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { adjustStock, deleteWhere, updateWhere, isMissing, useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
+import { dropBeforeSince } from "@/lib/med-since";
 import {
   dayKey,
   type DoseLog,
@@ -87,14 +88,15 @@ export function useMedsRange(from: string, to?: string) {
     all: true,
   });
   const rows = meds.data ?? [];
+  const allMedications = rows.map(toMedication);
   return {
     meds,
     doses,
     /** Só os ativos (agenda). */
     medications: rows.filter((m) => m.active).map(toMedication),
     /** Todos, inclusive desativados (histórico e relatórios). */
-    allMedications: rows.map(toMedication),
-    logs: (doses.data ?? []).map(toLog),
+    allMedications,
+    logs: dropBeforeSince((doses.data ?? []).map(toLog), allMedications),
     rows,
   };
 }
@@ -270,6 +272,32 @@ export function useDoseActions() {
     },
     pending: busy.length > 0,
   };
+}
+
+/** Dose com horário marcado: corrige quando a pessoa tomou de verdade (a dose e o estoque ficam iguais). */
+export function useDoseRetime() {
+  const qc = useQueryClient();
+  return useCallback(
+    async (medicationId: string, scheduledFor: string, at: string) => {
+      await updateWhere(
+        "dose_logs",
+        { medication_id: medicationId, scheduled_for: scheduledFor },
+        { recorded_at: at },
+      );
+      qc.setQueriesData<DoseRow[]>({ queryKey: ["dose_logs"] }, (old) =>
+        Array.isArray(old)
+          ? old.map((r) =>
+              r.medication_id === medicationId && r.scheduled_for === scheduledFor
+                ? { ...r, recorded_at: at }
+                : r,
+            )
+          : old,
+      );
+      void qc.invalidateQueries({ queryKey: ["dose_logs"] });
+      void logEvent("info", "Ação: horário de remédio corrigido");
+    },
+    [qc],
+  );
 }
 
 /** "Só quando precisar": corrige o dia e a hora em que tomou (mesma anotação, estoque igual). */

@@ -401,3 +401,77 @@ describe("Remédios — tocar de novo desmarca", () => {
     await screen.findByRole("button", { name: "Tomei agora: Dipirona" });
   }, 30000);
 });
+
+describe("Remédios — editar a hora em que tomou", () => {
+  it("no Registro e no Histórico muda só a hora, sem mexer na dose nem no estoque", async () => {
+    db["dose_logs"] = [
+      {
+        id: "d1",
+        owner_id: "u1",
+        medication_id: "m1",
+        scheduled_for: `${today}T00:00`,
+        status: "taken",
+        recorded_at: new Date().toISOString(),
+      },
+    ];
+    const conferir = async (key: string) => {
+      await waitFor(() =>
+        expect(db["dose_logs"]![0]!["recorded_at"]).toBe(new Date(`${key}:00`).toISOString()),
+      );
+      expect(db["dose_logs"]).toHaveLength(1);
+      expect(db["dose_logs"]![0]!["scheduled_for"]).toBe(`${today}T00:00`);
+      expect(db["medications"]![0]!["stock"]).toBe(30);
+    };
+    await open("/remedios");
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: /Tudo respondido/ }, { timeout: 5000 }))[0]!,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Editar a hora: Losartana" }));
+    const dia = screen.getByRole("combobox", { name: "Dia" }) as HTMLSelectElement;
+    const ontem = dia.options[1]!.value;
+    fireEvent.change(dia, { target: { value: ontem } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Hora" }), { target: { value: "22" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Minutos" }), {
+      target: { value: "10" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    });
+    await conferir(`${ontem}T22:10`);
+    cleanup();
+
+    await open("/remedios?v=historico");
+    await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Tomado$/ })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Editar a hora: Losartana" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Na hora certa/ }));
+    });
+    await conferir(`${today}T00:00`);
+  }, 30000);
+});
+
+describe("Remédios — cadastro novo", () => {
+  it("horário que já passou hoje não vira dose sem resposta", async () => {
+    // Fora da faixa em que 08h ainda está na folga de 30 minutos ou não chegou.
+    const passou = new Date().getHours() * 60 + new Date().getMinutes() > 8 * 60 + 31;
+    db["medications"] = [];
+    await open("/remedios?v=novo");
+    fireEvent.change(await screen.findByLabelText("Nome", {}, { timeout: 5000 }), {
+      target: { value: "Metformina" },
+    });
+    fireEvent.change(screen.getByLabelText("Dose"), { target: { value: "500 mg" } });
+    expect(!!screen.queryByText(/08h00 já passou hoje/)).toBe(passou);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar remédio" }));
+    });
+    await waitFor(() => expect(db["medications"]).toHaveLength(1));
+    const f = db["medications"]![0]!["frequency"] as { desde?: Record<string, string> };
+    expect(f.desde?.["08:00"]).toBeTruthy();
+    cleanup();
+    await open("/remedios");
+    await screen.findByRole("region", { name: "Hoje" }, { timeout: 5000 });
+    expect(!!screen.queryByRole("button", { name: /08h00/ })).toBe(!passou);
+  }, 30000);
+});

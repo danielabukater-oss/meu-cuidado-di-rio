@@ -26,6 +26,8 @@ describe("Só quando precisar: dia e hora em listas", () => {
     expect(d.map((x) => x.label).slice(0, 3)).toEqual(["Hoje", "Ontem", "Domingo, 27/12"]);
     expect(d).toHaveLength(8);
     expect(dayOptions("2026-12-01T10:00", now).at(-1)?.value).toBe("2026-12-01");
+    // Respondeu hoje uma dose antiga: o dia da dose também aparece.
+    expect(dayOptions("2026-12-29T17:00", now, "2026-12-10").at(-1)?.value).toBe("2026-12-10");
   });
   it("fica marcado por 1 hora; toque duplo não desmarca", () => {
     expect(justTaken("2026-12-29T18:42", now)).toBe(true);
