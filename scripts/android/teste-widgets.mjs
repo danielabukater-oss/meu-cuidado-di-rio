@@ -15,7 +15,16 @@ const tela = () => {
 };
 async function tocar(re, vezes = 8) {
   for (let i = 0; i < vezes; i++) {
-    for (const no of tela().match(/<node [^>]*>/g) ?? []) {
+    const agora = tela();
+    // A tela inicial do celular simulado às vezes trava por lentidão: toca em "Wait". Se quem
+    // travou foi o Cuidar+, continua sendo erro.
+    if (/Launcher isn(&apos;|')t responding/.test(agora) && !/^Wait$/.test(re.source)) {
+      console.log("A tela inicial do celular simulado travou: esperando");
+      await tocar(/^Wait$/, 2);
+      await espera(4000);
+      continue;
+    }
+    for (const no of agora.match(/<node [^>]*>/g) ?? []) {
       const t = /text="([^"]*)"/.exec(no)?.[1] || /content-desc="([^"]*)"/.exec(no)?.[1] || "";
       const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(no)?.slice(1).map(Number);
       if (!re.test(t) || !b) continue;
