@@ -45,6 +45,7 @@ jobs:
           cp android/app/src/main/AndroidManifest.xml /tmp/manifesto-original.xml
           node scripts/android/permissoes.mjs
           node scripts/android/widgets.mjs
+          node scripts/android/icone.mjs
           # Cada versão gerada tem um número maior que a anterior
           sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"1.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
 
@@ -130,3 +131,23 @@ jobs:
           name: telas-do-teste-${{ matrix.parte }}
           path: tela-*.png
           if-no-files-found: ignore
+
+  # Só depois de passar nos testes: vira o app que a página Instalar entrega.
+  publicar:
+    needs: [apk, teste]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cuidar-mais-android
+      - name: Publicar a versão nova
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv app-debug.apk cuidar-mais.apk
+          gh release create "android-1.${GITHUB_RUN_NUMBER}" cuidar-mais.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Cuidar+ para Android 1.${GITHUB_RUN_NUMBER}" \
+            --notes "Instale pela página ${{ inputs.site_url }}/instalar"

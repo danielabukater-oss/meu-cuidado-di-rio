@@ -30,11 +30,13 @@ const TELAS = [
   "entrar",
   "exames",
   "familia",
+  "instalar",
   "privacidade",
   "relatorios",
   "remedios",
   "reset-password",
   "sos",
+  "vacinas",
 ];
 let gerarSw: (() => Promise<unknown>) | undefined;
 const finalizar = (): Plugin => ({

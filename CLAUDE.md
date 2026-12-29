@@ -122,3 +122,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Android: só no APK. `scripts/android/widgets.mjs` põe os arquivos no projeto gerado; `teste-widgets.mjs` testa num Android de verdade. Mudou o Java: gerar APK novo (Actions → App Android). A assinatura é fixa (segredo `ANDROID_KEYSTORE`): trocar a chave obriga todo mundo a desinstalar.
 - iPhone: sem conta paga da Apple, vai pelo Scriptable (`src/widgets/iphone.js`, copiado em Perfil → Aplicativo e conta → Widgets). Mudou o texto: quem já colou precisa copiar de novo.
 - Toque (`src/components/widget-link.tsx`): confere cadastro e pessoa antes de abrir; pessoa que não existe abre o Início. "Sair" devolve a chave e apaga o que o widget guardou.
+
+## Página Instalar
+
+- `/instalar` (sem login) é o link para mandar aos amigos: Android baixa o APK da última versão publicada (Releases, `cuidar-mais.apk`); iPhone põe na tela inicial. O APK só é publicado depois que os testes do Android passam (Actions → App Android).
