@@ -279,6 +279,13 @@ export const brDate = (k: string) => k.split("-").reverse().join("/");
 /** "08h00" */
 export const brTime = (t: string) => t.replace(":", "h");
 
+/**
+ * O que fica no Registro de hoje: sem resposta, ou de hora que ainda vai chegar.
+ * Respondida e já passou da hora: sai daqui e fica só no Histórico.
+ */
+export const stillToday = (doses: DoseEntry[], nowHM: string): DoseEntry[] =>
+  doses.filter((d) => d.time > nowHM || d.state === "pending" || d.state === "missed");
+
 /** "Segunda, 07/12" */
 export function dayTitle(k: string, today: string): string {
   if (k === today) return `Hoje, ${brDate(k).slice(0, 5)}`;

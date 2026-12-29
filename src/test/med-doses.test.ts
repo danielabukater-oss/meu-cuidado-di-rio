@@ -1,3 +1,4 @@
+import { stillToday, type DoseEntry } from "@/lib/med-doses";
 import { describe, expect, it } from "vitest";
 import {
   answerText,
@@ -198,5 +199,19 @@ describe("próximos dias por remédio", () => {
       ["a", ["06:00", "14:00"]],
       ["b", ["08:00", "20:00"]],
     ]);
+  });
+});
+
+describe("o que fica no Registro de hoje", () => {
+  it("respondida que já passou sai; sem resposta e a que vai chegar ficam", () => {
+    const d = (time: string, state: DoseEntry["state"]) => ({ time, state }) as DoseEntry;
+    const xs = [
+      d("02:00", "taken"),
+      d("10:00", "pending"),
+      d("13:00", "skipped"),
+      d("21:00", "skipped"),
+    ];
+    expect(stillToday(xs, "20:04").map((x) => x.time)).toEqual(["10:00", "21:00"]);
+    expect(stillToday(xs, "21:00").map((x) => x.time)).toEqual(["10:00"]);
   });
 });

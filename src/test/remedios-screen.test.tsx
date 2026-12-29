@@ -136,7 +136,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Remédios — Agenda", () => {
-  it("Tomei grava uma linha, corrige sem duplicar e o estoque muda uma vez", async () => {
+  it("Tomei grava uma linha, some do Registro, vai para o Histórico e dá para desfazer", async () => {
     await open("/remedios");
     await screen.findAllByRole("group", { name: "Responder Losartana" }, { timeout: 5000 });
     const hojeGroups = within(screen.getByRole("region", { name: "Hoje" })).getAllByRole("group", {
@@ -159,22 +159,37 @@ describe("Remédios — Agenda", () => {
     await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(29));
     await screen.findByText(/Anotado que você tomou/);
 
-    // Respondido: a caixa do horário se fecha, mas continua na Agenda de hoje.
-    const hoje = screen.getByRole("region", { name: "Hoje" });
-    expect(within(hoje).queryAllByRole("group", { name: "Responder Losartana" })).toHaveLength(
-      hojeAntes - 1,
-    );
+    // Respondida e já passou da hora: some do Registro (a das 23h59 continua).
+    const hoje = () => within(screen.getByRole("region", { name: "Hoje" }));
+    await waitFor(() => expect(hoje().queryByRole("region", { name: /00h00/ })).toBeNull());
+    expect(hoje().getByRole("region", { name: /23h59/ })).toBeTruthy();
+    expect(hoje().getByRole("link", { name: "Ver no Histórico" })).toBeTruthy();
+    // Tocou errado: desfaz ali mesmo, e o comprimido volta.
     await act(async () => {
-      fireEvent.click(within(hoje).getAllByRole("button", { name: /Tudo respondido/ })[0]!);
+      fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
     });
-    // Corrigir para "Não tomei": mesma linha, estoque devolvido.
-    const again = within(hoje).getAllByRole("group", { name: "Responder Losartana" })[0]!;
+    await waitFor(() => expect(db["dose_logs"]).toHaveLength(0));
+    await waitFor(() => expect(hoje().getByRole("region", { name: /00h00/ })).toBeTruthy());
+    await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(30));
+    // De novo, e no Histórico ela aparece e pode ser corrigida.
     await act(async () => {
-      fireEvent.click(within(again).getByRole("button", { name: /Não tomei/ }));
+      fireEvent.click(hoje().getAllByRole("button", { name: /^Tomei$/ })[0]!);
+    });
+    await waitFor(() => expect(db["dose_logs"]).toHaveLength(1));
+    cleanup();
+    await open("/remedios?v=historico");
+    await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Tomado$/ })[0]!);
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "Responder Losartana" })).getByRole("button", {
+          name: /^Não tomei$/,
+        }),
+      );
     });
     await waitFor(() => expect(db["dose_logs"]![0]!["status"]).toBe("skipped"));
     expect(db["dose_logs"]).toHaveLength(1);
-    await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(30));
   }, 30000);
 
   it("mostra dose de ontem sem resposta e aceita resposta tardia", async () => {
@@ -365,12 +380,13 @@ describe("Remédios — tocar de novo desmarca", () => {
   it("Tomei e Não tomei: o segundo toque apaga a resposta e acerta o estoque", async () => {
     await open("/remedios");
     await screen.findAllByRole("group", { name: "Responder Losartana" }, { timeout: 5000 });
-    const hoje = () => screen.getByRole("region", { name: "Hoje" });
+    // Horário que ainda vai chegar: respondido, continua na lista.
+    const cartao = () => within(screen.getByRole("region", { name: /23h59/ }));
     const botao = (name: RegExp) =>
-      within(within(hoje()).getAllByRole("group", { name: "Responder Losartana" })[0]!).getByRole(
-        "button",
-        { name },
-      );
+      within(cartao().getByRole("group", { name: "Responder Losartana" })).getByRole("button", {
+        name,
+      });
+    fireEvent.click(cartao().getAllByRole("button")[0]!);
     for (const [name, estoque] of [
       [/^Tomei/, 29],
       [/^Não tomei/, 30],
@@ -381,7 +397,7 @@ describe("Remédios — tocar de novo desmarca", () => {
       await waitFor(() => expect(db["dose_logs"]).toHaveLength(1));
       await waitFor(() => expect(db["medications"]![0]!["stock"]).toBe(estoque));
       // A caixa respondida abre e continua aberta depois.
-      const caixa = within(hoje()).getAllByRole("button", { name: /Tudo respondido/ })[0]!;
+      const caixa = cartao().getAllByRole("button")[0]!;
       if (caixa.getAttribute("aria-expanded") === "false") fireEvent.click(caixa);
       // Toque duplo sem querer: continua anotado.
       await act(async () => {
@@ -427,7 +443,7 @@ describe("Remédios — tocar de novo desmarca", () => {
 });
 
 describe("Remédios — editar a hora em que tomou", () => {
-  it("no Registro e no Histórico muda só a hora, sem mexer na dose nem no estoque", async () => {
+  it("na tela do alarme e no Histórico muda só a hora, sem mexer na dose nem no estoque", async () => {
     db["dose_logs"] = [
       {
         id: "d1",
@@ -446,10 +462,8 @@ describe("Remédios — editar a hora em que tomou", () => {
       expect(db["dose_logs"]![0]!["scheduled_for"]).toBe(`${today}T00:00`);
       expect(db["medications"]![0]!["stock"]).toBe(30);
     };
-    await open("/remedios");
-    fireEvent.click(
-      (await screen.findAllByRole("button", { name: /Tudo respondido/ }, { timeout: 5000 }))[0]!,
-    );
+    await open("/remedios?v=agenda&g=00%3A00");
+    await screen.findByRole("button", { name: "Editar a hora: Losartana" }, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: "Editar a hora: Losartana" }));
     const dia = screen.getByRole("combobox", { name: "Dia" }) as HTMLSelectElement;
     const ontem = dia.options[1]!.value;
@@ -561,21 +575,21 @@ describe("Remédios — excluir dose já respondida no Registro", () => {
         id: "d1",
         owner_id: "u1",
         medication_id: "m1",
-        scheduled_for: `${today}T00:00`,
+        scheduled_for: `${today}T23:59`,
         status: "skipped",
         recorded_at: new Date().toISOString(),
       },
     ];
     await open("/remedios");
     const hoje = within(await screen.findByRole("region", { name: "Hoje" }, { timeout: 5000 }));
-    const cartao = () => within(hoje.getByRole("region", { name: /00h00/ }));
+    const cartao = () => within(hoje.getByRole("region", { name: /23h59/ }));
     fireEvent.click(cartao().getByRole("button", { name: /Tudo respondido/ }));
     fireEvent.click(cartao().getByRole("button", { name: /^Excluir$/ }));
     await act(async () => {
       fireEvent.click(cartao().getByRole("button", { name: /^Sim$/ }));
     });
     await waitFor(() => expect(db["dose_logs"]).toHaveLength(0));
-    await waitFor(() => expect(hoje.queryByRole("region", { name: /00h00/ })).toBeNull());
+    await waitFor(() => expect(hoje.queryByRole("region", { name: /23h59/ })).toBeNull());
     expect(db["medications"]![0]!["stock"]).toBe(30);
   }, 30000);
 });

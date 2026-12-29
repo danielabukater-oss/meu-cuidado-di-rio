@@ -110,6 +110,7 @@ import {
   shortTime,
   parseDay,
   slotsOf,
+  stillToday,
   summarize,
   STATE_TEXT,
   type DoseEntry,
@@ -213,6 +214,46 @@ function AnswerButtons({
   );
 }
 
+type AnswerMsg = { ok: boolean; t: string; undo?: () => Promise<void> };
+
+/** Aviso preso embaixo da tela: aparece onde quer que a pessoa esteja, com Desfazer. */
+function AnswerToast({ msg, onClose }: { msg: AnswerMsg; onClose: () => void }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!msg.ok) return;
+    const t = setTimeout(() => close.current(), msg.undo ? 12000 : 6000);
+    return () => clearTimeout(t);
+  }, [msg]);
+  return (
+    <div className="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 px-3">
+      <div
+        role={msg.ok ? "status" : "alert"}
+        className={`mx-auto flex max-w-xl items-center gap-1 rounded-2xl border-2 p-1 pl-3 text-base font-bold leading-tight ${msg.ok ? "border-success bg-success-soft" : "border-destructive bg-card"}`}
+      >
+        <span className="min-w-0 flex-1">{msg.t}</span>
+        {msg.undo ? (
+          <button
+            type="button"
+            className="press min-h-12 shrink-0 rounded-xl border-2 bg-card px-3 text-base"
+            onClick={() => void msg.undo?.()}
+          >
+            Desfazer
+          </button>
+        ) : null}
+        <button
+          type="button"
+          aria-label="Fechar aviso"
+          className="press flex size-12 shrink-0 items-center justify-center"
+          onClick={onClose}
+        >
+          <X className="size-6" aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Liga a resposta da tela ao banco (mesma lógica para botões e voz). */
 function useAnswerFlow(logs: DoseLog[]) {
   const { answer, isBusy } = useDoseAnswer();
@@ -220,7 +261,7 @@ function useAnswerFlow(logs: DoseLog[]) {
   // Quando cada dose foi respondida ou desmarcada: toque duplo sem querer não desfaz.
   const last = useRef(new Map<string, number>());
   const undoing = useRef(new Set<string>());
-  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [msg, setMsg] = useState<AnswerMsg | null>(null);
   const prevOf = (medId: string, sf: string) =>
     logs.find((l) => l.medicationId === medId && l.scheduledFor === sf)?.status;
   const run = async (doses: DoseEntry[], a: Answer, today: string) => {
@@ -246,8 +287,25 @@ function useAnswerFlow(logs: DoseLog[]) {
             : a === "skipped"
               ? `${corr ? "Corrigido" : "Anotado"}: não tomou${late ? " (resposta tardia)" : ""}.`
               : "Vou lembrar de novo em 15 minutos.",
+        // A dose some da lista ao responder: tocou errado, desfaz por aqui.
+        ...(a !== "snoozed" && !corr ? { undo: () => undo(doses, a) } : {}),
       });
     return ok;
+  };
+  const undo = async (doses: DoseEntry[], a: Answer) => {
+    setMsg(null);
+    try {
+      for (const d of doses)
+        await erase({
+          medicationId: d.medId,
+          scheduledFor: d.scheduledFor,
+          prev: a,
+          pills: d.pills,
+        });
+      setMsg({ ok: true, t: "Desfeito." });
+    } catch {
+      setMsg({ ok: false, t: "Não consegui desfazer. Confira a internet e tente de novo." });
+    }
   };
   /** Toque no botão: marca; tocar de novo na mesma resposta desmarca (a voz usa só `run`). */
   const toggle = async (d: DoseEntry, a: Answer, today: string) => {
@@ -300,8 +358,9 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
     [allMedications, logs, from, to, now],
   );
   const todayDoses = all.filter((d) => d.date === today && !d.asNeeded);
-  const slots = slotsOf(todayDoses);
   const nowHM = nowKey(now).slice(11);
+  const slots = slotsOf(stillToday(todayDoses, nowHM));
+  const gone = todayDoses.length - stillToday(todayDoses, nowHM).length;
   // Sem resposta de dias anteriores: ficam na Agenda até responder ou tocar em "Pular"
   // (últimos LATE_DAYS dias; os mais antigos: aba Histórico → Corrigir).
   const lateFrom = addDays(today, -LATE_DAYS);
@@ -423,8 +482,8 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
         q={{ isLoading: meds.isLoading || doses.isLoading, error: meds.error ?? doses.error }}
       >
         <div className="space-y-3">
-          {slots.length || asNeeded.length ? doseWizard : null}
-          {msgBox}
+          {todayDoses.length || asNeeded.length ? doseWizard : null}
+          {flow.msg ? <AnswerToast msg={flow.msg} onClose={() => flow.setMsg(null)} /> : null}
           {lateDays.length ? (
             <section aria-label="Ficaram sem resposta">
               <More
@@ -510,7 +569,19 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
               Hoje,{" "}
               {now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
             </h2>
-            {slots.length === 0 && asNeeded.length === 0 ? (
+            {gone && !overdue.length ? (
+              <p className="text-lg">
+                Tudo respondido até agora ✓{" "}
+                <Link
+                  to="/remedios"
+                  search={{ v: "historico" }}
+                  className="inline-flex min-h-12 items-center font-bold underline"
+                >
+                  Ver no Histórico
+                </Link>
+              </p>
+            ) : null}
+            {todayDoses.length === 0 && asNeeded.length === 0 ? (
               <p className="text-xl">
                 Nenhum remédio para hoje.{" "}
                 {rows.length === 0
@@ -630,7 +701,7 @@ function SlotCard({
 }) {
   const pend = doses.filter((d) => d.state === "pending");
   const done = pend.length === 0;
-  // Respondido: a caixa se fecha sozinha e fica na Agenda de hoje (sai quando virar o dia).
+  // Respondido: a caixa se fecha sozinha e fica na Agenda de hoje (sai quando a hora passar).
   const [open, setOpen] = useState(false);
   const [editKey, setEditKey] = useState<string | null>(null);
   /** "*" = tocou no horário: abre a edição de todos os que faltam nele. */

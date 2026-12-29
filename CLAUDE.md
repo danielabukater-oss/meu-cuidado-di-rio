@@ -87,6 +87,10 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - A lista de Cadastro remédio vem em seções fechadas, montadas sozinhas pelas datas (`src/lib/med-sections.ts`): Só quando precisar, Uso contínuo, uma por período (mesmo começo e fim) e Antigos. Passou o último dia, o remédio vai para Antigos sem ninguém mexer. A pessoa não cria nem dá nome a seção.
 
+## O que fica no Registro
+
+- Só o que falta responder e o que ainda vai chegar (`stillToday`, em `src/lib/med-doses.ts`). Dose respondida que já passou da hora some na mesma hora e fica no Histórico. O aviso embaixo tem "Desfazer".
+
 ## Excluir dose
 
 - Toda dose prevista tem "Excluir" (`ExcludeDose`), respondida ou não: Registro, "Ficaram sem resposta", alarme e Histórico. Sem resposta tem também "Tomei em outra hora" (`EditPending`). Desmarcar é tocar de novo na resposta: a dose volta a ficar sem resposta.
