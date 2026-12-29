@@ -119,8 +119,11 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Calendário do SUS em `src/lib/vaccines.ts` (idades em meses, com fonte e data no topo). Só mudar conferindo a Instrução Normativa mais nova do Ministério da Saúde, e atualizar `CALENDAR_DATE` e o teste das idades.
 - O app não manda vacinar nem calcula dose de resgate: o que a rotina não aplica mais aparece em "De quando era menor", com a orientação de perguntar no posto.
-- Abas: Agendar (dia futuro = `marcada`, com `due_on`/`due_time`; dia passado ou "Já tomou" = `tomou`, vai para o Histórico), Registrar (calendário pela idade + Outra vacina) e Histórico. Vacina marcada aparece no Início; quando a parte está ligada, fica no rodapé depois de Consultas.
-- As opções de Agendar vêm de `optionGroups`: da idade agora, próximas, de quando era menor e todas as outras.
+- Abas (29/12/2026, a pedido): Caderneta e Histórico. Na Caderneta a pessoa parte da vacina: "Já tomou", "Marcar dia" ou "Não tomou", no mesmo cartão. Não recriar Agendar e Registrar separados.
+- Ordem da Caderneta: dia marcado que chegou ("Tomou?"), gripe e outras que repetem, a idade mais perto de hoje (aberta), Marcadas, Próximas, De quando era menor, Idades completas e Outra vacina.
+- "Outra vacina" (`VacinaForm`): o dia decide. Futuro = `marcada` (`due_on`/`due_time`); passado ou "Já tomou" = `tomou`. As opções vêm de `optionGroups`.
+- `v=agendar` e `v=registrar` abrem a Caderneta; servem à voz para saber se "sexta" é a próxima ou a que passou.
+- Vacina marcada aparece no Início; quando a parte está ligada, fica no rodapé depois de Consultas.
 - Valor pago (`paid`, `price`): "Pagou?" em todo jeito de registrar dose tomada (`paid-field.tsx`, `src/lib/paid.ts`).
 - Rede de Apoio não é parte ligável: fica só no Perfil. `/familia` continua existindo para links antigos e voz.
 - Limite de 5 pessoas (titular + 4): `MAX_EXTRA_PEOPLE` e a função `people_limit` do banco andam juntos.

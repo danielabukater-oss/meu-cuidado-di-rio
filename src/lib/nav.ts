@@ -111,11 +111,10 @@ export const NAV: L1Item[] = [
     mod: "vacinas",
     part: "vacinas",
     sub: [
-      { key: "agendar", label: "Agendar", target: { to: "/vacinas", search: { v: "agendar" } } },
       {
-        key: "registrar",
-        label: "Registrar",
-        target: { to: "/vacinas", search: { v: "registrar" } },
+        key: "caderneta",
+        label: "Caderneta",
+        target: { to: "/vacinas", search: { v: "caderneta" } },
       },
       {
         key: "historico",
@@ -242,7 +241,7 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
     case "/vacinas":
       return {
         l1: "vacinas",
-        l2: v === "registrar" || v === "historico" ? v : "agendar",
+        l2: v === "historico" ? "historico" : "caderneta",
       };
     default:
       return null;
