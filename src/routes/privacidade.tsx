@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
 import { Screen, bigBtn } from "@/components/big-ui";
 
-// Política de privacidade (LGPD). Também é o link exigido pelo Health Connect (Android).
+// Política de privacidade (LGPD).
 export const Route = createFileRoute("/privacidade")({
   head: () => ({ meta: [{ title: "Privacidade — Cuidar+" }] }),
   component: Privacidade,
@@ -24,9 +24,8 @@ function Privacidade() {
         </p>
         <h2 className="text-2xl font-bold">Saúde do celular</h2>
         <p>
-          Se você permitir, o app lê e grava medições na Apple Saúde (iPhone) ou no Health Connect
-          (Android). Isso só acontece com a sua autorização, e você pode desligar a qualquer momento
-          nas configurações do celular.
+          Se você escolher a cópia do Samsung Health, o arquivo é lido no próprio celular e não é
+          enviado. Só as medições que você confirmar vão para o cadastro da pessoa escolhida.
         </p>
         <h2 className="text-2xl font-bold">Quem vê</h2>
         <p>

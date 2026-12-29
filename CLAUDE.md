@@ -119,3 +119,10 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Decisão do Daniel (28/12/2026), por segurança: o Cuidar+ é usado pelo navegador, sem baixar nada. Não gerar nem publicar APK, e não recriar os widgets, sem ele pedir.
 - `/instalar` (sem login) é o link para mandar aos amigos: abre no navegador e ensina a pôr o ícone na tela.
+
+## Samsung Health (pelo navegador)
+
+- Navegador não fala com o Samsung Health (só app instalado). Em Perfil → Saúde do celular a pessoa escolhe de quem são os dados e abre a cópia "Baixar dados pessoais" (.zip ou os .csv): `samsung-import.tsx`, `samsung-file.ts` (regras) e `zip-read.ts`. Só entra; mandar para o Samsung não existe.
+- Hora do arquivo é UTC; `day_time` é data pura; passos só da linha `source_type` -2; glicemia vem em mmol/L. Valor fora do normal é descartado, nunca corrigido.
+- Não repete: `id_externo` `samsung:<datauuid>` ou `dia:<tipo>:<dia>`, com a mesma origem da troca antiga. Total do dia da cópia (incompleto) não substitui um maior.
+- "Desfazer" apaga só o que aquela importação criou, da pessoa escolhida.

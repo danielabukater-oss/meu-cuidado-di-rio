@@ -103,7 +103,7 @@ let busy = false;
 const uid = async () => (await supabase.auth.getSession()).data.session?.user.id ?? "";
 
 /** Só as medições da pessoa dona do celular: as dos outros não vão para a saúde dela. */
-function database(owner: string, person: string | null): Db {
+export function healthDatabase(owner: string, person: string | null): Db {
   return {
     list: async (since) => {
       const out: DbReading[] = [];
@@ -215,7 +215,7 @@ export async function syncNow(): Promise<SyncResult | null> {
     const away = link.okAt ? Math.ceil((Date.now() - +new Date(link.okAt)) / 86400000) + 2 : 30;
     result = await runSync({
       phone: await healthPlugin(),
-      db: database(link.target?.account ?? owner, link.target?.person ?? null),
+      db: healthDatabase(link.target?.account ?? owner, link.target?.person ?? null),
       from: link.target?.since,
       origem: originOf(nativePlatform()),
       receive: link.receive.filter((k) => !link.denied.receive.includes(k)),

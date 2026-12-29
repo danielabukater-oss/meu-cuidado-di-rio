@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Check, RefreshCw, Link2, Settings2, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { BigButton, ErrorBox, Loading, Success } from "@/components/big-ui";
+import { SamsungImport } from "@/components/samsung-import";
 import {
   healthStatus,
+  isNativeApp,
   openHealthSettings,
   VITAL_LABEL,
   type HealthStatus,
@@ -23,8 +25,13 @@ import { sharedAccount } from "@/lib/shared-account";
 
 const nomeApp = (p: HealthStatus["platform"]) => (p === "ios" ? "Apple Saúde" : "Health Connect");
 
-/** Perfil → Saúde do celular: de quem é este celular, conecta e busca medições da Apple Saúde / Health Connect. */
+/** Perfil → Saúde do celular. No navegador, traz a cópia do Samsung Health. */
 export function HealthSync() {
+  return isNativeApp() ? <HealthConnectSync /> : <SamsungImport />;
+}
+
+/** App antigo (APK): de quem é este celular, conecta e busca medições pelo Health Connect. */
+function HealthConnectSync() {
   const [st, setSt] = useState<HealthStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -61,7 +68,6 @@ export function HealthSync() {
   const chosen = current ? keyOf(current) : options.length === 1 ? keyOf(options[0]!) : null;
   const target = options.find((o) => keyOf(o) === chosen);
   const currentName = target?.name ?? current?.name ?? "";
-  const web = st.platform === "web";
 
   const choose = async (o: Omit<PhoneOwner, "since">) => {
     setBusy(true);
@@ -170,13 +176,7 @@ export function HealthSync() {
         </div>
       ) : null}
       {msg ? msg.ok ? <Success>{msg.text}</Success> : <ErrorBox>{msg.text}</ErrorBox> : null}
-      {web ? (
-        <p className="text-lg">
-          Só essa pessoa vai trocar medições com o Samsung Health. Para ligar, abra o{" "}
-          <b>app Android do Cuidar+</b> (arquivo APK) com este mesmo e-mail e toque em Conectar,
-          nesta mesma parte. No navegador e no iPhone ainda não dá.
-        </p>
-      ) : !st.available ? (
+      {!st.available ? (
         <ErrorBox>
           {st.platform === "android"
             ? "O Health Connect não está instalado. Instale pela Play Store e volte aqui."
