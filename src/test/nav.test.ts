@@ -19,7 +19,7 @@ describe("navegação em 2 níveis", () => {
       Consultas: ["Registro consultas", "Cadastro médico", "Histórico"],
       Exercício: ["Próximos", "Registrar", "Histórico"],
       Relatórios: ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício"],
-      Vacinas: ["Caderneta", "Histórico"],
+      Vacinas: ["Caderneta", "Registro 1 a 1", "Histórico"],
     });
   });
 

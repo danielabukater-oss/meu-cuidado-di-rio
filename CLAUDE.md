@@ -128,8 +128,9 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Calendário do SUS em `src/lib/vaccines.ts` (idades em meses, com fonte e data no topo). Só mudar conferindo a Instrução Normativa mais nova do Ministério da Saúde, e atualizar `CALENDAR_DATE` e o teste das idades.
 - O app não manda vacinar nem calcula dose de resgate: o que a rotina não aplica mais aparece em "De quando era menor", com a orientação de perguntar no posto.
-- Abas (29/12/2026, a pedido): Caderneta e Histórico. Na Caderneta a pessoa parte da vacina: "Já tomou", "Marcar dia" ou "Não tomou", no mesmo cartão. Não recriar Agendar e Registrar separados.
-- Ordem da Caderneta: dia marcado que chegou ("Tomou?"), gripe e outras que repetem, a idade mais perto de hoje (aberta), Marcadas, Próximas, De quando era menor, Idades completas e Outra vacina.
+- Abas (29/12/2026, a pedido): Caderneta (matriz), Registro 1 a 1 (`v=um`, um cartão por vacina e por idade) e Histórico. Não recriar Agendar e Registrar separados.
+- Matriz (`src/lib/vaccine-matrix.ts`, `src/components/vaccine-matrix.tsx`): linha = vacina, coluna = dose. Tocar escolhe uma ou várias; "Já tomou" ou "Vai tomar" registra juntas, com dia e local iguais para todas e, uma a uma, o que for diferente (valor é sempre por vacina). Segurar 2 segundos (`useHold`), ou tocar numa já tomada, abre o detalhe daquela dose. Quem não consegue segurar chega ao mesmo detalhe pelo nome da vacina.
+- Sugestão = da idade mais perto de hoje sem anotação, "não tomou" que ainda dá, e gripe/covid-19/dT vencidas. Idade anterior sem anotação é "?", nunca sugestão.
 - "Outra vacina" (`VacinaForm`): o dia decide. Futuro = `marcada` (`due_on`/`due_time`); passado ou "Já tomou" = `tomou`. As opções vêm de `optionGroups`.
 - `v=agendar` e `v=registrar` abrem a Caderneta; servem à voz para saber se "sexta" é a próxima ou a que passou.
 - Vacina marcada aparece no Início; quando a parte está ligada, fica no rodapé depois de Consultas.

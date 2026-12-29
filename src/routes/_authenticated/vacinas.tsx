@@ -38,6 +38,16 @@ import { ageText, quickFuture, quickPast, type Quick } from "@/lib/easy-date";
 import { NO_PAID, badPaid, paidCols, paidFrom, paidLabel, type Paid } from "@/lib/paid";
 import { inRange, pastRange, vaccineSpend, type PastRange } from "@/lib/spend";
 import { vaccineAlertSpec } from "@/lib/appt-alert";
+import { HoldCell, PickedBar, RegisterForm, VaccineGrid } from "@/components/vaccine-matrix";
+import {
+  matrix,
+  nowAt,
+  optionOf,
+  repeatOption,
+  rowToSave,
+  suggested,
+  type Mode,
+} from "@/lib/vaccine-matrix";
 import { CalendarButton } from "@/components/calendar-button";
 import { logEvent } from "@/lib/logger";
 import { useActivePerson } from "@/lib/person-data";
@@ -68,12 +78,12 @@ import {
   type VaccineRow,
 } from "@/lib/vaccines";
 
-// Vacinas: Caderneta | Histórico (src/lib/nav.ts). Na Caderneta a pessoa parte da vacina e diz
-// "Já tomou", "Marcar dia" ou "Não tomou". Em "Outra vacina", o dia decide: passado = tomada.
+// Vacinas: Caderneta (matriz) | Registro 1 a 1 (por idade) | Histórico (src/lib/nav.ts).
+// Em "Outra vacina", o dia decide: passado = tomada.
 export const Route = createFileRoute("/_authenticated/vacinas")({
   validateSearch: z.object({
     // "agendar" e "registrar" abrem a Caderneta; a diferença é só para a voz (futuro ou passado).
-    v: z.enum(["caderneta", "agendar", "registrar", "historico", "calendario"]).optional(),
+    v: z.enum(["caderneta", "um", "agendar", "registrar", "historico", "calendario"]).optional(),
     /** 1 = já abre o formulário de outra vacina. */
     nova: z.number().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
@@ -103,12 +113,17 @@ function Vacinas() {
           <Historico rows={q.data ?? []} />
         ) : (
           <ComVoz
-            key={`${v === "agendar" ? "a" : "r"}${voz}`}
+            key={`${v === "agendar" ? "a" : v === "um" ? "u" : "r"}${voz}`}
             rows={q.data ?? []}
             voz={!!voz}
             futuro={v === "agendar"}
           >
-            <Caderneta key={String(nova)} rows={q.data ?? []} abrir={!!nova} />
+            <Caderneta
+              key={`${v === "um"}${nova}`}
+              rows={q.data ?? []}
+              abrir={!!nova}
+              um={v === "um"}
+            />
           </ComVoz>
         )}
       </DataState>
@@ -778,7 +793,16 @@ function OptionBox({
 /** Dia, hora e lugar de uma vacina a tomar. */
 type Plan = { day: string; time: string; place: string };
 
-function Caderneta({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
+function Caderneta({
+  rows,
+  abrir,
+  um,
+}: {
+  rows: VaccineRow[];
+  abrir: boolean;
+  /** Registro 1 a 1: um cartão por vacina, separado por idade. Senão, a matriz. */
+  um: boolean;
+}) {
   const who = useWho();
   const today = isoDay(new Date());
   const [form, setForm] = useState(abrir);
@@ -819,6 +843,7 @@ function Caderneta({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
     setForm(true);
     window.scrollTo({ top: 0 });
   };
+  const Lista = um ? PorIdade : Matriz;
   const visitProps = {
     today,
     onMsg: say,
@@ -835,7 +860,7 @@ function Caderneta({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
       {now.length ? <Marcadas key={now[0]?.key} list={now} {...visitProps} /> : null}
       {who.birth ? null : <FaltaData who={who} />}
       {who.birth ? (
-        <PorIdade
+        <Lista
           rows={rows}
           birth={who.birth}
           name={who.name}
@@ -858,7 +883,7 @@ function Caderneta({ rows, abrir }: { rows: VaccineRow[]; abrir: boolean }) {
               <Marcadas list={later} {...visitProps} />
             </More>
           ) : null}
-        </PorIdade>
+        </Lista>
       ) : (
         <>
           {later.length ? <Marcadas list={later} {...visitProps} /> : null}
@@ -873,6 +898,261 @@ const OutraButton = ({ onClick }: { onClick: () => void }) => (
   <BigButton variant="outline" className="border-dashed" onClick={onClick}>
     <Plus aria-hidden /> Outra vacina
   </BigButton>
+);
+
+/** Caderneta em matriz: escolhe uma ou várias e registra juntas; segurar abre o detalhe de uma. */
+function Matriz({
+  rows,
+  birth,
+  name,
+  today,
+  onMsg,
+  onForm,
+  children,
+}: {
+  rows: VaccineRow[];
+  birth: string;
+  name: string;
+  today: string;
+  onMsg: (m: Msg, day?: string) => void;
+  onForm: () => void;
+  children: ReactNode;
+}) {
+  const { save, remove } = useSave("vaccines");
+  const [picked, setPicked] = useState<Option[]>([]);
+  const [form, setForm] = useState<{ picks: Option[]; mode: Mode; detail: boolean } | null>(null);
+  const { age, groups, repeats } = schedule(birth, rows, today);
+  const { cols, rows: grid } = matrix(groups, age);
+  const hints = suggested(groups, repeats, age);
+  const at = nowAt(groups, age);
+  const next = split(groups).next[0];
+  const empty = bulkOf(groups).filter((i) => i.state !== "falta" || i.at !== at);
+  const keys = picked.map((o) => o.key);
+
+  const flip = (o: Option) => {
+    onMsg(null);
+    setPicked((p) =>
+      p.some((x) => x.key === o.key) ? p.filter((x) => x.key !== o.key) : [...p, o],
+    );
+  };
+  /** Acrescenta todas; se já estavam todas, tira. */
+  const flipAll = (list: Option[]) => {
+    const has = list.every((o) => keys.includes(o.key));
+    const rest = picked.filter((p) => !list.some((o) => o.key === p.key));
+    setPicked(has ? rest : [...rest, ...list]);
+  };
+  const open = (picks: Option[], mode: Mode, detail: boolean) => {
+    onMsg(null);
+    setForm({ picks, mode, detail });
+    window.scrollTo({ top: 0 });
+  };
+  const detail = (o: Option) => open([o], o.row?.status === "marcada" ? "vai" : "tomou", true);
+  const done = (t: string, day?: string) => {
+    setForm(null);
+    setPicked([]);
+    onMsg({ ok: true, t }, day);
+  };
+
+  if (form) {
+    const o = form.detail ? form.picks[0] : undefined;
+    const row = o?.row;
+    const erase = async () => {
+      if (row) await remove.mutateAsync(row.id);
+    };
+    return (
+      <RegisterForm
+        picks={form.picks}
+        mode={form.mode}
+        today={today}
+        birth={birth}
+        onClose={() => {
+          setForm(null);
+          window.scrollTo({ top: 0 });
+        }}
+        onSave={async (list, mode, time) => {
+          try {
+            for (const x of list) await save.mutateAsync(rowToSave(x.o, x.l, mode, time));
+          } catch (e) {
+            return failText(e);
+          }
+          void logEvent(
+            "info",
+            mode === "vai" ? "Ação: vacina marcada" : "Ação: vacina registrada",
+            {
+              extra: { quantas: list.length },
+            },
+          );
+          const what = list.length > 1 ? `${list.length} vacinas` : (list[0]?.o.name ?? "");
+          const day = list[0]?.l.day;
+          done(
+            mode === "vai"
+              ? `Marcado: ${what}${day && list.every((x) => x.l.day === day) ? ` para ${brDay(day)}` : ""}.`
+              : `Anotado como tomada: ${what}. Está no Histórico.`,
+            mode === "vai" ? day : undefined,
+          );
+          return null;
+        }}
+        onNo={
+          o && row?.status !== "tomou"
+            ? async () => {
+                try {
+                  if (row?.status === "nao") await erase();
+                  else
+                    await save.mutateAsync({
+                      ...(row ? { id: row.id } : {}),
+                      code: o.code ?? `${o.base}@nao`,
+                      name: o.name,
+                      dose: o.dose,
+                      status: "nao",
+                      taken_on: null,
+                      due_on: null,
+                      due_time: null,
+                    });
+                  done(row?.status === "nao" ? "Desmarcado." : `Anotado: não tomou ${o.name}.`);
+                } catch (e) {
+                  onMsg({ ok: false, t: failText(e) });
+                }
+              }
+            : undefined
+        }
+        onDelete={
+          row && row.status !== "nao"
+            ? async () => {
+                await erase();
+                done(row.status === "marcada" ? "Dia desmarcado." : "Apagado.");
+              }
+            : undefined
+        }
+      />
+    );
+  }
+
+  return (
+    <>
+      <section
+        aria-label="Sugestão"
+        className="space-y-2 rounded-2xl border-2 border-yellow-600 bg-yellow-50 p-3"
+      >
+        <p className="text-xl font-bold leading-tight">
+          {[name, ageText(birth, today)].filter(Boolean).join(", ")}
+        </p>
+        {hints.length ? (
+          <>
+            <p className="text-lg leading-snug">
+              <b>Sugestão agora:</b> {[...new Set(hints.map((o) => o.name))].join(", ")}.
+            </p>
+            <button
+              type="button"
+              aria-pressed={hints.every((o) => keys.includes(o.key))}
+              className={mini(hints.every((o) => keys.includes(o.key))) + " w-full"}
+              onClick={() => flipAll(hints)}
+            >
+              <Check className="size-5 shrink-0" aria-hidden /> Escolher{" "}
+              {hints.length === 1 ? "esta" : `estas ${hints.length}`}
+            </button>
+          </>
+        ) : (
+          <p className="text-lg leading-snug">Nenhuma da idade de agora está faltando.</p>
+        )}
+        {next ? (
+          <p className="text-base leading-snug">
+            Depois: {next.title.toLowerCase()}, a partir de {brMonth(next.items[0]?.due ?? today)}.
+          </p>
+        ) : null}
+      </section>
+
+      {children}
+
+      <p className="text-base leading-snug">
+        Toque para escolher uma ou várias. <b>Segure 2 segundos</b> para ver ou mudar o dia, o local
+        e o valor de uma só.
+      </p>
+      {repeats.length ? (
+        <ul aria-label="Vacinas que se repetem" className={ROWS}>
+          {repeats.map((r) => {
+            const o = repeatOption(r);
+            // A última que tomou: é ela que abre ao segurar, quando não há dia marcado.
+            const last = rows.find(
+              (x) => x.status === "tomou" && x.taken_on === r.last && baseOf(x.code) === r.base,
+            );
+            const due = r.marked?.due_on;
+            return (
+              <li key={r.base} className="flex items-center gap-2 px-3 py-1.5">
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block text-lg font-bold leading-tight">{r.name}</span>
+                  <span className="block text-base">
+                    {r.last ? `Última: ${brDay(r.last)}` : r.everyText}
+                    {r.state === "proxima" && r.due ? ` · próxima: ${brMonth(r.due)}` : ""}
+                  </span>
+                </span>
+                <HoldCell
+                  wide
+                  label={r.name}
+                  kind={due ? "marcada" : r.state === "proxima" ? "proxima" : "agora"}
+                  text={
+                    due
+                      ? `${due.slice(8)}/${due.slice(5, 7)}`
+                      : r.state === "proxima"
+                        ? "Mais uma"
+                        : r.state === "nao"
+                          ? "Falta"
+                          : "Agora"
+                  }
+                  on={keys.includes(o.key)}
+                  onTap={() => flip(o)}
+                  onHold={() => detail(!r.marked && last ? { ...o, row: last } : o)}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <VaccineGrid
+        cols={cols}
+        rows={grid}
+        picked={keys}
+        onFlip={(c) => flip(optionOf(c.item))}
+        onOpen={(c) => detail(optionOf(c.item))}
+      />
+      <p className="text-base leading-snug text-muted-foreground">
+        ✓ tomou · <b>Agora</b> é da idade · <b>?</b> sem anotação · <b>9 a</b> é a idade em que
+        chega
+      </p>
+      {empty.length > 1 ? (
+        <button
+          type="button"
+          aria-pressed={empty.every((i) => keys.includes(i.code))}
+          className={mini(empty.every((i) => keys.includes(i.code))) + " w-full"}
+          onClick={() => flipAll(empty.map(optionOf))}
+        >
+          Escolher as {empty.length} de antes, sem anotação
+        </button>
+      ) : null}
+
+      <OutraButton onClick={onForm} />
+      <Aviso />
+      {picked.length ? (
+        <>
+          <div aria-hidden className="h-36" />
+          <PickedBar
+            n={picked.length}
+            onClear={() => setPicked([])}
+            onMode={(m) => open(picked, m, false)}
+          />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+const Aviso = () => (
+  <p className="text-base leading-snug text-muted-foreground">
+    <a href={CALENDAR_URL} target="_blank" rel="noreferrer" className="underline">
+      Calendário do SUS
+    </a>{" "}
+    ({CALENDAR_DATE}). Ele muda, e dose atrasada tem regra própria: quem decide é o posto de saúde.
+    Gestante, prematuro e quem tem doença crônica têm vacinas a mais.
+  </p>
 );
 
 function PorIdade({
@@ -1140,13 +1420,7 @@ function PorIdade({
 
       <OutraButton onClick={onForm} />
 
-      <p className="text-base leading-snug text-muted-foreground">
-        <a href={CALENDAR_URL} target="_blank" rel="noreferrer" className="underline">
-          Calendário do SUS
-        </a>{" "}
-        ({CALENDAR_DATE}). Ele muda, e dose atrasada tem regra própria: quem decide é o posto de
-        saúde. Gestante, prematuro e quem tem doença crônica têm vacinas a mais.
-      </p>
+      <Aviso />
     </>
   );
 }

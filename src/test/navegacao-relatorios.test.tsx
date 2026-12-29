@@ -192,7 +192,7 @@ describe("Navegação simples", () => {
   it("Vacinas com Caderneta e Histórico; Exames saiu do app", async () => {
     await open("/vacinas");
     const nav2 = await level2("Partes de Vacinas");
-    expect(texts(nav2)).toEqual(["Caderneta", "Histórico"]);
+    expect(texts(nav2)).toEqual(["Caderneta", "Registro 1 a 1", "Histórico"]);
     cleanup();
     await open("/exames");
     await screen.findByRole("link", { name: /Perfil/ }, { timeout: 5000 });

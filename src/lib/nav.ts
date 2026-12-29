@@ -116,6 +116,7 @@ export const NAV: L1Item[] = [
         label: "Caderneta",
         target: { to: "/vacinas", search: { v: "caderneta" } },
       },
+      { key: "um", label: "Registro 1 a 1", target: { to: "/vacinas", search: { v: "um" } } },
       {
         key: "historico",
         label: "Histórico",
@@ -241,7 +242,7 @@ export function resolveNav(pathname: string, search: Record<string, unknown> = {
     case "/vacinas":
       return {
         l1: "vacinas",
-        l2: v === "historico" ? "historico" : "caderneta",
+        l2: v === "historico" || v === "um" ? v : "caderneta",
       };
     default:
       return null;

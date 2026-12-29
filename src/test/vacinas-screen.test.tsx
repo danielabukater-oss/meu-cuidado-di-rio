@@ -136,9 +136,9 @@ const tocar = async (name: string | RegExp) => {
 };
 const DTP = "DTP, 2º reforço";
 
-describe("Vacinas — Caderneta", () => {
+describe("Vacinas — Registro 1 a 1", () => {
   it("a idade de agora vem aberta: já tomou, que dia foi, e tocar de novo desmarca", async () => {
-    await open("/vacinas");
+    await open("/vacinas?v=um");
     await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
     expect(botao(/^4 anos/).getAttribute("aria-expanded")).toBe("true");
     await tocar(`Já tomou: ${DTP}`);
@@ -155,7 +155,7 @@ describe("Vacinas — Caderneta", () => {
   }, 30000);
 
   it("marcar dia no próprio cartão; no dia, a vacina sobe perguntando se tomou", async () => {
-    await open("/vacinas");
+    await open("/vacinas?v=um");
     await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
     await tocar(`Marcar dia: ${DTP}`);
     await tocar("Marcar");
@@ -174,7 +174,7 @@ describe("Vacinas — Caderneta", () => {
     cleanup();
 
     db["vaccines"]![0]!["due_on"] = iso();
-    await open("/vacinas");
+    await open("/vacinas?v=um");
     await screen.findByText("Tomou?", {}, { timeout: 5000 });
     await tocar(/^Já tomou$/);
     await tocar(/Salvar como tomada/);
@@ -185,7 +185,7 @@ describe("Vacinas — Caderneta", () => {
   }, 30000);
 
   it("não tomou fica marcado e desmarca; outra vacina com dia passado entra como tomada", async () => {
-    await open("/vacinas");
+    await open("/vacinas?v=um");
     await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
     await tocar(`Não tomou: ${DTP}`);
     await waitFor(() => expect(db["vaccines"]![0]).toMatchObject({ status: "nao" }));
@@ -225,7 +225,7 @@ describe("Vacinas — Caderneta", () => {
         price: null,
       },
     ];
-    await open("/vacinas");
+    await open("/vacinas?v=um");
     await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
     await tocar(/^Próximas/);
     const linha = `Dia, valor e lugar de Gripe de ${br(iso(-30))}`;
@@ -242,5 +242,107 @@ describe("Vacinas — Caderneta", () => {
     await tocar("Apagar");
     await tocar("Apagar");
     await waitFor(() => expect(db["vaccines"]).toHaveLength(0));
+  }, 30000);
+});
+
+describe("Vacinas — Caderneta em matriz", () => {
+  const cel = (name: string) => screen.getByRole("button", { name });
+  const DTP2 = "DTP, 2º reforço: sugerida agora";
+  const FA2 = "Febre amarela, Reforço: sugerida agora";
+  const abrir = async () => {
+    await open("/vacinas");
+    await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
+  };
+  /** Segura pelo tempo pedido (o relógio de verdade levaria 2 segundos). */
+  const segurar = async (el: HTMLElement, ms: number) => {
+    fireEvent.pointerDown(el, { clientX: 5, clientY: 5 });
+    await act(() => new Promise<void>((r) => setTimeout(r, ms)));
+    await act(async () => {
+      fireEvent.pointerUp(el);
+      fireEvent.click(el);
+    });
+  };
+
+  it("escolhe duas e registra juntas, com dia, local e valor de cada uma", async () => {
+    await abrir();
+    await tocar(DTP2);
+    await tocar(FA2);
+    // Tocar de novo desmarca.
+    await tocar(FA2);
+    expect(screen.getByText("1 escolhida")).toBeTruthy();
+    await tocar(FA2);
+    await tocar("Já tomou");
+    expect(screen.getByText("2 vacinas")).toBeTruthy();
+    await tocar("Ontem");
+    fireEvent.change(screen.getByLabelText("Local (se quiser)"), { target: { value: "Posto" } });
+    await tocar(/^DTP · 2º reforço/);
+    fireEvent.change(screen.getByLabelText("Valor pago: DTP"), { target: { value: "180,00" } });
+    fireEvent.change(screen.getByLabelText("Local desta"), { target: { value: "Clínica Sol" } });
+    await tocar("Salvar as 2");
+    await waitFor(() => expect(db["vaccines"]).toHaveLength(2));
+    const de = (c: string) => db["vaccines"]!.find((x) => x["code"] === c);
+    expect(de("dtp-r2")).toMatchObject({
+      status: "tomou",
+      taken_on: iso(-1),
+      place: "Clínica Sol",
+      paid: true,
+      price: 180,
+    });
+    expect(de("fa-2")).toMatchObject({
+      taken_on: iso(-1),
+      place: "Posto",
+      paid: null,
+      price: null,
+    });
+    await waitFor(() => expect(cel("DTP, 2º reforço: tomou")).toBeTruthy());
+    // Já tomou: um toque abre o detalhe, com o que foi anotado, e dá para apagar.
+    await tocar("DTP, 2º reforço: tomou");
+    expect((screen.getByLabelText("Valor pago: DTP") as HTMLInputElement).value).toBe("180,00");
+    await tocar("Apagar");
+    await tocar("Apagar");
+    await waitFor(() => expect(db["vaccines"]).toHaveLength(1));
+  }, 30000);
+
+  it("segurar 2 segundos abre o detalhe; soltar antes só escolhe", async () => {
+    await abrir();
+    await segurar(cel(DTP2), 300);
+    expect(screen.getByText("1 escolhida")).toBeTruthy();
+    await tocar(/Limpar/);
+    await segurar(cel(DTP2), 2100);
+    expect(screen.queryByText("1 escolhida")).toBeNull();
+    expect(screen.getByRole("heading", { name: "DTP · 2º reforço" })).toBeTruthy();
+    await tocar("Vai tomar");
+    await tocar("Salvar");
+    expect(screen.getByText("DTP: escolha o dia.")).toBeTruthy();
+    await tocar("Amanhã");
+    await tocar("Salvar");
+    await waitFor(() =>
+      expect(db["vaccines"]![0]).toMatchObject({
+        code: "dtp-r2",
+        status: "marcada",
+        due_on: iso(1),
+        taken_on: null,
+      }),
+    );
+    await screen.findByText(`Marcado: DTP para ${br(iso(1))}.`);
+  }, 30000);
+
+  it("não tomou pelo detalhe; a sugestão escolhe todas; gripe pede o dia", async () => {
+    await abrir();
+    await tocar("Febre amarela: para que serve");
+    await tocar(/^Reforço ?Da idade/);
+    await tocar("Não tomou");
+    await waitFor(() => expect(db["vaccines"]![0]).toMatchObject({ code: "fa-2", status: "nao" }));
+    await screen.findByText("Anotado: não tomou Febre amarela.");
+    await tocar(/^Escolher estas/);
+    await tocar("Já tomou");
+    await tocar(/^Salvar as/);
+    expect(screen.getByText(/^Gripe: diga o dia/)).toBeTruthy();
+    expect(db["vaccines"]).toHaveLength(1);
+    await tocar("Hoje");
+    await tocar(/^Salvar as/);
+    await waitFor(() => expect(db["vaccines"]!.length).toBeGreaterThan(3));
+    expect(db["vaccines"]!.every((x) => x["status"] === "tomou")).toBe(true);
+    expect(db["vaccines"]!.some((x) => x["code"] === `gripe@${iso()}`)).toBe(true);
   }, 30000);
 });
