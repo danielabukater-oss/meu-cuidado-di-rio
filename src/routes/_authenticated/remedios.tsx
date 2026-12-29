@@ -408,68 +408,10 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
         <div className="space-y-3">
           {slots.length || asNeeded.length ? doseWizard : null}
           {msgBox}
-          {asNeeded.length ? (
-            <AsNeeded
-              rows={asNeeded}
-              logs={logs}
-              today={today}
-              isBusy={flow.isBusy}
-              onTake={(r, at) => flow.run([asNeededEntry(r, today, at)], "taken", today)}
-              onUndo={(r, at) =>
-                void flow.toggle({ ...asNeededEntry(r, today, at), state: "taken" }, "taken", today)
-              }
-              onSay={flow.setMsg}
-            />
-          ) : null}
-          {low.length ? (
-            <p className="flex items-center gap-2 rounded-2xl border-2 border-destructive bg-card px-3 py-2 text-lg font-bold">
-              <AlertTriangle className="size-6 shrink-0 text-destructive" aria-hidden />
-              Está acabando: {lista(low.map((r) => r.name))}.
-            </p>
-          ) : null}
-
-          <section aria-label="Hoje" className="space-y-2">
-            <h2 className="text-xl font-bold first-letter:uppercase">
-              Hoje,{" "}
-              {now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
-            </h2>
-            {slots.length === 0 && asNeeded.length === 0 ? (
-              <p className="text-xl">
-                Nenhum remédio para hoje.{" "}
-                {rows.length === 0
-                  ? "Peça a um familiar para cadastrar na aba Cadastro remédio."
-                  : ""}
-              </p>
-            ) : null}
-            {overdue.length > 1 ? (
-              <BigButton variant="secondary" onClick={() => answer(overdue, "taken")}>
-                <CheckCheck aria-hidden /> Tomei todos até agora ({overdue.length})
-              </BigButton>
-            ) : null}
-            {slots.map((s) => (
-              <SlotCard
-                key={s.time}
-                time={s.time}
-                label={s.label}
-                doses={s.doses}
-                later={s.time > nowHM}
-                isBusy={flow.isBusy}
-                onAnswer={(d, a) => void flow.toggle(d, a, today)}
-                onAll={() =>
-                  answer(
-                    s.doses.filter((d) => d.state === "pending"),
-                    "taken",
-                  )
-                }
-                onOpen={() => void nav({ search: { v: "agenda", g: s.time } })}
-              />
-            ))}
-          </section>
-
           {lateDays.length ? (
             <section aria-label="Ficaram sem resposta">
               <More
-                tone="border-amber-600"
+                tone="border-amber-600 !bg-amber-50"
                 icon={<AlertTriangle className="size-7 shrink-0 text-amber-700" aria-hidden />}
                 title="Ficaram sem resposta"
                 sub={`${lateDays.reduce((n, d) => n + d.doses.length, 0)} de dias anteriores`}
@@ -532,6 +474,63 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
               </More>
             </section>
           ) : null}
+          {asNeeded.length ? (
+            <AsNeeded
+              rows={asNeeded}
+              logs={logs}
+              today={today}
+              isBusy={flow.isBusy}
+              onTake={(r, at) => flow.run([asNeededEntry(r, today, at)], "taken", today)}
+              onUndo={(r, at) =>
+                void flow.toggle({ ...asNeededEntry(r, today, at), state: "taken" }, "taken", today)
+              }
+              onSay={flow.setMsg}
+            />
+          ) : null}
+          {low.length ? (
+            <p className="flex items-center gap-2 rounded-2xl border-2 border-destructive bg-card px-3 py-2 text-lg font-bold">
+              <AlertTriangle className="size-6 shrink-0 text-destructive" aria-hidden />
+              Está acabando: {lista(low.map((r) => r.name))}.
+            </p>
+          ) : null}
+
+          <section aria-label="Hoje" className="space-y-2">
+            <h2 className="text-xl font-bold first-letter:uppercase">
+              Hoje,{" "}
+              {now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
+            </h2>
+            {slots.length === 0 && asNeeded.length === 0 ? (
+              <p className="text-xl">
+                Nenhum remédio para hoje.{" "}
+                {rows.length === 0
+                  ? "Peça a um familiar para cadastrar na aba Cadastro remédio."
+                  : ""}
+              </p>
+            ) : null}
+            {overdue.length > 1 ? (
+              <BigButton variant="secondary" onClick={() => answer(overdue, "taken")}>
+                <CheckCheck aria-hidden /> Tomei todos até agora ({overdue.length})
+              </BigButton>
+            ) : null}
+            {slots.map((s) => (
+              <SlotCard
+                key={s.time}
+                time={s.time}
+                label={s.label}
+                doses={s.doses}
+                later={s.time > nowHM}
+                isBusy={flow.isBusy}
+                onAnswer={(d, a) => void flow.toggle(d, a, today)}
+                onAll={() =>
+                  answer(
+                    s.doses.filter((d) => d.state === "pending"),
+                    "taken",
+                  )
+                }
+                onOpen={() => void nav({ search: { v: "agenda", g: s.time } })}
+              />
+            ))}
+          </section>
 
           <ProximosDias doses={all.filter((d) => d.date > today && !d.asNeeded)} today={today} />
         </div>

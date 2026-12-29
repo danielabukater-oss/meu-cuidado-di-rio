@@ -80,7 +80,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 ## Remédio "só quando precisar"
 
-- É o primeiro item da aba Registro (`v=agenda` no código), em roxo (amarelo, verde e vermelho já dizem se tomou). TOMEI anota agora.
+- Fica no topo da aba Registro (`v=agenda` no código), em roxo; só "Ficaram sem resposta" (dias anteriores, em amarelo) vem antes, quando existe (amarelo, verde e vermelho já dizem se tomou). TOMEI anota agora.
 - Tomou antes: um toque (há 30 min, 1 h, 2 h) ou "Outra hora", com dia, hora e minutos em três listas numa linha
   (`src/lib/taken-when.ts`). Sem digitar e sem o relógio do celular.
 

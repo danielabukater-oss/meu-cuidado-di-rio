@@ -309,6 +309,9 @@ describe("Remédios — só quando precisar", () => {
     );
     const hoje = screen.getByRole("region", { name: "Hoje" });
     expect(nome.compareDocumentPosition(hoje) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // O que ficou sem resposta em outros dias vem antes dele.
+    const sem = screen.getByRole("region", { name: "Ficaram sem resposta" });
+    expect(sem.compareDocumentPosition(nome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(nome);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Há 1 hora" }));
