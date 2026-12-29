@@ -50,12 +50,12 @@ jobs:
           sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"1.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
 
       # Mesma assinatura em todas as versões: o APK novo instala por cima do antigo.
-      # A chave fica só nos segredos do repositório (ANDROID_KEYSTORE), nunca no código.
+      # A chave fica só nos segredos do repositório (ANDROID_KEYSTORE2), nunca no código.
       - name: Assinatura fixa
         env:
-          CHAVE: ${{ secrets.ANDROID_KEYSTORE }}
+          CHAVE: ${{ secrets.ANDROID_KEYSTORE2 }}
         run: |
-          if [ -z "$CHAVE" ]; then echo "::error::Falta o segredo ANDROID_KEYSTORE"; exit 1; fi
+          if [ -z "$CHAVE" ]; then echo "::error::Falta o segredo ANDROID_KEYSTORE2"; exit 1; fi
           mkdir -p ~/.android
           printf '%s' "$CHAVE" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
 

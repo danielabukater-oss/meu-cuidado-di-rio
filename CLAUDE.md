@@ -119,7 +119,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Cinco: Remédios de hoje, Família, Próximas consultas, Anotar e Resumo da semana. Leem o banco com o app fechado pela função `widget_feed`, com uma chave só de leitura por aparelho (`widget_keys`, guardada como código). Widget nunca grava: todo registro abre a tela do app, já na pessoa certa.
 - Regras em dois lugares que precisam dizer o mesmo: `src/widgets/regras.js` (iPhone) e `scripts/android/widgets/java/Regras.java`. "Sem anotação" nunca vira "não tomou"; sem conferir depois do horário (ou há mais de 1 hora) o widget diz "Não consegui conferir", nunca que falta.
-- Android: só no APK. `scripts/android/widgets.mjs` põe os arquivos no projeto gerado; `teste-widgets.mjs` testa num Android de verdade. Mudou o Java: gerar APK novo (Actions → App Android). A assinatura é fixa (segredo `ANDROID_KEYSTORE`): trocar a chave obriga todo mundo a desinstalar.
+- Android: só no APK. `scripts/android/widgets.mjs` põe os arquivos no projeto gerado; `teste-widgets.mjs` testa num Android de verdade. Mudou o Java: gerar APK novo (Actions → App Android). A assinatura é fixa (segredo `ANDROID_KEYSTORE2`): trocar a chave obriga todo mundo a desinstalar.
 - iPhone: sem conta paga da Apple, vai pelo Scriptable (`src/widgets/iphone.js`, copiado em Perfil → Aplicativo e conta → Widgets). Mudou o texto: quem já colou precisa copiar de novo.
 - Toque (`src/components/widget-link.tsx`): confere cadastro e pessoa antes de abrir; pessoa que não existe abre o Início. "Sair" devolve a chave e apaga o que o widget guardou.
 
