@@ -1,4 +1,5 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { UndoToast, type UndoMsg } from "@/components/undo-toast";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
@@ -214,46 +215,6 @@ function AnswerButtons({
   );
 }
 
-type AnswerMsg = { ok: boolean; t: string; undo?: () => Promise<void> };
-
-/** Aviso preso embaixo da tela: aparece onde quer que a pessoa esteja, com Desfazer. */
-function AnswerToast({ msg, onClose }: { msg: AnswerMsg; onClose: () => void }) {
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    if (!msg.ok) return;
-    const t = setTimeout(() => close.current(), msg.undo ? 12000 : 6000);
-    return () => clearTimeout(t);
-  }, [msg]);
-  return (
-    <div className="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 px-3">
-      <div
-        role={msg.ok ? "status" : "alert"}
-        className={`mx-auto flex max-w-xl items-center gap-1 rounded-2xl border-2 p-1 pl-3 text-base font-bold leading-tight ${msg.ok ? "border-success bg-success-soft" : "border-destructive bg-card"}`}
-      >
-        <span className="min-w-0 flex-1">{msg.t}</span>
-        {msg.undo ? (
-          <button
-            type="button"
-            className="press min-h-12 shrink-0 rounded-xl border-2 bg-card px-3 text-base"
-            onClick={() => void msg.undo?.()}
-          >
-            Desfazer
-          </button>
-        ) : null}
-        <button
-          type="button"
-          aria-label="Fechar aviso"
-          className="press flex size-12 shrink-0 items-center justify-center"
-          onClick={onClose}
-        >
-          <X className="size-6" aria-hidden />
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /** Liga a resposta da tela ao banco (mesma lógica para botões e voz). */
 function useAnswerFlow(logs: DoseLog[]) {
   const { answer, isBusy } = useDoseAnswer();
@@ -261,7 +222,7 @@ function useAnswerFlow(logs: DoseLog[]) {
   // Quando cada dose foi respondida ou desmarcada: toque duplo sem querer não desfaz.
   const last = useRef(new Map<string, number>());
   const undoing = useRef(new Set<string>());
-  const [msg, setMsg] = useState<AnswerMsg | null>(null);
+  const [msg, setMsg] = useState<UndoMsg | null>(null);
   const prevOf = (medId: string, sf: string) =>
     logs.find((l) => l.medicationId === medId && l.scheduledFor === sf)?.status;
   const run = async (doses: DoseEntry[], a: Answer, today: string) => {
@@ -483,7 +444,7 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
       >
         <div className="space-y-3">
           {todayDoses.length || asNeeded.length ? doseWizard : null}
-          {flow.msg ? <AnswerToast msg={flow.msg} onClose={() => flow.setMsg(null)} /> : null}
+          {flow.msg ? <UndoToast msg={flow.msg} onClose={() => flow.setMsg(null)} /> : null}
           {lateDays.length ? (
             <section aria-label="Ficaram sem resposta">
               <More

@@ -224,7 +224,6 @@ export function VaccineGrid({
                 {cols.map((c) => {
                   const cell = r.cells[c];
                   if (!cell) return <span key={c} className="letrao:hidden" />;
-                  const taken = cell.kind === "tomou";
                   return (
                     <HoldCell
                       key={c}
@@ -233,7 +232,7 @@ export function VaccineGrid({
                       text={cell.text}
                       kind={cell.kind}
                       on={picked.includes(cell.item.code)}
-                      onTap={() => (taken ? onOpen(cell) : onFlip(cell))}
+                      onTap={() => onFlip(cell)}
                       onHold={() => onOpen(cell)}
                     />
                   );

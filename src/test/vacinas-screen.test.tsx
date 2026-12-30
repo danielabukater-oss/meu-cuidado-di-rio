@@ -185,9 +185,28 @@ describe("Vacinas — Caderneta em matriz", () => {
       price: null,
     });
     await waitFor(() => expect(cel("DTP, 2º reforço: tomou")).toBeTruthy());
-    // Já tomou: um toque abre o detalhe, com o que foi anotado, e dá para apagar.
+    // Já tomou: um toque desmarca; Desfazer traz de volta igual.
     await tocar("DTP, 2º reforço: tomou");
+    expect(screen.queryByLabelText("Valor pago: DTP")).toBeNull();
+    await waitFor(() => expect(db["vaccines"]).toHaveLength(1));
+    await screen.findByText("Desmarcada: DTP, 2º reforço.");
+    // Toque duplo sem querer não escolhe a vacina.
+    await tocar(DTP2);
+    expect(screen.queryByText("1 escolhida")).toBeNull();
+    await tocar("Desfazer");
+    await waitFor(() =>
+      expect(de("dtp-r2")).toMatchObject({
+        status: "tomou",
+        taken_on: iso(-1),
+        place: "Clínica Sol",
+        price: 180,
+      }),
+    );
+    // Segurar 2 segundos abre o detalhe, com o que foi anotado, sem desmarcar.
+    await waitFor(() => expect(cel("DTP, 2º reforço: tomou")).toBeTruthy());
+    await segurar(cel("DTP, 2º reforço: tomou"), 2100);
     expect((screen.getByLabelText("Valor pago: DTP") as HTMLInputElement).value).toBe("180,00");
+    expect(db["vaccines"]).toHaveLength(2);
     await tocar("Apagar");
     await tocar("Apagar");
     await waitFor(() => expect(db["vaccines"]).toHaveLength(1));

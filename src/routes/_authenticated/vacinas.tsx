@@ -46,6 +46,7 @@ import {
   RegisterForm,
   VaccineGrid,
 } from "@/components/vaccine-matrix";
+import { isDoubleTap } from "@/lib/taken-when";
 import {
   ADULT_AT,
   matrix,
@@ -55,6 +56,7 @@ import {
   repeatOption,
   rowToSave,
   suggested,
+  type Cell,
   type Mode,
 } from "@/lib/vaccine-matrix";
 import { CalendarButton } from "@/components/calendar-button";
@@ -85,6 +87,7 @@ import {
   type Visit,
   type VaccineRow,
 } from "@/lib/vaccines";
+import { UndoToast, type UndoMsg } from "@/components/undo-toast";
 import { readCal, saveCal } from "@/lib/vaccine-cal";
 
 // Vacinas: Agenda (marcadas) | Caderneta e registro (matriz, com filtro por idade) | Histórico.
@@ -988,7 +991,7 @@ const OutraButton = ({ onClick }: { onClick: () => void }) => (
 /** Caderneta em matriz: escolhe uma ou várias e registra juntas; segurar abre o detalhe de uma. */
 function Matriz({
   person,
-  rows,
+  rows: all,
   birth,
   name,
   today,
@@ -1004,6 +1007,11 @@ function Matriz({
   onForm: () => void;
 }) {
   const { save, remove } = useSave("vaccines");
+  const [toast, setToast] = useState<UndoMsg | null>(null);
+  /** Desmarcadas agora: somem na hora, sem esperar o banco. */
+  const [gone, setGone] = useState<string[]>([]);
+  const lastOff = useRef(new Map<string, number>());
+  const rows = all.filter((r) => !gone.includes(r.id));
   const [picked, setPicked] = useState<Option[]>([]);
   const [form, setForm] = useState<{ picks: Option[]; mode: Mode; detail: boolean } | null>(null);
   /** Idades escolhidas no filtro (vazio = caderneta inteira). */
@@ -1030,6 +1038,45 @@ function Matriz({
     setPicked((p) =>
       p.some((x) => x.key === o.key) ? p.filter((x) => x.key !== o.key) : [...p, o],
     );
+  };
+  /** Tocar numa já tomada desmarca (apaga a anotação); o aviso deixa desfazer. */
+  const unmark = async (row: VaccineRow, what: string) => {
+    onMsg(null);
+    if (row.code) lastOff.current.set(row.code, Date.now());
+    setGone((g) => [...g, row.id]);
+    try {
+      await remove.mutateAsync(row.id);
+    } catch (e) {
+      setGone((g) => g.filter((x) => x !== row.id));
+      setToast({ ok: false, t: failText(e) });
+      return;
+    }
+    void logEvent("info", "Ação: vacina desmarcada na caderneta");
+    let undone = false;
+    setToast({
+      ok: true,
+      t: `Desmarcada: ${what}.`,
+      undo: async () => {
+        if (undone) return;
+        undone = true;
+        // Volta igual: mesmo dia, local, valor e pessoa.
+        const { id: _id, ...same } = row;
+        try {
+          await save.mutateAsync(same);
+          setToast({ ok: true, t: `Voltou: ${what}.` });
+        } catch (e) {
+          undone = false;
+          setToast({ ok: false, t: failText(e) });
+        }
+      },
+    });
+  };
+  const tap = (c: Cell) => {
+    const row = c.item.row;
+    if (c.kind === "tomou" && row) return void unmark(row, `${c.item.name}, ${c.item.dose}`);
+    // Toque duplo sem querer: não escolhe a que acabou de desmarcar.
+    if (isDoubleTap(lastOff.current.get(c.item.code), Date.now())) return;
+    flip(optionOf(c.item));
   };
   /** Acrescenta todas; se já estavam todas, tira. */
   const flipAll = (list: Option[]) => {
@@ -1170,8 +1217,8 @@ function Matriz({
 
       {groups.length > 1 ? <AgeFilter groups={groups} picked={ages} onChange={setAges} /> : null}
       <p className="text-base leading-snug">
-        Toque para escolher uma ou várias. <b>Segure 2 segundos</b> para ver ou mudar o dia, o local
-        e o valor de uma só.
+        Toque para escolher; <b>toque de novo para desmarcar</b>, também as já tomadas.{" "}
+        <b>Segure 2 segundos</b> para ver ou mudar o dia, o local e o valor.
       </p>
       {repeats.length && !ages.length ? (
         <ul aria-label="Vacinas que se repetem" className={ROWS}>
@@ -1217,7 +1264,7 @@ function Matriz({
         cols={cols}
         rows={grid}
         picked={keys}
-        onFlip={(c) => flip(optionOf(c.item))}
+        onFlip={tap}
         onOpen={(c) => detail(optionOf(c.item))}
       />
       <p className="text-base leading-snug text-muted-foreground">
@@ -1237,6 +1284,9 @@ function Matriz({
         </button>
       ) : null}
       <Aviso cal={cal} />
+      {toast ? (
+        <UndoToast msg={toast} onClose={() => setToast(null)} high={picked.length > 0} />
+      ) : null}
       {picked.length ? (
         <>
           <div aria-hidden className="h-36" />
