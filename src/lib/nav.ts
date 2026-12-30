@@ -89,7 +89,7 @@ export const NAV: L1Item[] = [
     sub: [
       {
         key: "proximas",
-        label: "Registro consultas",
+        label: "Agenda consulta",
         target: { to: "/consultas", search: { tab: "proximas" } },
       },
       {
@@ -111,7 +111,11 @@ export const NAV: L1Item[] = [
     mod: "vacinas",
     part: "vacinas",
     sub: [
-      { key: "agenda", label: "Agenda", target: { to: "/vacinas", search: { v: "agendar" } } },
+      {
+        key: "agenda",
+        label: "Agenda vacina",
+        target: { to: "/vacinas", search: { v: "agendar" } },
+      },
       {
         key: "caderneta",
         label: "Caderneta e registro",

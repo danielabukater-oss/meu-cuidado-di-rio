@@ -1082,7 +1082,7 @@ function Matriz({
           const day = list[0]?.l.day;
           done(
             mode === "vai"
-              ? `Marcado: ${what}${day && list.every((x) => x.l.day === day) ? ` para ${brDay(day)}` : ""}. Está na Agenda.`
+              ? `Marcado: ${what}${day && list.every((x) => x.l.day === day) ? ` para ${brDay(day)}` : ""}. Está na Agenda vacina.`
               : `Anotado como tomada: ${what}. Está no Histórico.`,
             mode === "vai" ? day : undefined,
           );

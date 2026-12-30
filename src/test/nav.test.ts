@@ -16,10 +16,10 @@ describe("navegação em 2 níveis", () => {
     expect(subs).toEqual({
       Remédios: ["Registro", "Cadastro remédio", "Histórico"],
       "Como estou": ["Registrar medições", "Registrar sintomas", "Evolução"],
-      Consultas: ["Registro consultas", "Cadastro médico", "Histórico"],
+      Consultas: ["Agenda consulta", "Cadastro médico", "Histórico"],
       Exercício: ["Próximos", "Registrar", "Histórico"],
       Relatórios: ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício"],
-      Vacinas: ["Agenda", "Caderneta e registro", "Histórico"],
+      Vacinas: ["Agenda vacina", "Caderneta e registro", "Histórico"],
     });
   });
 

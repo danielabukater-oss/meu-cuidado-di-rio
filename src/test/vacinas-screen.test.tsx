@@ -214,7 +214,7 @@ describe("Vacinas — Caderneta em matriz", () => {
         taken_on: null,
       }),
     );
-    await screen.findByText(`Marcado: DTP para ${br(iso(1))}. Está na Agenda.`);
+    await screen.findByText(`Marcado: DTP para ${br(iso(1))}. Está na Agenda vacina.`);
   }, 30000);
 
   it("não tomou pelo detalhe; a sugestão escolhe todas; gripe pede o dia", async () => {

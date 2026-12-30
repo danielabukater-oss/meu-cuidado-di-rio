@@ -165,7 +165,7 @@ describe("Navegação simples", () => {
         "/consultas",
         "Consultas",
         "Partes de Consultas",
-        ["Registro consultas", "Cadastro médico", "Histórico"],
+        ["Agenda consulta", "Cadastro médico", "Histórico"],
       ],
       ["/atividades", "Exercício", "Partes de Exercício", ["Próximos", "Registrar", "Histórico"]],
       [
@@ -192,7 +192,7 @@ describe("Navegação simples", () => {
   it("Vacinas com Caderneta e Histórico; Exames saiu do app", async () => {
     await open("/vacinas");
     const nav2 = await level2("Partes de Vacinas");
-    expect(texts(nav2)).toEqual(["Agenda", "Caderneta e registro", "Histórico"]);
+    expect(texts(nav2)).toEqual(["Agenda vacina", "Caderneta e registro", "Histórico"]);
     cleanup();
     await open("/exames");
     await screen.findByRole("link", { name: /Perfil/ }, { timeout: 5000 });
@@ -306,7 +306,7 @@ describe("Consultas", () => {
     await open("/consultas?v=nova");
     await screen.findByRole(
       "link",
-      { name: "Registro consultas", current: "page" },
+      { name: "Agenda consulta", current: "page" },
       { timeout: 5000 },
     );
     cleanup();

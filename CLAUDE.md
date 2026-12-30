@@ -110,7 +110,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 ## Nomes das abas (29/12/2026, a pedido)
 
 - Remédios: Registro, Cadastro remédio, Histórico. Como estou: Registrar medições, Registrar sintomas, Evolução.
-- Consultas: Registro consultas (próximas, marcar e registrar), Cadastro médico (`v=medico`, lista de médicos), Histórico.
+- Consultas: Agenda consulta (próximas, marcar e registrar), Cadastro médico (`v=medico`, lista de médicos), Histórico.
 - Cadastro médico: só os médicos cadastrados (os de consultas antigas aparecem apenas ao marcar). Botões Filtrar (várias especialidades, cidades e estados) e Organizar (`doctor-filter.tsx`). Cidade e UF ficam no fim de `place`, "Rua, número, Cidade - UF" (`src/lib/doctor-place.ts`), sem coluna nova no banco.
 
 ## Cuidar junto (duas contas no mesmo cadastro)
@@ -128,7 +128,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Calendário do SUS em `src/lib/vaccines.ts` (idades em meses, com fonte e data no topo). Só mudar conferindo a Instrução Normativa mais nova do Ministério da Saúde, e atualizar `CALENDAR_DATE` e o teste das idades.
 - O app não manda vacinar nem calcula dose de resgate: o que a rotina não aplica mais aparece em "De quando era menor", com a orientação de perguntar no posto.
-- Abas (29/12/2026, a pedido): Agenda (`v=agendar`, primeira), Caderneta e registro (matriz, `v=caderneta`) e Histórico. Não recriar Registrar nem Registro 1 a 1.
+- Abas (29/12/2026, a pedido): Agenda vacina (`v=agendar`, primeira), Caderneta e registro (matriz, `v=caderneta`) e Histórico. Não recriar Registrar nem Registro 1 a 1.
 - Agenda: só as marcadas. Passou do dia sem resposta = "Não respondidas" (amarelo). Respondeu (Já tomou ou Não tomou) = sai da Agenda e vai para o Histórico; "Não tomou" guarda em `due_on` o dia que estava marcado.
 - Caderneta: Sugestão (amarelo), Outra vacina, Filtrar por idade (várias; esconde as que se repetem), as que se repetem, a tabela.
 - Pública ou privada (29/12/2026, a pedido): `CalPicker` no topo da Caderneta troca entre SUS e SBIm (`Cal`, `PRIVATE_CHILD`, `PRIVATE_ADULT` e `PRIVATE_REPEATS` em `vaccines.ts`). Escolha por pessoa, só no celular (`vaccine-cal.ts`). Mesma proteção = mesmo código, então o que foi anotado vale nas duas. Relatório compara sempre com o SUS. Só mudar idades conferindo o calendário novo da SBIm.
