@@ -43,7 +43,11 @@ export const NAV: L1Item[] = [
     mod: "remedios",
     part: "remedios",
     sub: [
-      { key: "agenda", label: "Registro", target: { to: "/remedios", search: { v: "agenda" } } },
+      {
+        key: "agenda",
+        label: "Agenda e registro",
+        target: { to: "/remedios", search: { v: "agenda" } },
+      },
       {
         key: "lista",
         label: "Cadastro remédio",

@@ -14,7 +14,7 @@ describe("navegação em 2 níveis", () => {
     ]);
     const subs = Object.fromEntries(NAV.map((n) => [n.label, n.sub.map((x) => x.label)]));
     expect(subs).toEqual({
-      Remédios: ["Registro", "Cadastro remédio", "Histórico"],
+      Remédios: ["Agenda e registro", "Cadastro remédio", "Histórico"],
       "Como estou": ["Registrar medições", "Registrar sintomas", "Evolução"],
       Consultas: ["Agenda consulta", "Cadastro médico", "Histórico"],
       Exercício: ["Próximos", "Registrar", "Histórico"],

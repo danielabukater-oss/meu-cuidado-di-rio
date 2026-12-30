@@ -1914,7 +1914,7 @@ function MedFormInner({ editId, voz }: { editId?: string | undefined; voz: boole
           </div>
           {uso === "as_needed" ? (
             <p className="text-lg">
-              Sem horário fixo. Na aba Registro ele fica no topo, com o botão TOMEI.
+              Sem horário fixo. Na aba Agenda e registro ele fica no topo, com o botão TOMEI.
             </p>
           ) : null}
 

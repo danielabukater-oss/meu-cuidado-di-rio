@@ -153,7 +153,7 @@ describe("Navegação simples", () => {
         "/remedios",
         "Remédios",
         "Partes de Remédios",
-        ["Registro", "Cadastro remédio", "Histórico"],
+        ["Agenda e registro", "Cadastro remédio", "Histórico"],
       ],
       [
         "/como-estou",

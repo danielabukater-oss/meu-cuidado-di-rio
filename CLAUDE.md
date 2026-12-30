@@ -103,13 +103,13 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 ## Remédio "só quando precisar"
 
-- Fica no topo da aba Registro (`v=agenda` no código), em roxo; só "Ficaram sem resposta" (dias anteriores, em amarelo) vem antes, quando existe (amarelo, verde e vermelho já dizem se tomou). TOMEI anota agora.
+- Fica no topo da aba Agenda e registro (`v=agenda` no código), em roxo; só "Ficaram sem resposta" (dias anteriores, em amarelo) vem antes, quando existe (amarelo, verde e vermelho já dizem se tomou). TOMEI anota agora.
 - Tomou antes: um toque (há 30 min, 1 h, 2 h) ou "Outra hora", com dia, hora e minutos em três listas numa linha
   (`src/lib/taken-when.ts`). Sem digitar e sem o relógio do celular.
 
 ## Nomes das abas (29/12/2026, a pedido)
 
-- Remédios: Registro, Cadastro remédio, Histórico. Como estou: Registrar medições, Registrar sintomas, Evolução.
+- Remédios: Agenda e registro ("Registro" neste arquivo), Cadastro remédio, Histórico. Como estou: Registrar medições, Registrar sintomas, Evolução.
 - Consultas: Agenda consulta (próximas, marcar e registrar), Cadastro médico (`v=medico`, lista de médicos), Histórico.
 - Cadastro médico: só os médicos cadastrados (os de consultas antigas aparecem apenas ao marcar). Botões Filtrar (várias especialidades, cidades e estados) e Organizar (`doctor-filter.tsx`). Cidade e UF ficam no fim de `place`, "Rua, número, Cidade - UF" (`src/lib/doctor-place.ts`), sem coluna nova no banco.
 
