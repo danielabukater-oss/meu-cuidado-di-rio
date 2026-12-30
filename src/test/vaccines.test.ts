@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   ADULT,
   CHILD,
+  PRIVATE_ADULT,
+  PRIVATE_CHILD,
+  voiceOptions,
   addMonths,
   ageMonths,
   bulkOf,
@@ -13,6 +16,7 @@ import {
   split,
   type VaccineRow,
 } from "@/lib/vaccines";
+import { colOf, suggested } from "@/lib/vaccine-matrix";
 
 const T = "2026-12-27";
 const row = (code: string, status: "tomou" | "nao" = "tomou", taken_on: string | null = null) =>
@@ -159,5 +163,50 @@ describe("calendário de vacinação", () => {
     expect(bulkOf([...s.todo, ...s.before]).map((i) => i.code)).not.toContain("scr-1");
     expect(codeFor({ code: null, base: "gripe" }, null)).toBe("gripe@marcada");
     expect(codeFor({ code: null, base: "gripe" }, "2026-04-10")).toBe("gripe@2026-04-10");
+  });
+});
+
+describe("caderneta privada (SBIm 2026/2027)", () => {
+  const at = (p: string) => PRIVATE_CHILD.filter((d) => d.code.startsWith(p)).map((d) => d.at);
+  it("idades das doses que mudam em relação ao SUS", () => {
+    expect(at("pneumo-")).toEqual([2, 4, 6, 12]);
+    expect(at("menb-")).toEqual([3, 5, 12]);
+    expect([...at("menc-"), ...at("acwy-")]).toEqual([3, 5, 12, 60, 132]);
+    expect(at("hepa")).toEqual([12, 18]);
+    expect(at("var-")).toEqual([12, 15]);
+    expect(at("dengue-")).toEqual([48, 51]);
+    expect(at("hpv")).toEqual([108, 114]);
+  });
+  it("um código por dose, e duas doses da mesma vacina nunca caem na mesma coluna", () => {
+    for (const list of [PRIVATE_CHILD, PRIVATE_ADULT]) {
+      expect(new Set(list.map((d) => d.code)).size).toBe(list.length);
+      const cells = list.map((d) => `${d.name}|${colOf(d.dose)}`);
+      expect(new Set(cells).size).toBe(cells.length);
+    }
+  });
+  it("anotou numa, vale na outra", () => {
+    const rows = [row("menc-1"), row("hepa")];
+    const got = schedule("2023-06-01", rows, T, "privada")
+      .groups.flatMap((g) => g.items)
+      .filter((i) => i.state === "tomou");
+    expect(got.map((i) => [i.name, i.dose])).toEqual([
+      ["Meningocócica ACWY ou C", "1ª dose"],
+      ["Hepatite A", "1ª dose"],
+    ]);
+  });
+  it("60 anos ou mais: zóster e pneumo são sugeridas; dengue e HPV não", () => {
+    const s = schedule("1954-01-01", [], T, "privada");
+    const names = suggested(s.groups, s.repeats, s.age).map((o) => o.name);
+    expect(names).toEqual(expect.arrayContaining(["Gripe", "Herpes-zóster", "Pneumocócica 20"]));
+    expect(names).not.toContain("Dengue");
+    expect(names).not.toContain("HPV");
+  });
+  it("voz: só a caderneta privada dá código à meningocócica B", () => {
+    const b = (cal: "sus" | "privada") =>
+      voiceOptions("2023-06-01", [], T, cal)
+        .filter((o) => o.name === "Meningocócica B")
+        .map((o) => o.code);
+    expect(b("sus")).toEqual([null]);
+    expect(b("privada").sort()).toEqual(["menb-1", "menb-2", "menb-r"]);
   });
 });

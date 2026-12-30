@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarDays, Check, ChevronDown, ChevronUp, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronUp, ListFilter, X } from "lucide-react";
 import { BigButton, ErrorBox, Field } from "@/components/big-ui";
 import { useFirst } from "@/components/compact";
 import { DeleteButton } from "@/components/delete-button";
@@ -22,7 +22,7 @@ import {
   type Mode,
   type Shared,
 } from "@/lib/vaccine-matrix";
-import { brDay, brHour, type Option } from "@/lib/vaccines";
+import { brDay, brHour, type Cal, type Group, type Option } from "@/lib/vaccines";
 
 const LOOK: Record<CellKind, string> = {
   tomou: "border-success bg-success-soft text-xl",
@@ -83,6 +83,99 @@ export function HoldCell({
     </button>
   );
 }
+
+/** Filtro por idade, como as páginas da caderneta. Pode marcar várias; tocar de novo desmarca. */
+const CALS: { cal: Cal; name: string; sub: string }[] = [
+  { cal: "sus", name: "Pública", sub: "Posto (SUS)" },
+  { cal: "privada", name: "Privada", sub: "Clínica (SBIm)" },
+];
+/** Qual caderneta aparece. O que já foi anotado vale nas duas. */
+export function CalPicker({ cal, onChange }: { cal: Cal; onChange: (c: Cal) => void }) {
+  return (
+    <div role="group" aria-label="Qual caderneta" className="grid grid-cols-2 gap-2">
+      {CALS.map((c) => (
+        <button
+          key={c.cal}
+          type="button"
+          aria-pressed={cal === c.cal}
+          className={`press min-h-14 rounded-2xl border-2 px-2 py-1 leading-tight ${cal === c.cal ? "mod-solid mod-edge" : "bg-card"}`}
+          onClick={() => onChange(c.cal)}
+        >
+          <span className="block text-lg font-bold leading-tight">{c.name}</span>
+          <span className="block text-base leading-tight">{c.sub}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function AgeFilter({
+  groups,
+  picked,
+  onChange,
+}: {
+  groups: Group[];
+  picked: number[];
+  onChange: (ages: number[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const names = groups.filter((g) => picked.includes(g.at)).map((g) => g.title);
+  return (
+    <section
+      aria-label="Filtrar por idade"
+      className={`rounded-2xl border-2 bg-card ${picked.length ? "mod-edge" : ""}`}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        className="press flex min-h-14 w-full items-center gap-3 px-3 text-left"
+        onClick={() => setOpen(!open)}
+      >
+        <ListFilter className="mod-text size-6 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block text-lg font-bold leading-tight">Filtrar por idade</span>
+          <span className="block text-base">{names.join(", ") || "Todas as idades"}</span>
+        </span>
+        {open ? (
+          <ChevronUp className="size-6 shrink-0" aria-hidden />
+        ) : (
+          <ChevronDown className="size-6 shrink-0" aria-hidden />
+        )}
+      </button>
+      {open ? (
+        <div role="group" aria-label="Idades" className="flex flex-wrap gap-2 border-t-2 p-3">
+          <button
+            type="button"
+            aria-pressed={!picked.length}
+            className={ageChip(!picked.length)}
+            onClick={() => onChange([])}
+          >
+            Todas
+          </button>
+          {groups.map((g) => {
+            const on = picked.includes(g.at);
+            const done = g.items.every((i) => i.state === "tomou");
+            return (
+              <button
+                key={g.at}
+                type="button"
+                aria-pressed={on}
+                aria-label={`${g.title}${done ? ", completa" : ""}`}
+                className={ageChip(on)}
+                onClick={() => onChange(on ? picked.filter((x) => x !== g.at) : [...picked, g.at])}
+              >
+                {g.title}
+                {done ? <Check className="size-5 shrink-0" aria-hidden /> : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+const ageChip = (on: boolean) =>
+  `press flex min-h-12 items-center gap-1 rounded-full border-2 px-3 text-base font-bold ${on ? "mod-solid mod-edge" : "bg-card"}`;
 
 /** Uma linha por vacina, uma coluna por dose. Com letra grande, as doses vão para baixo do nome. */
 export function VaccineGrid({

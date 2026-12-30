@@ -134,123 +134,13 @@ const tocar = async (name: string | RegExp) => {
     fireEvent.click(botao(name));
   });
 };
-const DTP = "DTP, 2º reforço";
-
-describe("Vacinas — Registro 1 a 1", () => {
-  it("a idade de agora vem aberta: já tomou, que dia foi, e tocar de novo desmarca", async () => {
-    await open("/vacinas?v=um");
-    await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
-    expect(botao(/^4 anos/).getAttribute("aria-expanded")).toBe("true");
-    await tocar(`Já tomou: ${DTP}`);
-    await waitFor(() => expect(db["vaccines"]).toHaveLength(1));
-    expect(db["vaccines"]![0]).toMatchObject({ code: "dtp-r2", status: "tomou", taken_on: null });
-    await screen.findByText("Que dia foi? (se souber)");
-    await tocar("Hoje");
-    await waitFor(() => expect(db["vaccines"]![0]!["taken_on"]).toBe(iso()));
-    await waitFor(() =>
-      expect(botao(`Já tomou: ${DTP}`).getAttribute("aria-pressed")).toBe("true"),
-    );
-    await tocar(`Já tomou: ${DTP}`);
-    await waitFor(() => expect(db["vaccines"]).toHaveLength(0));
-  }, 30000);
-
-  it("marcar dia no próprio cartão; no dia, a vacina sobe perguntando se tomou", async () => {
-    await open("/vacinas?v=um");
-    await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
-    await tocar(`Marcar dia: ${DTP}`);
-    await tocar("Marcar");
-    expect(screen.getByText("Escolha o dia.")).toBeTruthy();
-    await tocar("Amanhã");
-    await tocar("Marcar");
-    await waitFor(() => expect(db["vaccines"]).toHaveLength(1));
-    expect(db["vaccines"]![0]).toMatchObject({
-      code: "dtp-r2",
-      status: "marcada",
-      due_on: iso(1),
-      taken_on: null,
-    });
-    await screen.findByText(`DTP marcada para ${br(iso(1))}.`);
-    expect(botao(/^Marcadas/)).toBeTruthy();
-    cleanup();
-
-    db["vaccines"]![0]!["due_on"] = iso();
-    await open("/vacinas?v=um");
-    await screen.findByText("Tomou?", {}, { timeout: 5000 });
-    await tocar(/^Já tomou$/);
-    await tocar(/Salvar como tomada/);
-    await waitFor(() =>
-      expect(db["vaccines"]![0]).toMatchObject({ status: "tomou", taken_on: iso() }),
-    );
-    expect(db["vaccines"]).toHaveLength(1);
-  }, 30000);
-
-  it("não tomou fica marcado e desmarca; outra vacina com dia passado entra como tomada", async () => {
-    await open("/vacinas?v=um");
-    await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
-    await tocar(`Não tomou: ${DTP}`);
-    await waitFor(() => expect(db["vaccines"]![0]).toMatchObject({ status: "nao" }));
-    await tocar(`Não tomou: ${DTP}`);
-    await waitFor(() => expect(db["vaccines"]).toHaveLength(0));
-
-    await tocar(/^Outra vacina/);
-    await tocar(/^Todas as outras/);
-    fireEvent.change(screen.getByLabelText("Não achou? Escreva o nome"), {
-      target: { value: "Raiva" },
-    });
-    await tocar("Ontem");
-    await tocar(/Salvar como tomada/);
-    await waitFor(() => expect(db["vaccines"]).toHaveLength(1));
-    expect(db["vaccines"]![0]).toMatchObject({
-      name: "Raiva",
-      status: "tomou",
-      taken_on: iso(-1),
-    });
-    await screen.findByText("Lia, 4 anos");
-  }, 30000);
-
-  it("gripe já tomada: valor e lugar entram pela Caderneta, e dá para apagar", async () => {
-    db["vaccines"] = [
-      {
-        id: "g1",
-        owner_id: "u1",
-        code: `gripe@${iso(-30)}`,
-        name: "Gripe",
-        dose: null,
-        status: "tomou",
-        taken_on: iso(-30),
-        due_on: null,
-        due_time: null,
-        place: null,
-        paid: null,
-        price: null,
-      },
-    ];
-    await open("/vacinas?v=um");
-    await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
-    await tocar(/^Próximas/);
-    const linha = `Dia, valor e lugar de Gripe de ${br(iso(-30))}`;
-    await tocar(linha);
-    await tocar("Sim");
-    fireEvent.change(screen.getByLabelText("Quanto pagou?"), { target: { value: "120,00" } });
-    fireEvent.change(screen.getByLabelText("Onde tomou"), { target: { value: "Clínica Sol" } });
-    await tocar("Salvar");
-    await waitFor(() =>
-      expect(db["vaccines"]![0]).toMatchObject({ paid: true, price: 120, place: "Clínica Sol" }),
-    );
-    await screen.findByText(/R\$\s?120,00 · Clínica Sol/);
-    await tocar(linha);
-    await tocar("Apagar");
-    await tocar("Apagar");
-    await waitFor(() => expect(db["vaccines"]).toHaveLength(0));
-  }, 30000);
-});
 
 describe("Vacinas — Caderneta em matriz", () => {
   const cel = (name: string) => screen.getByRole("button", { name });
   const DTP2 = "DTP, 2º reforço: sugerida agora";
   const FA2 = "Febre amarela, Reforço: sugerida agora";
   const abrir = async () => {
-    await open("/vacinas");
+    await open("/vacinas?v=caderneta");
     await screen.findByText("Lia, 4 anos", {}, { timeout: 5000 });
   };
   /** Segura pelo tempo pedido (o relógio de verdade levaria 2 segundos). */
@@ -324,7 +214,7 @@ describe("Vacinas — Caderneta em matriz", () => {
         taken_on: null,
       }),
     );
-    await screen.findByText(`Marcado: DTP para ${br(iso(1))}.`);
+    await screen.findByText(`Marcado: DTP para ${br(iso(1))}. Está na Agenda.`);
   }, 30000);
 
   it("não tomou pelo detalhe; a sugestão escolhe todas; gripe pede o dia", async () => {
@@ -344,5 +234,139 @@ describe("Vacinas — Caderneta em matriz", () => {
     await waitFor(() => expect(db["vaccines"]!.length).toBeGreaterThan(3));
     expect(db["vaccines"]!.every((x) => x["status"] === "tomou")).toBe(true);
     expect(db["vaccines"]!.some((x) => x["code"] === `gripe@${iso()}`)).toBe(true);
+  }, 30000);
+
+  it("filtro por idade: várias de uma vez, e registra a página inteira", async () => {
+    await abrir();
+    // Outra vacina vem logo depois da sugestão.
+    const sug = screen.getByRole("region", { name: "Sugestão" });
+    const outra = botao(/^Outra vacina/);
+    const filtro = botao(/^Filtrar por idade/);
+    expect(sug.compareDocumentPosition(outra) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(outra.compareDocumentPosition(filtro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(filtro);
+    await tocar("4 meses");
+    const linhas = () => screen.getAllByRole("button", { name: /: para que serve$/ }).length;
+    expect(linhas()).toBe(4);
+    await tocar("Ao nascer");
+    expect(linhas()).toBe(6);
+    await tocar("Ao nascer");
+    await tocar("Escolher as 4 da tabela");
+    await tocar("Já tomou");
+    await tocar("Salvar as 4");
+    await waitFor(() => expect(db["vaccines"]).toHaveLength(4));
+    expect(db["vaccines"]!.map((x) => x["code"]).sort()).toEqual([
+      "penta-2",
+      "pneumo-2",
+      "rota-2",
+      "vip-2",
+    ]);
+    expect(await screen.findByRole("button", { name: /^Filtrar por idade/ })).toBeTruthy();
+  }, 30000);
+});
+
+describe("Vacinas — pública ou privada", () => {
+  it("troca a caderneta, guarda a escolha e registra a dose da clínica", async () => {
+    localStorage.removeItem("cuidar:vac-cal");
+    await open("/vacinas?v=caderneta");
+    const priv = await screen.findByRole("button", { name: /^Privada/ }, { timeout: 5000 });
+    expect(screen.getByRole("button", { name: /^Pública/ }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(screen.queryByRole("button", { name: /^Meningocócica B/ })).toBeNull();
+    fireEvent.click(priv);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: /^Meningocócica B/ }))[0] as HTMLElement,
+    );
+    expect(screen.getByRole("link", { name: "Calendário da SBIm" })).toBeTruthy();
+    cleanup();
+    await open("/vacinas?v=caderneta");
+    await waitFor(
+      () =>
+        expect(screen.getByRole("button", { name: /^Privada/ }).getAttribute("aria-pressed")).toBe(
+          "true",
+        ),
+      { timeout: 5000 },
+    );
+    localStorage.removeItem("cuidar:vac-cal");
+  }, 30000);
+});
+
+describe("Vacinas — Agenda", () => {
+  const marcada = (id: string, code: string, name: string, dias: number) => ({
+    id,
+    owner_id: "u1",
+    code,
+    name,
+    dose: null,
+    status: "marcada",
+    taken_on: null,
+    due_on: iso(dias),
+    due_time: null,
+    place: "Posto",
+    paid: null,
+    price: null,
+  });
+
+  it("agenda com dia e local; o dia que não passou fica na lista", async () => {
+    await open("/vacinas");
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Agendar vacina/ }, { timeout: 5000 }),
+    );
+    await tocar(/^Todas as outras/);
+    fireEvent.change(screen.getByLabelText("Não achou? Escreva o nome"), {
+      target: { value: "Raiva" },
+    });
+    await tocar("Amanhã");
+    fireEvent.change(screen.getByLabelText("Local (se quiser)"), { target: { value: "Clínica" } });
+    await tocar("Marcar");
+    await waitFor(() =>
+      expect(db["vaccines"]![0]).toMatchObject({
+        name: "Raiva",
+        status: "marcada",
+        due_on: iso(1),
+        place: "Clínica",
+      }),
+    );
+    await screen.findByText("1 dia marcado");
+    expect(screen.queryByText("Não respondidas")).toBeNull();
+  }, 30000);
+
+  it("passou o dia: Não respondidas; respondeu, sai da Agenda e vai para o Histórico", async () => {
+    db["vaccines"] = [
+      marcada("a", "dtp-r2", "DTP", -3),
+      marcada("b", "gripe@marcada", "Gripe", -1),
+      marcada("c", "hpv", "HPV", 5),
+      { ...marcada("d", "gripe@nao", "Gripe", -200), status: "nao" },
+    ];
+    await open("/vacinas");
+    await screen.findByText("Não respondidas", {}, { timeout: 5000 });
+    expect(screen.getByText("1 dia marcado")).toBeTruthy();
+    // A mais antiga já vem aberta.
+    await tocar(/^Já tomou$/);
+    await tocar(/Salvar como tomada/);
+    await waitFor(() =>
+      expect(db["vaccines"]!.find((x) => x["id"] === "a")).toMatchObject({
+        status: "tomou",
+        taken_on: iso(-3),
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText("DTP")).toBeNull());
+    if (!screen.queryByRole("button", { name: /^Não tomou$/ })) await tocar(/Gripe/);
+    await tocar(/^Não tomou$/);
+    // "Não tomou" da gripe é um só: o velho sai.
+    await waitFor(() => expect(db["vaccines"]).toHaveLength(3));
+    expect(db["vaccines"]!.find((x) => x["id"] === "b")).toMatchObject({
+      code: "gripe@nao",
+      status: "nao",
+      due_on: iso(-1),
+    });
+    await waitFor(() => expect(screen.queryByText("Não respondidas")).toBeNull());
+    cleanup();
+
+    await open("/vacinas?v=historico");
+    await screen.findByText("1 dose tomada", {}, { timeout: 5000 });
+    await tocar(/^Não tomou/);
+    expect(screen.getByText(`Estava marcada para ${br(iso(-1))}`)).toBeTruthy();
   }, 30000);
 });

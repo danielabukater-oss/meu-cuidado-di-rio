@@ -33,7 +33,7 @@ export type Dose = {
   /** Idade recomendada, em meses. */
   at: number;
   /** Idade em meses a partir da qual a rotina do SUS não aplica mais (conversar no posto). */
-  until?: number;
+  until?: number | undefined;
   note?: string;
   /** Entra no "Tomou todas"? Não: doses novas ou de campanha, que muita gente não tomou. */
   bulk?: false;
@@ -334,6 +334,188 @@ export const ADULT: Dose[] = [
   },
 ];
 
+/** Qual caderneta: a do SUS ou a das clínicas particulares. */
+export type Cal = "sus" | "privada";
+
+// Calendário das clínicas. Fonte: calendários de vacinação SBIm 2026/2027 (criança, adolescente,
+// adulto e idoso, 20/07/2026). Idades que a SBIm dá só na tabela foram conferidas com o calendário
+// da SBP 2026/2027 (Documento Científico 56, 28/07/2026).
+// O código da dose é o MESMO do SUS quando é a mesma proteção: anotou numa caderneta, vale na outra.
+export const PRIVATE_DATE = "2026/2027, julho de 2026";
+export const PRIVATE_URL =
+  "https://sbim.org.br/images/livreto-Calend-SBIm-2026-27-260720.pdf_2026-07-22.pdf";
+
+const sus = (code: string, patch: Partial<Dose> = {}): Dose => {
+  const d = CHILD.find((x) => x.code === code);
+  if (!d) throw new Error(`Dose fora do calendário: ${code}`);
+  return { ...d, ...patch };
+};
+const HEXA = "A hexa da clínica vale por penta e pólio juntas: escolha as duas.";
+const PNEUMO = "Pneumonia, meningite e otite";
+const ACWY = "Meningocócica ACWY ou C";
+const MENB = { name: "Meningocócica B", against: "Meningite B", bulk: false } as const;
+
+export const PRIVATE_CHILD: Dose[] = [
+  sus("bcg"),
+  sus("hepb-0"),
+  {
+    code: "vsr",
+    name: "VSR (nirsevimabe)",
+    dose: "Dose única",
+    against: "Bronquiolite",
+    at: 0,
+    until: 12,
+    bulk: false,
+    note: "Se a mãe tomou a vacina na gestação, pergunte ao pediatra.",
+  },
+  sus("penta-1", { note: HEXA }),
+  sus("vip-1"),
+  sus("rota-1"),
+  sus("pneumo-1"),
+  sus("menc-1", { name: ACWY, against: "Meningites A, C, W e Y" }),
+  { ...MENB, code: "menb-1", dose: "1ª dose", at: 3 },
+  sus("penta-2", { note: HEXA }),
+  sus("vip-2"),
+  sus("rota-2"),
+  sus("pneumo-2"),
+  sus("menc-2", { name: ACWY, against: "Meningites A, C, W e Y" }),
+  { ...MENB, code: "menb-2", dose: "2ª dose", at: 5 },
+  sus("penta-3", { note: HEXA }),
+  sus("vip-3"),
+  {
+    code: "rota-3",
+    name: "Rotavírus",
+    dose: "3ª dose",
+    against: "Diarreia grave",
+    at: 6,
+    until: 24,
+    bulk: false,
+    note: "Só com a vacina pentavalente (RV5).",
+  },
+  { code: "pneumo-3", name: "Pneumocócica", dose: "3ª dose", against: PNEUMO, at: 6, until: 5 * Y },
+  sus("gripe-1", { until: 9 * Y }),
+  sus("covid-1"),
+  sus("gripe-2", { until: 9 * Y }),
+  sus("covid-2"),
+  sus("fa-1"),
+  sus("covid-3"),
+  sus("scr-1"),
+  sus("var-1", { at: 12, until: undefined }),
+  sus("pneumo-r"),
+  sus("acwy-1", { name: ACWY }),
+  { ...MENB, code: "menb-r", dose: "Reforço", at: 12 },
+  sus("hepa", { dose: "1ª dose", at: 12, until: undefined }),
+  sus("vip-r1"),
+  sus("dtp-r1", { name: "DTPa" }),
+  {
+    code: "hib-r",
+    name: "Hib",
+    dose: "Reforço",
+    against: "Meningite por Hib",
+    at: 15,
+    until: 5 * Y,
+    bulk: false,
+    note: "Vem junto na penta da clínica.",
+  },
+  sus("scr-2"),
+  sus("var-2", { at: 15, until: undefined, note: "3 meses depois da 1ª." }),
+  { code: "hepa-2", name: "Hepatite A", dose: "2ª dose", against: "Hepatite A", at: 18 },
+  sus("vip-r2", { until: 7 * Y }),
+  sus("dtp-r2", { name: "DTPa" }),
+  sus("fa-2"),
+  sus("dengue-1", { at: 4 * Y, until: undefined, bulk: false }),
+  sus("dengue-2", { at: 4 * Y + 3, until: undefined, bulk: false }),
+  {
+    code: "acwy-5",
+    name: "Meningocócica ACWY",
+    dose: "Reforço dos 5 anos",
+    against: "Meningites A, C, W e Y",
+    at: 5 * Y,
+    until: 11 * Y,
+    bulk: false,
+  },
+  sus("hpv", { dose: "1ª dose", until: undefined, note: "Na clínica é a HPV9, em 2 doses." }),
+  {
+    code: "hpv-2",
+    name: "HPV",
+    dose: "2ª dose",
+    against: "Câncer de colo do útero e outros",
+    at: 9 * Y + 6,
+    note: "6 meses depois da 1ª.",
+  },
+  sus("acwy-2", { until: undefined }),
+];
+
+const ADULT_HPV = { name: "HPV", against: "Câncer de colo do útero e outros", until: 46 * Y };
+const NOT_IF = "Quem já teve a doença ou já tomou não precisa.";
+/** Só a rotina: as que dependem da situação (meningites, viagem, risco) ficam em "Outra vacina". */
+export const PRIVATE_ADULT: Dose[] = [
+  ...ADULT.map((d) => (d.code === "scr-2" ? { ...d, until: 60 * Y } : d)).map((d) =>
+    d.code === "fa-1" ? { ...d, dose: "1ª dose", note: "A SBIm indica outra 10 anos depois." } : d,
+  ),
+  ...["1ª dose", "2ª dose"].flatMap((dose, i): Dose[] => [
+    {
+      code: i ? "hepa-2" : "hepa",
+      name: "Hepatite A",
+      dose,
+      against: "Hepatite A",
+      at: 20 * Y,
+      until: 60 * Y,
+      note: NOT_IF,
+    },
+    {
+      code: `var-${i + 1}`,
+      name: "Catapora (varicela)",
+      dose,
+      against: "Catapora",
+      at: 20 * Y,
+      until: 60 * Y,
+      note: NOT_IF,
+    },
+    {
+      code: `dengue-${i + 1}`,
+      name: "Dengue",
+      dose,
+      against: "Dengue",
+      at: 20 * Y,
+      until: 60 * Y,
+    },
+  ]),
+  { ...ADULT_HPV, code: "hpv", dose: "1ª dose", at: 20 * Y },
+  { ...ADULT_HPV, code: "hpv-2", dose: "2ª dose", at: 20 * Y },
+  { ...ADULT_HPV, code: "hpv-3", dose: "3ª dose", at: 20 * Y },
+  {
+    code: "zoster-1",
+    name: "Herpes-zóster",
+    dose: "1ª dose",
+    against: "Cobreiro (herpes-zóster)",
+    at: 50 * Y,
+  },
+  {
+    code: "zoster-2",
+    name: "Herpes-zóster",
+    dose: "2ª dose",
+    against: "Cobreiro (herpes-zóster)",
+    at: 50 * Y,
+    note: "2 meses depois da 1ª.",
+  },
+  {
+    code: "pneumo-a",
+    name: "Pneumocócica 20",
+    dose: "Dose única",
+    against: "Pneumonia e meningite",
+    at: 50 * Y,
+  },
+  {
+    code: "vsr-a",
+    name: "VSR (bronquiolite)",
+    dose: "Dose única",
+    against: "Vírus que causa pneumonia e bronquiolite",
+    at: 70 * Y,
+    note: "Dos 18 aos 69 anos, só quem tem mais risco: pergunte ao médico.",
+  },
+];
+
 /** Repete: a próxima conta da última que tomou. */
 export type Repeat = {
   base: string;
@@ -377,6 +559,20 @@ export const REPEATS: Repeat[] = [
     everyText: "a cada 10 anos",
   },
 ];
+
+/** Na clínica: gripe para todas as idades e dTpa a partir dos 9 anos. */
+export const PRIVATE_REPEATS: Repeat[] = REPEATS.map((r) =>
+  r.base === "gripe"
+    ? { ...r, ages: [[19, 200 * Y]] }
+    : r.base === "dt"
+      ? {
+          ...r,
+          name: "dTpa (ou dT)",
+          against: "Tétano, difteria e coqueluche",
+          ages: [[9 * Y, 200 * Y]],
+        }
+      : r,
+);
 
 /**
  * Fora da lista da idade: as que se repetem e as de clínica, campanha, viagem ou gestação.
@@ -465,11 +661,12 @@ function stateOf(d: Dose, age: number, row: VaccineRow | undefined): State {
 }
 
 /** Caderneta de uma pessoa: doses por idade + as que se repetem. */
-export function schedule(birth: string, rows: VaccineRow[], today: string) {
+export function schedule(birth: string, rows: VaccineRow[], today: string, cal: Cal = "sus") {
+  const priv = cal === "privada";
   const age = ageMonths(birth, today);
   const byCode = new Map(rows.filter((r) => r.code).map((r) => [r.code as string, r]));
   const groups: Group[] = [];
-  for (const d of age < 20 * Y ? CHILD : ADULT) {
+  for (const d of age < 20 * Y ? (priv ? PRIVATE_CHILD : CHILD) : priv ? PRIVATE_ADULT : ADULT) {
     const row = byCode.get(d.code);
     const state = stateOf(d, age, row);
     // Adulto: dose que já não é da idade dele não vira pendência.
@@ -480,7 +677,7 @@ export function schedule(birth: string, rows: VaccineRow[], today: string) {
     else groups.push({ at: d.at, title: ageTitle(d.at), items: [item] });
   }
   const repeats: RepeatItem[] = [];
-  for (const r of REPEATS) {
+  for (const r of priv ? PRIVATE_REPEATS : REPEATS) {
     const start = r.ages.find(([, b]) => age < b);
     if (!start) continue;
     if (age < start[0] - 12) continue;
@@ -551,12 +748,13 @@ export function optionGroups(
   birth: string | null,
   rows: VaccineRow[],
   today: string,
+  cal: Cal = "sus",
 ): OptionGroup[] {
   const now: Option[] = [];
   const next: Option[] = [];
   const old: Option[] = [];
   if (birth) {
-    const { groups, repeats } = schedule(birth, rows, today);
+    const { groups, repeats } = schedule(birth, rows, today, cal);
     for (const i of groups.flatMap((g) => g.items)) {
       if (i.state === "tomou") continue;
       const list = i.state === "proxima" ? next : i.state === "antes" ? old : now;
@@ -605,6 +803,26 @@ export function optionGroups(
     { key: "antes", title: "De quando era menor", options: old },
     { key: "outras", title: "Todas as outras", options: others },
   ].filter((g) => g.options.length);
+}
+
+/** Para a voz: as do SUS e, na caderneta privada, também as doses que só ela tem. */
+export function voiceOptions(
+  birth: string | null,
+  rows: VaccineRow[],
+  today: string,
+  cal: Cal,
+): Option[] {
+  const all = optionGroups(birth, rows, today).flatMap((g) => g.options);
+  if (cal === "sus") return all;
+  const known = new Set([
+    ...all.map((o) => o.code),
+    ...rows.filter((r) => r.status === "tomou").map((r) => r.code),
+  ]);
+  const extra = optionGroups(birth, rows, today, cal)
+    .flatMap((g) => g.options)
+    .filter((o) => o.code && !known.has(o.code));
+  const names = new Set(extra.map((o) => o.name));
+  return [...all.filter((o) => o.code || o.base || !names.has(o.name)), ...extra];
 }
 
 /** Código da linha: dose do calendário tem um só; as que se repetem, um por dia. */

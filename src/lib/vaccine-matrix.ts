@@ -38,6 +38,9 @@ const shortName = (name: string) =>
     .replace(/^Poliomielite/, "Pólio");
 const ageShort = (at: number) => (at < 24 ? `${at} m` : `${Math.floor(at / 12)} a`);
 
+/** Adulto: a dose que falta vale hoje, mesmo que a idade dela tenha chegado há anos. */
+export const ADULT_AT = 240;
+
 /** Idade do calendário mais perto de hoje, sem passar. */
 export const nowAt = (groups: Group[], age: number): number =>
   Math.max(-1, ...groups.map((g) => g.at).filter((at) => at <= age));
@@ -47,7 +50,7 @@ function cellOf(item: Item, at: number): Cell {
   if (item.state === "tomou") return { item, kind: "tomou", text: "✓" };
   if (due) return { item, kind: "marcada", text: `${due.slice(8)}/${due.slice(5, 7)}` };
   if (item.state === "proxima") return { item, kind: "proxima", text: ageShort(item.at) };
-  if (item.state === "nao" || (item.state === "falta" && item.at === at))
+  if (item.state === "nao" || (item.state === "falta" && (item.at === at || item.at >= ADULT_AT)))
     return { item, kind: "agora", text: item.state === "nao" ? "Falta" : "Agora" };
   return { item, kind: "sem", text: "?" };
 }
@@ -67,6 +70,18 @@ export function matrix(groups: Group[], age: number): { cols: number[]; rows: Ma
   const rows = [...m.values()];
   const cols = COLS.map((_, c) => c).filter((c) => rows.some((r) => r.cells[c]));
   return { cols, rows };
+}
+
+/** Só as doses das idades escolhidas; vazio = todas. */
+export function onlyAges(
+  m: { cols: number[]; rows: MatrixRow[] },
+  ages: number[],
+): { cols: number[]; rows: MatrixRow[] } {
+  if (!ages.length) return m;
+  const rows = m.rows
+    .map((r) => ({ ...r, cells: r.cells.map((c) => (c && ages.includes(c.item.at) ? c : null)) }))
+    .filter((r) => r.cells.some(Boolean));
+  return { cols: m.cols.filter((c) => rows.some((r) => r.cells[c])), rows };
 }
 
 export const optionOf = (i: Item): Option => ({

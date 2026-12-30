@@ -128,13 +128,16 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Calendário do SUS em `src/lib/vaccines.ts` (idades em meses, com fonte e data no topo). Só mudar conferindo a Instrução Normativa mais nova do Ministério da Saúde, e atualizar `CALENDAR_DATE` e o teste das idades.
 - O app não manda vacinar nem calcula dose de resgate: o que a rotina não aplica mais aparece em "De quando era menor", com a orientação de perguntar no posto.
-- Abas (29/12/2026, a pedido): Caderneta (matriz), Registro 1 a 1 (`v=um`, um cartão por vacina e por idade) e Histórico. Não recriar Agendar e Registrar separados.
+- Abas (29/12/2026, a pedido): Agenda (`v=agendar`, primeira), Caderneta e registro (matriz, `v=caderneta`) e Histórico. Não recriar Registrar nem Registro 1 a 1.
+- Agenda: só as marcadas. Passou do dia sem resposta = "Não respondidas" (amarelo). Respondeu (Já tomou ou Não tomou) = sai da Agenda e vai para o Histórico; "Não tomou" guarda em `due_on` o dia que estava marcado.
+- Caderneta: Sugestão (amarelo), Outra vacina, Filtrar por idade (várias; esconde as que se repetem), as que se repetem, a tabela.
+- Pública ou privada (29/12/2026, a pedido): `CalPicker` no topo da Caderneta troca entre SUS e SBIm (`Cal`, `PRIVATE_CHILD`, `PRIVATE_ADULT` e `PRIVATE_REPEATS` em `vaccines.ts`). Escolha por pessoa, só no celular (`vaccine-cal.ts`). Mesma proteção = mesmo código, então o que foi anotado vale nas duas. Relatório compara sempre com o SUS. Só mudar idades conferindo o calendário novo da SBIm.
 - Matriz (`src/lib/vaccine-matrix.ts`, `src/components/vaccine-matrix.tsx`): linha = vacina, coluna = dose. Tocar escolhe uma ou várias; "Já tomou" ou "Vai tomar" registra juntas, com dia e local iguais para todas e, uma a uma, o que for diferente (valor é sempre por vacina). Segurar 2 segundos (`useHold`), ou tocar numa já tomada, abre o detalhe daquela dose. Quem não consegue segurar chega ao mesmo detalhe pelo nome da vacina.
 - Sugestão = da idade mais perto de hoje sem anotação, "não tomou" que ainda dá, e gripe/covid-19/dT vencidas. Idade anterior sem anotação é "?", nunca sugestão.
 - "Outra vacina" (`VacinaForm`): o dia decide. Futuro = `marcada` (`due_on`/`due_time`); passado ou "Já tomou" = `tomou`. As opções vêm de `optionGroups`.
-- `v=agendar` e `v=registrar` abrem a Caderneta; servem à voz para saber se "sexta" é a próxima ou a que passou.
+- `v=agendar` é a Agenda e `v=registrar` a Caderneta: a voz sabe se "sexta" é a próxima ou a que passou.
 - Vacina marcada aparece no Início; quando a parte está ligada, fica no rodapé depois de Consultas.
-- Toda dose tomada (inclusive gripe, covid-19 e dT) mostra na Caderneta uma linha para pôr ou corrigir dia, valor e lugar, e apagar (`DoseLine`). Tudo opcional.
+- Dia, valor e lugar de cada dose tomada: detalhe na matriz ou Histórico. Tudo opcional. Gripe, covid-19 e dT mais antigas que a última: só no Histórico.
 - Valor pago (`paid`, `price`): "Pagou?" em todo jeito de registrar dose tomada (`paid-field.tsx`, `src/lib/paid.ts`).
 - Rede de Apoio não é parte ligável: fica só no Perfil. `/familia` continua existindo para links antigos e voz.
 - Limite de 5 pessoas (titular + 4): `MAX_EXTRA_PEOPLE` e a função `people_limit` do banco andam juntos.
