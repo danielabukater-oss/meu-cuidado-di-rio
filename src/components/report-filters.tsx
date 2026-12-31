@@ -150,6 +150,42 @@ export function PeriodFold({
   );
 }
 
+/** Relatórios → "Escolher datas": De e Até à vista, sem caixa para abrir nem botão para confirmar. */
+export function ReportDates({
+  from,
+  to,
+  today,
+  onChange,
+}: {
+  from: string;
+  to: string;
+  today: string;
+  onChange: (r: { from: string; to: string }) => void;
+}) {
+  return (
+    <div role="group" aria-label="Datas do relatório" className="space-y-2">
+      <EasyDate
+        id="rel-de"
+        label="De"
+        compact
+        side="past"
+        max={today}
+        value={from}
+        onChange={(d) => d && d <= today && onChange({ from: d, to: d > to ? d : to })}
+      />
+      <EasyDate
+        id="rel-ate"
+        label="Até"
+        compact
+        side="past"
+        max={today}
+        value={to}
+        onChange={(d) => d && d <= today && onChange({ from: d < from ? d : from, to: d })}
+      />
+    </div>
+  );
+}
+
 /**
  * Escolha de um ou vários itens (ex.: remédios, situação). Cada toque escolhe e fecha a
  * caixa; tocar na caixa abre de novo para escolher mais.

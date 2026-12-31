@@ -61,6 +61,7 @@ describe("navegação em 2 níveis", () => {
   it("relatórios: período padrão 30 dias; 7, 30 ou outro", () => {
     expect(reportPeriod({})).toBe(30);
     expect(reportPeriod({ d: 7 })).toBe(7);
+    expect(reportPeriod({ d: 15 })).toBe(15);
     expect(reportPeriod({ d: 0 })).toBe(0);
     expect(reportPeriod({ d: 45 })).toBe(30);
   });

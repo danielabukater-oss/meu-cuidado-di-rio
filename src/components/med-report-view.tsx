@@ -34,12 +34,12 @@ import {
 import { MIME, downloadBytes, sharePending, shareToWhatsApp } from "@/lib/share-file";
 
 /** Relatório de remédios (filtros, resumo, cartões por dia e PDF/Excel/WhatsApp). */
-export function MedReportView({ period }: { period?: number | undefined } = {}) {
+export function MedReportView({ range }: { range?: { from: string; to: string } } = {}) {
   const now = useNow();
   const today = dayKey(now);
   const [f, setF] = useState<Filters>({
-    from: addDays(today, -((period ?? 30) - 1)),
-    to: today,
+    from: range?.from ?? addDays(today, -29),
+    to: range?.to ?? today,
     medIds: [],
     states: [],
   });
@@ -167,7 +167,7 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
           set={setF}
           meds={rows.map((r) => ({ id: r.id, name: r.name }))}
           today={today}
-          noPeriod={!!period}
+          noPeriod={!!range}
         />
       </More>
       <DataState

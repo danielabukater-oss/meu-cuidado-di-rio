@@ -49,12 +49,12 @@ const KINDS: VitalKind[] = [
   "sono",
 ];
 
-export function SymptomReportView({ period }: { period?: number | undefined } = {}) {
+export function SymptomReportView({ range }: { range?: { from: string; to: string } } = {}) {
   const now = useMemo(() => new Date(), []);
   const today = dayKey(now);
   const [f, setF] = useState<SymFilters>({
-    from: addDays(today, -((period ?? 30) - 1)),
-    to: today,
+    from: range?.from ?? addDays(today, -29),
+    to: range?.to ?? today,
     symptoms: [],
     regions: [],
     factors: [],
@@ -113,7 +113,7 @@ export function SymptomReportView({ period }: { period?: number | undefined } = 
   const o = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
   const filters = (
     <More title="Filtrar" sub={n ? "Filtro ligado" : "Mostrando tudo"}>
-      {period ? null : (
+      {range ? null : (
         <PeriodFold
           from={f.from}
           to={f.to}

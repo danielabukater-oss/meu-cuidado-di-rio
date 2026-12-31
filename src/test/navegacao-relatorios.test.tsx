@@ -201,24 +201,40 @@ describe("Navegação simples", () => {
 });
 
 describe("Relatórios", () => {
-  it("3 níveis: Relatórios → tipo → período (7, 30 ou outro)", async () => {
+  it("3 níveis: Relatórios → tipo → período (7, 15, 30, 90 ou datas)", async () => {
     await open("/relatorios?p=remedios");
     await screen.findByRole("button", { name: /Compartilhar pelo WhatsApp/ }, { timeout: 5000 });
     expect(screen.getByRole("link", { name: "Remédios", current: "page" })).toBeTruthy();
     const periodo = await level2("Período do relatório");
-    expect(texts(periodo)).toEqual(["7 dias", "30 dias", "90 dias", "Outras datas"]);
+    expect(texts(periodo)).toEqual(["7 dias", "15 dias", "30 dias", "90 dias", "Escolher datas"]);
     expect(within(periodo).getByRole("link", { current: "page" }).textContent).toBe("30 dias");
     // Período escolhido na aba: sem a caixa Período repetida embaixo.
     expect(screen.queryByRole("button", { name: /^Período/ })).toBeNull();
     cleanup();
 
-    // Outro período: aparece a caixa para escolher as datas.
+    // Escolher datas: De e Até já aparecem, sem caixa para abrir.
     await open("/relatorios?p=remedios&d=0");
-    const caixa = await screen.findByRole("button", { name: /^Período/ }, { timeout: 5000 });
+    const datas = await screen.findByRole(
+      "group",
+      { name: "Datas do relatório" },
+      { timeout: 5000 },
+    );
+    await screen.findByRole("button", { name: /Compartilhar pelo WhatsApp/ }, { timeout: 5000 });
+    const campo = (l: string) => within(datas).getByLabelText(l, { selector: "input" });
     await act(async () => {
-      fireEvent.click(caixa);
+      fireEvent.change(campo("De"), { target: { value: "01/02/2026" } });
     });
-    expect(screen.getByRole("group", { name: "Período" })).toBeTruthy();
+    await act(async () => {
+      fireEvent.change(campo("Até"), { target: { value: "10/02/2026" } });
+    });
+    expect(await screen.findByText("01/02/2026 a 10/02/2026")).toBeTruthy();
+    // Trocar o tipo não perde as datas.
+    const outros = await level2("Partes de Relatórios");
+    await act(async () => {
+      fireEvent.click(within(outros).getByRole("link", { name: "Consultas" }));
+    });
+    await screen.findByText("Relatório de consultas", {}, { timeout: 5000 });
+    expect((campo("De") as HTMLInputElement).value).toBe("01/02/2026");
     cleanup();
 
     // Trocar o tipo mantém o período escolhido.

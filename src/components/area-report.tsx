@@ -54,12 +54,18 @@ import { MIME, downloadBytes, sharePending, shareToWhatsApp } from "@/lib/share-
  * Relatório de uma parte do app: período (7 a 90 dias ou datas escolhidas), resumo,
  * gráficos e os botões de enviar ao médico, WhatsApp, PDF e Excel.
  */
-export function AreaReport({ area, period }: { area: AreaKey; period?: number | undefined }) {
+export function AreaReport({
+  area,
+  range,
+}: {
+  area: AreaKey;
+  range?: { from: string; to: string };
+}) {
   const today = dayKey(new Date());
-  const [from, setFrom] = useState(addDays(today, -((period ?? 30) - 1)));
-  const [to, setTo] = useState(today);
+  const [from, setFrom] = useState(range?.from ?? addDays(today, -29));
+  const [to, setTo] = useState(range?.to ?? today);
   const picker =
-    area !== "familia" && !period ? (
+    area !== "familia" && !range ? (
       <PeriodFold
         from={from}
         to={to}

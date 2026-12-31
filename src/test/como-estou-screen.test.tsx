@@ -525,7 +525,7 @@ describe("Como estou — histórico dia a dia", () => {
     expect(dia.textContent).not.toMatch(/00:10|Anotado no app|Avaliação do app/);
     expect(within(dia).getAllByRole("button", { name: "Apagar" })).toHaveLength(2);
     await click(within(linhas()[1]!).getByRole("button", { name: "Apagar" }));
-    await click(within(linhas()[1]!).getByRole("button", { name: /^Sim/ }));
+    await click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Apagar" }));
     await waitFor(() => expect(db["symptom_logs"]).toHaveLength(0));
   }, 30000);
 });

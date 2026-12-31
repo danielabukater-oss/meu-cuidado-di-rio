@@ -272,13 +272,14 @@ export function reportType(search: Record<string, unknown>): ReportType {
 /** Nível 3 dos Relatórios: período. 0 = outro período (escolher as datas). */
 export const REPORT_PERIODS = [
   { d: 7, label: "7 dias" },
+  { d: 15, label: "15 dias" },
   { d: 30, label: "30 dias" },
   { d: 90, label: "90 dias" },
-  { d: 0, label: "Outras datas" },
+  { d: 0, label: "Escolher datas" },
 ] as const;
 
 /** Período pedido (padrão 30 dias). */
-export function reportPeriod(search: Record<string, unknown>): 7 | 30 | 90 | 0 {
+export function reportPeriod(search: Record<string, unknown>): 7 | 15 | 30 | 90 | 0 {
   const d = search["d"];
-  return d === 7 || d === 90 || d === 0 ? d : 30;
+  return d === 7 || d === 15 || d === 90 || d === 0 ? d : 30;
 }

@@ -163,6 +163,10 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Perfil → App e conta → Apagar anotações (`src/lib/my-records.ts`) precisa listar toda tabela com dados da pessoa. Tabela nova: acrescentar em `REC_KINDS` (há teste que confere). Tomadas de remédio não têm pessoa: valem as dos remédios da pessoa escolhida.
 - Texto comprido não pode alargar a tela (o celular "dá zoom"): conferir `scrollWidth` em 320, 360 e 390 depois de escolher várias opções.
 
+## Período dos relatórios (31/12/2026, a pedido)
+
+- Todos têm 7, 15, 30, 90 dias e "Escolher datas" (`REPORT_PERIODS` em `src/lib/nav.ts`). As datas ficam em `relatorios.tsx`: trocar o tipo não perde a escolha. Relatório novo recebe `range` pronto.
+
 ## Relatório de vacinas
 
 - É para o médico: caderneta inteira até hoje, com "Tomou", "Não tomou" e "Sem anotação". Sem anotação nunca vira "não tomou". O período vale só para as doses do período e os valores.
