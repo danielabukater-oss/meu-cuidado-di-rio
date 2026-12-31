@@ -7,7 +7,7 @@ O Cuidar+ não usa mais o Lovable (saiu em 22/12/2026).
 | Código              | este repositório, branch `main`                                        |
 | Site e app          | GitHub Pages: https://danielabukater-oss.github.io/meu-cuidado-di-rio/ |
 | Banco e login       | Supabase, projeto `cuidar-mais` (`anynxwhodfdmvhiwsdgy`, São Paulo)    |
-| Funções de servidor | Supabase Edge Function `cuidar` (`supabase/functions/cuidar`)          |
+| Funções de servidor | Supabase Edge Functions `cuidar` e `avisos` (`supabase/functions/`)    |
 
 ## Caminho obrigatório
 
@@ -167,6 +167,13 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Consultas, vacinas e exercício marcados (29/12/2026); no cadastro de remédio não, a pedido. Ao marcar consulta (ou mudar dia/hora), a tela seguinte oferece `CalendarButton` (`src/components/calendar-button.tsx`, regras em `src/lib/appt-alert.ts`).
 - Decisão do Daniel: nunca baixar arquivo. iPhone abre o Calendário pelo link da função `cuidar` (avisos 1 dia e 2 horas antes). Android e computador abrem o Google Agenda preenchido; o link não leva o horário do aviso (o Samsung mostra a consulta se o calendário dele estiver ligado à conta Google). O navegador não consegue pôr alarme no app Relógio.
 - O app não apaga nem muda o que já está no calendário: sempre avisar a pessoa.
+
+## Avisos no celular com o app fechado (31/12/2026, a pedido)
+
+- Perfil → Avisos no celular (`push-alerts.tsx`, `src/lib/push-client.ts`): cada celular liga o seu. Consulta (véspera e 2 h antes), vacina (véspera, dia, sem resposta) e remédio acabando. A hora do remédio ainda não avisa por aqui: vale o alarme do calendário.
+- Regras e textos em `src/lib/push-due.ts`. A tela bloqueada nunca mostra nome de remédio, médico, vacina ou pessoa.
+- Função `avisos` (`supabase/functions/avisos`), separada da `cuidar`, "Verify JWT" desligado; o banco chama a cada 15 minutos (`cuidar-avisos`). `push_config`, `push_subs` e `push_sent` são só do servidor: sem acesso do app, por isso fora de `types.ts`. As chaves nascem no banco e nunca vão para o repositório; trocá-las desliga todos os celulares.
+- Quem mostra é `public/aviso-sw.js`. iPhone: só pelo ícone da tela inicial. Sair da conta chama `turnOff()`.
 
 ## Exames
 

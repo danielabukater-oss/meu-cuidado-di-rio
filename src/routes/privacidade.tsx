@@ -27,6 +27,12 @@ function Privacidade() {
           Se você escolher a cópia do Samsung Health, o arquivo é lido no próprio celular e não é
           enviado. Só as medições que você confirmar vão para o cadastro da pessoa escolhida.
         </p>
+        <h2 className="text-2xl font-bold">Avisos no celular</h2>
+        <p>
+          Se você permitir avisos, guardamos o endereço que o navegador dá para este celular. O
+          aviso passa cifrado pelo Google ou pela Apple e não leva nome de remédio, médico ou
+          pessoa.
+        </p>
         <h2 className="text-2xl font-bold">Quem vê</h2>
         <p>
           Só você e as pessoas da família que você autorizar. Não vendemos nem compartilhamos seus

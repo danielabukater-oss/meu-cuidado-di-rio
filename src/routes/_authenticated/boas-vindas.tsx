@@ -6,6 +6,7 @@ import { BigButton, ErrorBox, Field, Loading, Screen } from "@/components/big-ui
 import { EasyDate } from "@/components/easy-date";
 import { cleanPhone, NoSession, profileQuery, saveProfile } from "@/lib/profile";
 import { logEvent } from "@/lib/logger";
+import { turnOff } from "@/lib/push-client";
 import { supabase } from "@/integrations/supabase/client";
 import { ModsPicker } from "@/components/visible-mods";
 import { ALL_MODS, type ModId } from "@/lib/visible-mods";
@@ -133,7 +134,11 @@ function Welcome() {
               type="button"
               variant="outline"
               className="mt-3"
-              onClick={() => void supabase.auth.signOut().then(() => navigate({ to: "/entrar" }))}
+              onClick={() =>
+                void turnOff()
+                  .then(() => supabase.auth.signOut())
+                  .then(() => navigate({ to: "/entrar" }))
+              }
             >
               Entrar de novo
             </BigButton>

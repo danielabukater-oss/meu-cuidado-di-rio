@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Bell,
   ChevronDown,
   Contrast,
   HeartPulse,
@@ -23,9 +24,11 @@ import { InstallButton } from "@/components/install-button";
 import { MyRecords } from "@/components/my-records";
 import { PeopleMatrix } from "@/components/people-matrix";
 import { PersonEditor } from "@/components/person-editor";
+import { PushAlerts } from "@/components/push-alerts";
 import { UpdateButton } from "@/components/update-button";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteMyAccount } from "@/lib/account.functions";
+import { turnOff } from "@/lib/push-client";
 import { clearSaved } from "@/lib/query-cache";
 import { logEvent } from "@/lib/logger";
 import { setActivePerson } from "@/lib/person";
@@ -37,6 +40,7 @@ import { z } from "zod";
 // `quem` abre o cadastro único: "eu", o id de uma pessoa ou "nova".
 const LINHAS = {
   junto: [],
+  avisos: [],
   rede: ["sos", "familia"],
   leitura: [],
   celular: [],
@@ -162,6 +166,7 @@ function Perfil() {
   };
   const signOut = async () => {
     await logEvent("info", "Ação: saiu da conta");
+    await turnOff();
     await supabase.auth.signOut();
     setSharedAccount(null);
     setActivePerson(null);
@@ -174,6 +179,7 @@ function Perfil() {
     const r = await deleteMyAccount().catch(() => ({ ok: false }));
     setBusy(false);
     if (!r.ok) return fail();
+    await turnOff();
     await supabase.auth.signOut();
     setSharedAccount(null);
     setActivePerson(null);
@@ -238,6 +244,17 @@ function Perfil() {
         >
           <div className="p-3">
             <CareTogether />
+          </div>
+        </Grande>
+
+        <Grande
+          title="Avisos no celular"
+          icon={<Bell />}
+          color="bg-amber-100 text-amber-800"
+          {...abre("avisos")}
+        >
+          <div className="p-3">
+            <PushAlerts />
           </div>
         </Grande>
 
