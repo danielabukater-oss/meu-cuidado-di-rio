@@ -28,7 +28,7 @@ O Cuidar+ não usa mais o Lovable (saiu em 22/12/2026).
 - Não há servidor no site (`createServerFn` e rotas `/api` não funcionam): usar a função `cuidar`.
 - Tela nova: acrescentar o nome em `TELAS`, no `vite.config.ts`.
 - Banco: cada mudança é um arquivo novo em `supabase/migrations/`, aplicado no SQL Editor do Supabase.
-  Tabela nova precisa de RLS e de `grant` explícito. Depois, atualizar `src/integrations/supabase/types.ts`.
+  Tabela nova precisa de RLS e de `grant` explícito (também para `service_role`, se uma função de servidor for ler). Depois, atualizar `src/integrations/supabase/types.ts`.
 - Função `cuidar`: gerar com o comando no topo do arquivo e colar no painel do Supabase. "Verify JWT" desligado.
 - Confirmação de e-mail está desligada, então ter um e-mail não prova quem é a pessoa: o papel de
   administrador só é dado por SQL em `user_roles`, nunca automaticamente pelo e-mail.
@@ -177,7 +177,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Perfil → Celular e conta → Avisos no celular (`push-alerts.tsx`, `src/lib/push-client.ts`): cada celular liga o seu. Consulta (véspera e 2 h antes), vacina (véspera, dia, sem resposta) e remédio acabando. A hora do remédio ainda não avisa por aqui: vale o alarme do calendário.
 - Regras e textos em `src/lib/push-due.ts`. Quanto o aviso mostra é escolha por tipo (`PushLevel`: discreto, pessoa, completo) e por pessoa (`skip`), em cada celular; ligar agora começa no completo (pedido do Daniel, 31/12/2026). Sem escolha guardada = discreto. A prévia e o aviso de teste usam a mesma regra (`sampleDue`). O texto é um só: o app não sabe se a tela está bloqueada.
 - Função `avisos` (`supabase/functions/avisos`), separada da `cuidar`, "Verify JWT" desligado; o banco chama a cada 15 minutos (`cuidar-avisos`). `push_config`, `push_subs` e `push_sent` são só do servidor: sem acesso do app, por isso fora de `types.ts`. As chaves nascem no banco e nunca vão para o repositório; trocá-las desliga todos os celulares.
-- Quem mostra é `public/aviso-sw.js`. iPhone: só pelo ícone da tela inicial. Sair da conta chama `turnOff()`.
+- Mexeu na função: ver os registros dela no Supabase. "celular pulado" é erro, mesmo com resposta 200. Quem mostra é `public/aviso-sw.js`. iPhone: só pelo ícone da tela inicial. Sair da conta chama `turnOff()`.
 
 ## Exames
 
