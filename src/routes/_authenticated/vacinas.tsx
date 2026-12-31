@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 import { BigButton, ErrorBox, Field, Loading, Screen, Success, bigBtn } from "@/components/big-ui";
-import { More, useFirst } from "@/components/compact";
+import { ALL_FIRST, More, useFirst, useOpenAll } from "@/components/compact";
 import { DayRow, Pick, ROWS } from "@/components/day-rows";
 import { EasyDate } from "@/components/easy-date";
 import { EasyTime } from "@/components/easy-time";
@@ -1370,7 +1370,9 @@ const PAST: { key: PastRange; label: string; say: string }[] = [
 function Historico({ rows }: { rows: VaccineRow[] }) {
   const { save, remove } = useSave("vaccines");
   const who = useWho();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const hist = useOpenAll();
+  // Com tudo aberto, o formulário só aparece na que a pessoa for editar.
+  const [editId, setEditId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const took = rows
     .filter((r) => r.status === "tomou")
@@ -1388,12 +1390,14 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
   const ofVac = took.filter((r) => only === "*" || r.name === only);
   const shown = ofVac.filter((r) => inRange(r.taken_on ?? "", from, to));
   const undated = range === "tudo" ? 0 : ofVac.filter((r) => !r.taken_on).length;
-  const [list, more] = useFirst(shown, 8);
+  const [list, more] = useFirst(shown, hist.all ? ALL_FIRST : 8);
   const nao = rows
     .filter((r) => r.status === "nao")
     .sort((a, b) => (b.due_on ?? "").localeCompare(a.due_on ?? ""));
   const naoBox = nao.length ? (
     <More
+      key={`nao-${hist.all}`}
+      startOpen={hist.all}
       title="Não tomou"
       sub={`${nao.length} ${nao.length === 1 ? "vacina" : "vacinas"}`}
       icon={<X className="size-7 shrink-0" aria-hidden />}
@@ -1480,16 +1484,21 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
         </p>
       ) : null}
       {err ? <ErrorBox>{err}</ErrorBox> : null}
+      {shown.length ? hist.button : null}
       <ul className="space-y-2">
         {list.map((r) => {
-          const open = openId === r.id;
+          const open = hist.isOpen(r.id);
+          const form = !hist.all || editId === r.id;
           return (
             <li key={r.id} className="rounded-2xl border-2 bg-card">
               <button
                 type="button"
                 aria-expanded={open}
                 className="press flex min-h-14 w-full items-center gap-2 px-3 py-2 text-left"
-                onClick={() => setOpenId(open ? null : r.id)}
+                onClick={() => {
+                  setEditId(null);
+                  hist.toggle(r.id);
+                }}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-lg font-bold leading-tight">
@@ -1497,28 +1506,38 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
                     {r.dose ? <span className="font-normal"> · {r.dose}</span> : null}
                   </span>
                   <span className="block text-base">
-                    {[r.taken_on ? brDay(r.taken_on) : "Sem data", r.place, paidLabel(r)]
+                    <b>{r.taken_on ? brDay(r.taken_on) : "Sem data"}</b>
+                    {[r.place, paidLabel(r)]
                       .filter(Boolean)
-                      .join(" · ")}
+                      .map((x) => ` · ${x}`)
+                      .join("")}
                   </span>
                 </span>
                 <Pencil className="size-6 shrink-0 text-primary" aria-hidden />
               </button>
               {open ? (
                 <div className="space-y-3 border-t-2 p-3">
-                  <EditRow
-                    r={r}
-                    birth={who.birth}
-                    onSave={async (p) => {
-                      setErr(null);
-                      try {
-                        await save.mutateAsync({ id: r.id, ...p });
-                        setOpenId(null);
-                      } catch {
-                        setErr(FAIL);
-                      }
-                    }}
-                  />
+                  {form ? null : (
+                    <BigButton variant="outline" onClick={() => setEditId(r.id)}>
+                      <Pencil aria-hidden /> Editar
+                    </BigButton>
+                  )}
+                  {form ? (
+                    <EditRow
+                      r={r}
+                      birth={who.birth}
+                      onSave={async (p) => {
+                        setErr(null);
+                        try {
+                          await save.mutateAsync({ id: r.id, ...p });
+                          setEditId(null);
+                          if (!hist.all) hist.toggle(r.id);
+                        } catch {
+                          setErr(FAIL);
+                        }
+                      }}
+                    />
+                  ) : null}
                   <DeleteButton
                     what={`${r.name}${r.dose ? `, ${r.dose.toLowerCase()}` : ""}`}
                     onDelete={() => remove.mutateAsync(r.id)}

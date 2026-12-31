@@ -29,7 +29,7 @@ import { plusDays, quickPast } from "@/lib/easy-date";
 import { activitiesReport } from "@/lib/reports";
 import { spanDays } from "@/lib/report-period";
 import { EasyTime } from "@/components/easy-time";
-import { More, useFirst } from "@/components/compact";
+import { ALL_FIRST, More, useFirst, useOpenAll } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import {
   VoiceWizard,
@@ -1116,7 +1116,7 @@ function Historico() {
   const [dates, setDates] = useState({ from: plusDays(today, -29), to: today });
   const [kind, setKind] = useState("*");
   const [intensity, setIntensity] = useState("*");
-  const [open, setOpen] = useState<string | null>(null);
+  const hist = useOpenAll();
   const { from, to } =
     range === "datas" ? dates : { from: plusDays(today, 1 - Number(range)), to: today };
   const days = spanDays(from, to);
@@ -1126,7 +1126,7 @@ function Historico() {
   );
   const only = kinds.includes(kind) ? kind : "*";
   const list = pastActs(all, now, { from, to, kind: only, intensity });
-  const [first, more] = useFirst(list, 5);
+  const [first, more] = useFirst(list, hist.all ? ALL_FIRST : 5);
   const report = activitiesReport(list, days, to < today ? new Date(`${to}T23:59:59`) : now);
   const summary = actSummary(list, days, now);
   const done = doneDays(list, now);
@@ -1226,10 +1226,11 @@ function Historico() {
           {list.length ? <h2 className="text-xl font-bold">Todos os registros</h2> : null}
           {list.length ? (
             <>
+              {hist.button}
               <ul className="space-y-2" aria-label="Exercícios do mais novo ao mais antigo">
                 {first.map((a) => {
                   const l = actLine(a, now);
-                  const isOpen = open === a.id;
+                  const isOpen = hist.isOpen(a.id);
                   const st = actStatus(a, now);
                   const af = parseActPlace(a.place).after;
                   return (
@@ -1237,12 +1238,12 @@ function Historico() {
                       <button
                         type="button"
                         aria-expanded={isOpen}
-                        onClick={() => setOpen(isOpen ? null : a.id)}
+                        onClick={() => hist.toggle(a.id)}
                         className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
                       >
                         <span className="w-14 shrink-0 text-center leading-tight">
                           <span className="block text-lg font-bold">{l.day}</span>
-                          <span className="block text-sm">{l.time}</span>
+                          <span className="block text-base font-bold">{l.time}</span>
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-lg font-bold">{l.title}</span>

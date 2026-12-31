@@ -22,7 +22,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { BigButton, ErrorBox, Screen, Success, bigBtn } from "@/components/big-ui";
 import { DataState } from "@/components/data-state";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
-import { More, useFirst } from "@/components/compact";
+import { ALL_FIRST, More, useFirst, useOpenAll } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import { fillSymptoms, fillVitals, measuredAt, parseStrength, VITAL_RANGE } from "@/lib/voice-fill";
 import { parseMeasure, parsePressure } from "@/lib/voice-tools";
@@ -776,7 +776,7 @@ function Historico() {
   const range = usePeriod(today, 30);
   const { from, to } = range;
   const [f, setF] = useState<HistFilter>({ cat: "tudo", keys: [] });
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const hist = useOpenAll();
   const health = useHealthProfile();
   const height = health.height;
   // Um dia de folga (fuso); o corte certo é feito pelo dia local.
@@ -821,7 +821,7 @@ function Historico() {
   ]).size;
   const chart = healthTimeline(fSym, fVit, from, to, height);
   const lines = historyLines(groupEntries(fSym), fVit, height);
-  const [first, more] = useFirst(lines, 4);
+  const [first, more] = useFirst(lines, hist.all ? ALL_FIRST : 4);
   const unitOf = (k: VitalKind) => VITAL_FORM.find((x) => x.k === k)?.unit ?? "";
   // Só em Medições, para não alongar o resumo geral.
   const needHeight = !height && f.cat === "medir" && fVit.some((r) => r.tipo === "peso");
@@ -898,24 +898,26 @@ function Historico() {
           {lines.length ? (
             <More
               title="Ver dia a dia"
+              startOpen={hist.all}
               sub="Para ler, corrigir ou apagar"
               icon={<CalendarRange className="size-7 shrink-0" aria-hidden />}
             >
+              {hist.button}
               <ul className="space-y-2" aria-label="Registros do mais novo ao mais antigo">
                 {first.map((l) => {
-                  const open = openKey === l.key;
+                  const open = hist.isOpen(l.key);
                   const value = l.kind === "medir" ? l.a.value : "";
                   return (
                     <li key={l.key} className="rounded-xl border-2 bg-card">
                       <button
                         type="button"
                         aria-expanded={open}
-                        onClick={() => setOpenKey(open ? null : l.key)}
+                        onClick={() => hist.toggle(l.key)}
                         className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
                       >
                         <span className="w-14 shrink-0 text-center leading-tight">
                           <span className="block text-lg font-bold">{l.day}</span>
-                          <span className="block text-sm">
+                          <span className="block text-base font-bold">
                             {hhmm(new Date(l.at)).replace(":", "h")}
                           </span>
                         </span>

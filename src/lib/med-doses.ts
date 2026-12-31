@@ -239,6 +239,34 @@ export const fmtPct = (n: number) => `${String(n).replace(".", ",")}%`;
 /** Adesão em texto. Sem dose prevista não existe adesão: "0%" pareceria que a pessoa falhou. */
 export const adherenceText = (s: DoseSummary) => (s.expected ? fmtPct(s.adherence) : "—");
 
+/** Hora em que tomou de verdade; sem ter tomado, só a prevista. `day`: tomou em outro dia. */
+export function takenAt(d: DoseEntry): {
+  time: string | null;
+  day: string | null;
+  planned: string | null;
+} {
+  if (d.state !== "taken") return { time: null, day: null, planned: d.time };
+  if (d.asNeeded) return { time: d.time, day: null, planned: null };
+  if (!d.answeredAt) return { time: null, day: null, planned: d.time };
+  const day = localDay(d.answeredAt);
+  return {
+    time: localTime(d.answeredAt),
+    day: day === d.date ? null : day,
+    planned: d.time,
+  };
+}
+
+/** Do mais recente ao mais antigo, pela hora em que tomou (ou a prevista, se não tomou). */
+export function newestFirst(doses: DoseEntry[]): DoseEntry[] {
+  const at = (d: DoseEntry) => {
+    const t = takenAt(d);
+    return `${t.day ?? d.date}T${t.time ?? d.time}`;
+  };
+  return [...doses].sort(
+    (a, b) => at(b).localeCompare(at(a)) || a.name.localeCompare(b.name, "pt-BR"),
+  );
+}
+
 export type DayGroup = { date: string; doses: DoseEntry[]; summary: DoseSummary };
 
 /** Agrupa por dia (mais recente primeiro, ou o contrário com `asc`). */

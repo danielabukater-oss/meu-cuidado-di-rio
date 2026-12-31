@@ -2,7 +2,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, FileSpreadsheet, FileText, MessageCircle } from "lucide-react";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
-import { More, useFirst } from "@/components/compact";
+import { DoseTime } from "@/components/dose-time";
+import { ALL_FIRST, More, useFirst, useOpenAll } from "@/components/compact";
 import { DataState } from "@/components/data-state";
 import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/components/med-ui";
 import { logEvent } from "@/lib/logger";
@@ -11,6 +12,7 @@ import { useActivePerson } from "@/lib/person-data";
 import { addDays, dayKey } from "@/lib/med-schedule";
 import { useMedsRange } from "@/lib/meds-data";
 import {
+  newestFirst,
   answerText,
   brDate,
   brTime,
@@ -41,7 +43,6 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
     medIds: [],
     states: [],
   });
-  const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   // PDF pronto esperando mais um toque para abrir o WhatsApp.
   const [tap, setTap] = useState(false);
@@ -102,7 +103,8 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
   };
 
   const days = byDay(list);
-  const [first, more] = useFirst(days, 5);
+  const hist = useOpenAll();
+  const [first, more] = useFirst(days, hist.all ? ALL_FIRST : 5);
   const small = "min-h-14 flex-col gap-0 px-1 text-base";
   return (
     <div className="space-y-3">
@@ -202,14 +204,15 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
           {days.length === 0 ? (
             <p className="text-xl">Nenhuma dose neste período e filtros.</p>
           ) : null}
+          {days.length ? hist.button : null}
           {first.map((day) => {
-            const open = openDays[day.date] ?? false;
+            const open = hist.isOpen(day.date);
             return (
               <section key={day.date} className="rounded-2xl border-2 bg-card">
                 <button
                   type="button"
                   aria-expanded={open}
-                  onClick={() => setOpenDays({ ...openDays, [day.date]: !open })}
+                  onClick={() => hist.toggle(day.date)}
                   className="press flex w-full items-center gap-3 px-3 py-2 text-left"
                 >
                   <span className="min-w-0 flex-1 space-y-1">
@@ -224,18 +227,20 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
                 </button>
                 {open ? (
                   <ul className="space-y-2 px-3 pb-3">
-                    {day.doses.map((d) => (
+                    {newestFirst(day.doses).map((d) => (
                       <li key={d.key} className="space-y-1 rounded-xl border-2 p-3">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <p className="text-lg font-bold">
-                            {`${brTime(d.time)} · `}
-                            {d.name}
+                            <DoseTime d={d} inline /> · {d.name}
                           </p>
                           <StateBadge d={d} />
                         </div>
                         <p className="text-base">
                           {d.dosage}
-                          {d.answeredAt ? ` — confirmado ${answerText(d)}` : ""}
+                          {d.asNeeded ? "" : ` — previsto ${brTime(d.time)}`}
+                          {d.state !== "taken" && d.answeredAt
+                            ? ` · respondido ${answerText(d)}`
+                            : ""}
                         </p>
                       </li>
                     ))}

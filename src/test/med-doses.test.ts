@@ -1,4 +1,4 @@
-import { stillToday, type DoseEntry } from "@/lib/med-doses";
+import { newestFirst, stillToday, takenAt, type DoseEntry } from "@/lib/med-doses";
 import { describe, expect, it } from "vitest";
 import {
   answerText,
@@ -213,5 +213,33 @@ describe("o que fica no Registro de hoje", () => {
     ];
     expect(stillToday(xs, "20:04").map((x) => x.time)).toEqual(["10:00", "21:00"]);
     expect(stillToday(xs, "21:00").map((x) => x.time)).toEqual(["10:00"]);
+  });
+});
+
+describe("histórico: hora em que tomou, do mais recente ao mais antigo", () => {
+  const d = (name: string, time: string, x: Partial<DoseEntry> = {}) =>
+    ({
+      name,
+      time,
+      date: "2026-12-31",
+      state: "taken",
+      answeredAt: null,
+      asNeeded: false,
+      ...x,
+    }) as DoseEntry;
+  const iso = (s: string) => new Date(s).toISOString();
+  it("vale a hora da resposta; quem não tomou fica com a prevista", () => {
+    const list = [
+      d("A", "08:00", { answeredAt: iso("2026-12-31T11:20:00") }),
+      d("B", "10:00", { answeredAt: iso("2026-12-31T10:05:00") }),
+      d("C", "13:40", { asNeeded: true }),
+      d("D", "12:00", { state: "skipped", answeredAt: iso("2026-12-31T20:00:00") }),
+      d("E", "07:00", { answeredAt: iso("2027-01-01T06:30:00") }),
+    ];
+    expect(newestFirst(list).map((x) => x.name)).toEqual(["E", "C", "D", "A", "B"]);
+    expect(takenAt(list[0]!)).toEqual({ time: "11:20", day: null, planned: "08:00" });
+    expect(takenAt(list[2]!)).toEqual({ time: "13:40", day: null, planned: null });
+    expect(takenAt(list[3]!)).toEqual({ time: null, day: null, planned: "12:00" });
+    expect(takenAt(list[4]!)).toEqual({ time: "06:30", day: "2027-01-01", planned: "07:00" });
   });
 });

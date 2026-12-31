@@ -34,7 +34,7 @@ import { EasyTime } from "@/components/easy-time";
 import { SpendCard } from "@/components/spend-card";
 import { quickFuture } from "@/lib/easy-date";
 import { apptSpend } from "@/lib/spend";
-import { More, useFirst } from "@/components/compact";
+import { ALL_FIRST, More, useFirst, useOpenAll } from "@/components/compact";
 import { DayRow, Pick, ROWS } from "@/components/day-rows";
 import { shortTime } from "@/lib/med-doses";
 import { DoctorPicker, useDoctors } from "@/components/doctors";
@@ -428,7 +428,7 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
   const { saved } = useDoctors(all);
   const [spec, setSpec] = useState("*");
   const [doc, setDoc] = useState("*");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const hist = useOpenAll();
   const { remove } = useSave("appointments");
   const base = apptsOfView(all, "registros", now);
   // Só entram nos filtros as especialidades e os médicos que têm consulta no histórico.
@@ -441,7 +441,7 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
     : g
       ? filterDoctors(base, g.doctors)
       : base;
-  const [shown, more] = useFirst(list, 8);
+  const [shown, more] = useFirst(list, hist.all ? ALL_FIRST : 8);
   const [head, ...rest] = apptSummary(list, "registros", now);
 
   if (!base.length) return <p className="text-xl">Nenhuma consulta no histórico ainda.</p>;
@@ -483,21 +483,28 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
 
       <SpendCard items={apptSpend(list)} by="Por médico" />
 
+      {list.length ? hist.button : null}
       {byYear(shown).map((m) => (
         <section key={m.year} className="space-y-2">
           <h3 className="text-xl font-bold">{m.year}</h3>
           <ul className={ROWS} aria-label={`Consultas de ${m.year}`}>
             {m.items.map((a) => {
               const st = visitStatus(a, now);
+              const at = new Date(a.starts_at);
               const af = parseNotes(a.notes).after;
               return (
                 <ApptRow
                   key={a.id}
                   a={a}
                   warn={st === "pendente"}
-                  open={openId === a.id}
-                  onToggle={() => setOpenId(openId === a.id ? null : a.id)}
-                  line={st === "pendente" ? <b className="text-base">Como foi?</b> : null}
+                  open={hist.isOpen(a.id)}
+                  onToggle={() => hist.toggle(a.id)}
+                  line={
+                    <b className="text-base">
+                      {shortTime(`${pad2(at.getHours())}:${pad2(at.getMinutes())}`)}
+                      {st === "pendente" ? " · Como foi?" : ""}
+                    </b>
+                  }
                   mark={
                     <span role="img" aria-label={DONE_TEXT[st][1]} className="text-xl leading-none">
                       {DONE_TEXT[st][0]}

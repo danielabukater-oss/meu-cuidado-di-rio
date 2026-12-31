@@ -282,6 +282,39 @@ describe("Remédios — outras abas", () => {
   }, 30000);
 });
 
+describe("Históricos — Abrir tudo", () => {
+  it("abre todos os dias, mostra a hora em que tomou e lembra a escolha", async () => {
+    db["dose_logs"] = [
+      {
+        id: "d1",
+        owner_id: "u1",
+        medication_id: "m1",
+        scheduled_for: `${today}T00:00`,
+        status: "taken",
+        recorded_at: new Date(`${today}T00:07:00`).toISOString(),
+      },
+    ];
+    await open("/remedios?v=historico");
+    await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
+    expect(screen.queryAllByText(/^Previsto: /)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+    expect(screen.getAllByText(/^Previsto: /).length).toBeGreaterThan(6);
+    expect(screen.getByText("0h07")).toBeTruthy();
+    // Fechar um dia não fecha os outros.
+    const n = screen.getAllByText(/^Previsto: /).length;
+    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
+    const left = screen.getAllByText(/^Previsto: /).length;
+    expect(left).toBeLessThan(n);
+    expect(left).toBeGreaterThan(4);
+    cleanup();
+
+    await open("/remedios?v=historico");
+    await screen.findByRole("button", { name: "Fechar tudo" }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
+    expect(screen.queryAllByText(/^Previsto: /)).toHaveLength(0);
+  }, 30000);
+});
+
 describe("Remédios — Histórico: apagar lançamento", () => {
   it("exclui a dose com confirmação e devolve o estoque", async () => {
     db["dose_logs"] = [

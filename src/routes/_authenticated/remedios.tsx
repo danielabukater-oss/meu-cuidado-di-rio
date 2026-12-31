@@ -48,7 +48,8 @@ import {
   takenNames,
 } from "@/lib/voice-fill";
 import { matchWord } from "@/lib/voice-drugs";
-import { More, useFirst } from "@/components/compact";
+import { DoseTime } from "@/components/dose-time";
+import { ALL_FIRST, More, useFirst, useOpenAll } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import { medExtra, withExtra } from "@/lib/med-box";
 import { MedPhoto } from "@/components/med-photo";
@@ -108,6 +109,7 @@ import {
   dosesByMed,
   filterDoses,
   fmtPct,
+  newestFirst,
   shortTime,
   parseDay,
   slotsOf,
@@ -2186,12 +2188,17 @@ function DoseLine({
         onClick={onToggle}
         className="press flex min-h-14 w-full items-center gap-2 py-1 text-left"
       >
-        <span className="w-14 shrink-0 text-lg font-bold tabular-nums">{shortTime(d.time)}</span>
+        <DoseTime d={d} />
         <span className="min-w-0 flex-1 break-words leading-tight">
           <span className="block text-lg font-bold leading-tight">{d.name}</span>
           <span className="block text-base leading-tight">
             {d.asNeeded ? "Quando precisar" : d.dosage}
           </span>
+          {d.asNeeded ? null : (
+            <span className="block text-base leading-tight text-muted-foreground">
+              Previsto: {shortTime(d.time)}
+            </span>
+          )}
         </span>
         <span role="img" aria-label={STATE_TEXT[d.state]} className="shrink-0 text-xl leading-none">
           {STATE_ICON[d.state]}
@@ -2254,7 +2261,7 @@ function Historico() {
   const [answer, setAnswer] = useState("*");
   const range = usePeriod(today, 7);
   const { from, to } = range;
-  const [openDay, setOpenDay] = useState<string | null>(null);
+  const hist = useOpenAll();
   const [openDose, setOpenDose] = useState<string | null>(null);
   const { meds, doses, allMedications, logs, rows } = useMedsRange(from, to);
   const changes = useDoseChanges(from);
@@ -2273,7 +2280,7 @@ function Historico() {
   const days = byDay(
     filterDoses(ofMed, { states: ANSWERS.find((x) => x.key === answer)?.states ?? [] }),
   );
-  const [first, more] = useFirst(days, 3);
+  const [first, more] = useFirst(days, hist.all ? ALL_FIRST : 3);
   const [shownMeds, moreMeds] = useFirst(options, 6);
   // O resumo não muda com o filtro de resposta: "tomou 5 de 5" enganaria.
   const total = summarize(ofMed);
@@ -2360,6 +2367,7 @@ function Historico() {
           {ofMed.length ? (
             <More
               title="Ver dia a dia"
+              startOpen={hist.all}
               sub="Para responder ou corrigir"
               icon={<CalendarRange className="size-7 shrink-0" aria-hidden />}
             >
@@ -2380,6 +2388,7 @@ function Historico() {
                   </button>
                 ))}
               </div>
+              {days.length ? hist.button : null}
               {days.length === 0 ? (
                 <p className="text-xl">Nenhum dia com essa resposta.</p>
               ) : (
@@ -2421,11 +2430,11 @@ function Historico() {
                             {STATE_ICON[icon]}
                           </span>
                         }
-                        open={openDay === day.date}
-                        onToggle={() => setOpenDay(openDay === day.date ? null : day.date)}
+                        open={hist.isOpen(day.date)}
+                        onToggle={() => hist.toggle(day.date)}
                       >
                         <ul className="divide-y-2 border-t-2">
-                          {day.doses.map((d) => (
+                          {newestFirst(day.doses).map((d) => (
                             <DoseLine
                               key={d.key}
                               d={d}
