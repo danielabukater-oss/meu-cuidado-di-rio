@@ -97,19 +97,19 @@ export function useFirst<T>(list: T[], first: number, step = 10): [T[], ReactNod
 export const ALL_FIRST = 31;
 
 /**
- * Históricos: uma linha aberta por vez, ou todas ("Abrir tudo"). A escolha vale para todos os
- * históricos e fica lembrada neste aparelho.
+ * Históricos: cada linha abre e fecha sozinha, sem mexer nas outras, e "Abrir tudo" abre todas.
+ * O "Abrir tudo" vale para todos os históricos e fica lembrado neste aparelho.
  */
 export function useOpenAll() {
   const [all, setAll] = useOpen(false, "historico-tudo");
-  // Tudo fechado: a única aberta. Tudo aberto: as que a pessoa fechou.
+  // Tudo fechado: as que a pessoa abriu. Tudo aberto: as que ela fechou.
   const [ids, setIds] = useState<string[]>([]);
   const isOpen = (id: string) => ids.includes(id) !== all;
   return {
     all,
     isOpen,
     toggle: (id: string) =>
-      setIds(ids.includes(id) ? ids.filter((x) => x !== id) : all ? [...ids, id] : [id]),
+      setIds((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id])),
     button: (
       <button
         type="button"

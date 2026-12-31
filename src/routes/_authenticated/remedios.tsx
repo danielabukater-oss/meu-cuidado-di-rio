@@ -2262,7 +2262,8 @@ function Historico() {
   const range = usePeriod(today, 7);
   const { from, to } = range;
   const hist = useOpenAll();
-  const [openDose, setOpenDose] = useState<string | null>(null);
+  const [openDoses, setOpenDoses] = useState<string[]>([]);
+  const closeDose = (key: string) => setOpenDoses((o) => o.filter((x) => x !== key));
   const { meds, doses, allMedications, logs, rows } = useMedsRange(from, to);
   const changes = useDoseChanges(from);
   const flow = useAnswerFlow(logs);
@@ -2439,8 +2440,12 @@ function Historico() {
                               key={d.key}
                               d={d}
                               busy={flow.isBusy(d.key)}
-                              open={openDose === d.key}
-                              onToggle={() => setOpenDose(openDose === d.key ? null : d.key)}
+                              open={openDoses.includes(d.key)}
+                              onToggle={() =>
+                                openDoses.includes(d.key)
+                                  ? closeDose(d.key)
+                                  : setOpenDoses((o) => [...o, d.key])
+                              }
                               changes={changes.data.filter(
                                 (c) =>
                                   c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
@@ -2451,7 +2456,7 @@ function Historico() {
                               onAnswer={(x, a) => {
                                 void flow.toggle(x, a, today);
                                 // Tomou: continua aberta, para poder acertar a hora.
-                                if (a !== "taken" || x.state === "taken") setOpenDose(null);
+                                if (a !== "taken" || x.state === "taken") closeDose(x.key);
                               }}
                               onDelete={(x) =>
                                 apagarDose({

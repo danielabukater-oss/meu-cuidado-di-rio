@@ -312,6 +312,14 @@ describe("Históricos — Abrir tudo", () => {
     await screen.findByRole("button", { name: "Fechar tudo" }, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
     expect(screen.queryAllByText(/^Previsto: /)).toHaveLength(0);
+    // Um de cada vez: abrir ontem não fecha hoje.
+    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
+    const hoje = screen.getAllByText(/^Previsto: /).length;
+    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Ontem/ }));
+    expect(screen.getAllByText(/^Previsto: /).length).toBe(hoje + 2);
+    expect(
+      screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }).getAttribute("aria-expanded"),
+    ).toBe("true");
   }, 30000);
 });
 
