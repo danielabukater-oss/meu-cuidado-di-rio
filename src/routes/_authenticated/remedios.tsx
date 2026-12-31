@@ -2196,7 +2196,9 @@ function DoseLine({
           </span>
           {d.asNeeded ? null : (
             <span className="block text-base leading-tight text-muted-foreground">
-              Previsto: {shortTime(d.time)}
+              {d.state === "taken" && d.answeredAt
+                ? `Previsto: ${shortTime(d.time)}`
+                : "Hora prevista"}
             </span>
           )}
         </span>

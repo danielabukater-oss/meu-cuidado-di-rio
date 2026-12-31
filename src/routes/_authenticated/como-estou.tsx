@@ -4,7 +4,6 @@ import { z } from "zod";
 import {
   HeartPulse,
   Check,
-  Trash2,
   RefreshCw,
   Plus,
   Mic,
@@ -30,7 +29,7 @@ import { isMissing, useList, useSave } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 import { useHealthProfile } from "@/lib/health-profile";
 import { addDays, dayKey } from "@/lib/med-schedule";
-import { dayTitle } from "@/lib/med-doses";
+import { dayTitle, shortTime } from "@/lib/med-doses";
 import {
   NOT_DIAGNOSIS,
   WELL,
@@ -52,6 +51,8 @@ import {
   filterSym,
   filterVit,
   historyLines,
+  linesByDay,
+  type HistLine,
   buildSummary,
   inPeriod,
   TONE_DOT,
@@ -821,7 +822,7 @@ function Historico() {
   ]).size;
   const chart = healthTimeline(fSym, fVit, from, to, height);
   const lines = historyLines(groupEntries(fSym), fVit, height);
-  const [first, more] = useFirst(lines, 4);
+  const [first, more] = useFirst(lines, 8);
   const unitOf = (k: VitalKind) => VITAL_FORM.find((x) => x.k === k)?.unit ?? "";
   // Só em Medições, para não alongar o resumo geral.
   const needHeight = !height && f.cat === "medir" && fVit.some((r) => r.tipo === "peso");
@@ -901,107 +902,66 @@ function Historico() {
               sub="Para ler, corrigir ou apagar"
               icon={<CalendarRange className="size-7 shrink-0" aria-hidden />}
             >
-              <ul className="space-y-2" aria-label="Registros do mais novo ao mais antigo">
-                {first.map((l) => {
-                  const open = hist.isOpen(l.key);
-                  const value = l.kind === "medir" ? l.a.value : "";
-                  return (
-                    <li key={l.key} className="rounded-xl border-2 bg-card">
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        onClick={() => hist.toggle(l.key)}
-                        className="press flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"
-                      >
-                        <span className="w-14 shrink-0 text-center leading-tight">
-                          <span className="block text-lg font-bold">{l.day}</span>
-                          <span className="block text-base font-bold">
-                            {hhmm(new Date(l.at)).replace(":", "h")}
-                          </span>
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-lg font-bold">
-                            {l.title}
-                            {value ? ` — ${value}` : ""}
-                          </span>
-                          {l.a.eval ? (
-                            <span className="flex items-center gap-1.5 text-base">
-                              {l.a.tone ? (
-                                <span
-                                  aria-hidden
-                                  className={`size-3 shrink-0 rounded-full ${TONE_DOT[l.a.tone]}`}
-                                />
-                              ) : null}
-                              {l.a.eval}
-                            </span>
-                          ) : null}
-                        </span>
-                        {open ? (
-                          <ChevronUp className="size-7 shrink-0" aria-hidden />
-                        ) : (
-                          <ChevronDown className="size-7 shrink-0" aria-hidden />
-                        )}
-                      </button>
-                      {open ? (
-                        l.kind === "sentir" ? (
-                          <ul className="px-2 pb-2">
-                            <EntryCard
+              <div
+                role="group"
+                className="space-y-3"
+                aria-label="Registros do mais novo ao mais antigo"
+              >
+                {linesByDay(first).map((d) => (
+                  <section key={d.day} aria-label={dayTitle(d.day, today)}>
+                    <h3 className="text-xl font-bold leading-tight">{dayTitle(d.day, today)}</h3>
+                    <ul className="divide-y-2">
+                      {d.lines.map((l) => (
+                        <HistRow
+                          key={l.key}
+                          l={l}
+                          open={hist.isOpen(l.key)}
+                          onToggle={() => hist.toggle(l.key)}
+                        >
+                          {l.kind === "sentir" ? (
+                            <EntryDetail
                               e={l.entry}
                               onEdit={() => {
                                 setMsg(null);
                                 setEditing(l.entry);
                               }}
-                              onRemove={() => {
-                                if (!confirm("Apagar este registro?")) return;
-                                for (const s of l.entry.items) void remove.mutateAsync(s.id);
-                              }}
+                              onRemove={() =>
+                                Promise.all(l.entry.items.map((s) => remove.mutateAsync(s.id)))
+                              }
                             />
-                          </ul>
-                        ) : (
-                          <div className="space-y-1 border-t-2 p-3 text-lg">
-                            <p>
-                              {new Date(l.at).toLocaleString("pt-BR", {
-                                weekday: "long",
-                                day: "numeric",
-                                month: "long",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </p>
-                            <p>
-                              {l.vital.origem === "manual" ? "Anotado no app" : "Veio do celular"}
-                            </p>
-                            {l.vital.tipo === "peso" && height ? (
-                              <p>
-                                Altura usada no IMC: {String(height / 100).replace(".", ",")} m ·{" "}
-                                <button
-                                  type="button"
-                                  className="font-bold underline"
-                                  onClick={() => void health.saveHeight(null)}
-                                >
-                                  mudar
-                                </button>
-                              </p>
-                            ) : null}
-                            {l.a.tone ? (
-                              <p className="text-base text-muted-foreground">
-                                Avaliação do app só como referência. Converse com seu médico.
-                              </p>
-                            ) : null}
-                            <DeleteButton
-                              what="esta medição"
-                              onDelete={async () => {
-                                await removeVital.mutateAsync(l.vital.id);
-                                forgetReading(l.vital);
-                              }}
-                            />
-                          </div>
-                        )
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
+                          ) : (
+                            <>
+                              {l.vital.origem === "manual" ? null : (
+                                <p className="text-base">Veio do celular</p>
+                              )}
+                              {l.vital.tipo === "peso" && height ? (
+                                <p className="text-base">
+                                  Altura usada no IMC: {String(height / 100).replace(".", ",")} m ·{" "}
+                                  <button
+                                    type="button"
+                                    className="min-h-12 font-bold underline"
+                                    onClick={() => void health.saveHeight(null)}
+                                  >
+                                    mudar
+                                  </button>
+                                </p>
+                              ) : null}
+                              <DeleteButton
+                                className={SMALL_BTN}
+                                what="esta medição"
+                                onDelete={async () => {
+                                  await removeVital.mutateAsync(l.vital.id);
+                                  forgetReading(l.vital);
+                                }}
+                              />
+                            </>
+                          )}
+                        </HistRow>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
               {more}
             </More>
           ) : (
@@ -1013,64 +973,106 @@ function Historico() {
   );
 }
 
-function EntryCard({
+const SMALL_BTN = "min-h-12 text-base";
+
+/** Uma anotação por linha: a hora em destaque, o que foi e a avaliação. O dia fica em cima. */
+function HistRow({
+  l,
+  open,
+  onToggle,
+  children,
+}: {
+  l: HistLine;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="press flex min-h-12 w-full items-center gap-2 py-1.5 text-left"
+      >
+        <span className="w-16 shrink-0 text-xl font-bold tabular-nums leading-tight">
+          {shortTime(hhmm(new Date(l.at)))}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 break-words leading-tight">
+          <span className="text-lg">
+            {l.title}
+            {l.kind === "medir" && l.a.value ? ` ${l.a.value}` : ""}
+          </span>
+          {l.a.eval ? (
+            <span className="flex items-center gap-1.5 text-base">
+              {l.a.tone ? (
+                <span
+                  aria-hidden
+                  className={`size-3 shrink-0 rounded-full ${TONE_DOT[l.a.tone]}`}
+                />
+              ) : null}
+              {l.a.eval}
+            </span>
+          ) : null}
+        </span>
+        {open ? (
+          <ChevronUp className="size-6 shrink-0" aria-hidden />
+        ) : (
+          <ChevronDown className="size-6 shrink-0" aria-hidden />
+        )}
+      </button>
+      {open ? <div className="space-y-2 pb-3">{children}</div> : null}
+    </li>
+  );
+}
+
+/** Só o que a linha ainda não disse: parte do corpo, junto com, observação e os botões. */
+function EntryDetail({
   e,
   onEdit,
   onRemove,
 }: {
   e: Entry;
   onEdit: () => void;
-  onRemove: () => void;
+  onRemove: () => Promise<unknown>;
 }) {
   const g = e.items.find((i) => i.latitude != null && i.longitude != null);
-  const btn =
-    "press flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 text-lg font-bold";
+  const many = e.symptoms.length > 1;
+  const detail = many ? e.items : e.items.filter((i) => i.body_region);
   return (
-    <li className="space-y-2 rounded-xl border-2 p-3 text-lg">
-      <p className="text-xl font-bold">{hhmm(new Date(e.at)).replace(":", "h")}</p>
-      <ul className="space-y-1">
-        {e.symptoms.map((s) => {
-          const items = e.items.filter((i) => i.symptom === s);
-          return (
-            <li key={s}>
-              <b>{s}</b>
-              {items.some((i) => i.body_region || i.intensity != null) ? (
-                <ul className="pl-4">
-                  {items.map((i) => (
-                    <li key={i.id}>
-                      {i.body_region ? `${i.body_region}: ` : ""}
-                      {i.intensity != null
-                        ? `${i.intensity}/5 (${intensityLabel(i.intensity)})`
-                        : ""}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+    <>
+      {detail.length ? (
+        <ul className="text-base">
+          {detail.map((i) => (
+            <li key={i.id}>
+              {[
+                many ? i.symptom : "",
+                i.body_region,
+                i.intensity != null && (many || detail.length > 1) ? `${i.intensity}/5` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </li>
-          );
-        })}
-      </ul>
-      {e.factors.length ? <p>Junto com: {e.factors.join(", ")}</p> : null}
-      {e.note ? <p>Observação: {e.note}</p> : null}
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={btn} onClick={onEdit}>
-          <Pencil className="size-6" aria-hidden /> Editar
-        </button>
-        <button type="button" aria-label="Apagar este registro" className={btn} onClick={onRemove}>
-          <Trash2 className="size-6" aria-hidden /> Apagar
-        </button>
-        {g ? (
-          <a
-            href={`https://www.google.com/maps?q=${g.latitude},${g.longitude}`}
-            target="_blank"
-            rel="noreferrer"
-            className={`${btn} col-span-2`}
-          >
-            <MapPin className="size-6" aria-hidden /> Ver no mapa
-          </a>
-        ) : null}
-      </div>
-    </li>
+          ))}
+        </ul>
+      ) : null}
+      {e.factors.length ? <p className="text-base">Junto com: {e.factors.join(", ")}</p> : null}
+      {e.note ? <p className="text-base">Observação: {e.note}</p> : null}
+      <BigButton variant="outline" className={SMALL_BTN} onClick={onEdit}>
+        <Pencil aria-hidden /> Editar
+      </BigButton>
+      <DeleteButton className={SMALL_BTN} what="este registro" onDelete={onRemove} />
+      {g ? (
+        <a
+          href={`https://www.google.com/maps?q=${g.latitude},${g.longitude}`}
+          target="_blank"
+          rel="noreferrer"
+          className="flex min-h-12 items-center gap-2 text-base font-bold underline"
+        >
+          <MapPin className="size-5" aria-hidden /> Ver no mapa
+        </a>
+      ) : null}
+    </>
   );
 }
 

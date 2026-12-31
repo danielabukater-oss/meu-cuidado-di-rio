@@ -226,6 +226,18 @@ export function historyLines(
   return out.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 }
 
+/** Junta as linhas por dia, na ordem em que vieram (do mais recente ao mais antigo). */
+export function linesByDay(lines: HistLine[]): { day: string; lines: HistLine[] }[] {
+  const out: { day: string; lines: HistLine[] }[] = [];
+  for (const l of lines) {
+    const day = dayKey(new Date(l.at));
+    const last = out.at(-1);
+    if (last?.day === day) last.lines.push(l);
+    else out.push({ day, lines: [l] });
+  }
+  return out;
+}
+
 // ---------- Resumo ----------
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;

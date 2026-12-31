@@ -225,11 +225,7 @@ describe("Como estou — Histórico, Relatório e Medições", () => {
       },
     ];
     await open("/como-estou?v=historico");
-    await screen.findByRole(
-      "list",
-      { name: "Registros do mais novo ao mais antigo" },
-      { timeout: 5000 },
-    );
+    await screen.findByLabelText("Registros do mais novo ao mais antigo", {}, { timeout: 5000 });
     // Sem calendário e sem o botão de registrar no fim (só a aba "Registrar sintomas" lá em cima).
     expect(screen.queryByRole("grid")).toBeNull();
     expect(screen.getAllByRole("link", { name: "Registrar sintomas" })).toHaveLength(1);
@@ -479,5 +475,57 @@ describe("Perfil em duas abas", () => {
       { timeout: 5000 },
     );
     expect(linhas()).toHaveLength(3);
+  }, 30000);
+});
+
+describe("Como estou — histórico dia a dia", () => {
+  it("dia no título, uma linha por anotação, a hora uma vez só e do mais recente ao mais antigo", async () => {
+    const d = new Date();
+    d.setHours(0, 10, 0, 0);
+    const early = d.toISOString();
+    d.setHours(0, 5, 0, 0);
+    const before = d.toISOString();
+    db["vital_signs"] = [
+      {
+        id: "v1",
+        owner_id: "u1",
+        tipo: "temperatura",
+        valor: 37.3,
+        valor2: null,
+        unidade: "°C",
+        medido_em: early,
+        origem: "manual",
+      },
+    ];
+    db["symptom_logs"] = [
+      {
+        id: "s1",
+        owner_id: "u1",
+        entry_id: null,
+        symptom: "Dor de cabeça",
+        body_region: null,
+        intensity: 3,
+        factors: [],
+        note: null,
+        logged_at: before,
+      },
+    ];
+    await open("/como-estou?v=historico");
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Ver dia a dia/ }, { timeout: 5000 }),
+    );
+    const dia = screen.getByRole("region", { name: /^Hoje, / });
+    const linhas = () => within(dia).getAllByRole("listitem");
+    expect(linhas()).toHaveLength(2);
+    expect(linhas()[0]!.textContent).toMatch(/^0h10Temperatura 37,3 °C/);
+    expect(linhas()[1]!.textContent).toMatch(/^0h05Dor de cabeça2\/5, leve/);
+    fireEvent.click(within(linhas()[0]!).getByRole("button"));
+    fireEvent.click(within(linhas()[1]!).getByRole("button"));
+    expect(within(dia).getAllByText("0h10")).toHaveLength(1);
+    expect(dia.textContent).not.toMatch(/00:10|Anotado no app|Avaliação do app/);
+    expect(within(dia).getAllByRole("button", { name: "Apagar" })).toHaveLength(2);
+    await click(within(linhas()[1]!).getByRole("button", { name: "Apagar" }));
+    await click(within(linhas()[1]!).getByRole("button", { name: /^Sim/ }));
+    await waitFor(() => expect(db["symptom_logs"]).toHaveLength(0));
   }, 30000);
 });

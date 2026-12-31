@@ -297,7 +297,7 @@ describe("Remédios — Histórico: abrir os dias", () => {
     await open("/remedios?v=historico");
     await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
     expect(screen.queryByRole("button", { name: "Abrir tudo" })).toBeNull();
-    const n = () => screen.queryAllByText(/^Previsto: /).length;
+    const n = () => screen.queryAllByText(/^(Previsto: |Hora prevista)/).length;
     const dia = (d: string) => screen.getByRole("button", { name: new RegExp(`^\\d+ \\S+ ?${d}`) });
     expect(n()).toBe(0);
     fireEvent.click(dia("Hoje"));

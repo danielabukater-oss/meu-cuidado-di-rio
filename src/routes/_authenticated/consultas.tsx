@@ -510,7 +510,6 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
                     </span>
                   }
                 >
-                  <p className="first-letter:uppercase">{fmt(a.starts_at)}</p>
                   {a.place ? <p>📍 {a.place}</p> : null}
                   {af?.kind ? <p>{KIND_TEXT[af.kind]}</p> : null}
                   {af?.said ? <p>Orientações: {af.said}</p> : null}

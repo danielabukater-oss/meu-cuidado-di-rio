@@ -95,6 +95,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Sempre do mais recente ao mais antigo, também dentro do dia. Remédio: `newestFirst` e `takenAt` (`src/lib/med-doses.ts`).
 - Em destaque a hora em que tomou (`DoseTime`); a prevista fica pequena ("Previsto: 8h"). Não tomou: só a prevista.
+- Não repetir na linha aberta o que a fechada já diz (dia, hora, valor). Como estou: o dia é título e cada anotação é uma linha com a hora em destaque (`linesByDay`, `HistRow`).
 - Cada linha abre e fecha sozinha, no toque: abrir uma nunca fecha outra (`useOpenRows`, em `src/components/compact.tsx`). Sem botão "Abrir tudo": o Daniel pediu para tirar.
 
 ## Excluir dose
