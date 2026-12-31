@@ -49,7 +49,7 @@ import {
 } from "@/lib/voice-fill";
 import { matchWord } from "@/lib/voice-drugs";
 import { DoseTime } from "@/components/dose-time";
-import { ALL_FIRST, More, useFirst, useOpenAll } from "@/components/compact";
+import { More, useFirst, useOpenRows } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import { medExtra, withExtra } from "@/lib/med-box";
 import { MedPhoto } from "@/components/med-photo";
@@ -2261,7 +2261,7 @@ function Historico() {
   const [answer, setAnswer] = useState("*");
   const range = usePeriod(today, 7);
   const { from, to } = range;
-  const hist = useOpenAll();
+  const hist = useOpenRows();
   const [openDoses, setOpenDoses] = useState<string[]>([]);
   const closeDose = (key: string) => setOpenDoses((o) => o.filter((x) => x !== key));
   const { meds, doses, allMedications, logs, rows } = useMedsRange(from, to);
@@ -2281,7 +2281,7 @@ function Historico() {
   const days = byDay(
     filterDoses(ofMed, { states: ANSWERS.find((x) => x.key === answer)?.states ?? [] }),
   );
-  const [first, more] = useFirst(days, hist.all ? ALL_FIRST : 3);
+  const [first, more] = useFirst(days, 3);
   const [shownMeds, moreMeds] = useFirst(options, 6);
   // O resumo não muda com o filtro de resposta: "tomou 5 de 5" enganaria.
   const total = summarize(ofMed);
@@ -2368,7 +2368,6 @@ function Historico() {
           {ofMed.length ? (
             <More
               title="Ver dia a dia"
-              startOpen={hist.all}
               sub="Para responder ou corrigir"
               icon={<CalendarRange className="size-7 shrink-0" aria-hidden />}
             >
@@ -2389,7 +2388,6 @@ function Historico() {
                   </button>
                 ))}
               </div>
-              {days.length ? hist.button : null}
               {days.length === 0 ? (
                 <p className="text-xl">Nenhum dia com essa resposta.</p>
               ) : (

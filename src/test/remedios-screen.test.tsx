@@ -282,8 +282,8 @@ describe("Remédios — outras abas", () => {
   }, 30000);
 });
 
-describe("Históricos — Abrir tudo", () => {
-  it("abre todos os dias, mostra a hora em que tomou e lembra a escolha", async () => {
+describe("Remédios — Histórico: abrir os dias", () => {
+  it("cada dia abre no toque, sem fechar os outros, e mostra a hora em que tomou", async () => {
     db["dose_logs"] = [
       {
         id: "d1",
@@ -296,30 +296,19 @@ describe("Históricos — Abrir tudo", () => {
     ];
     await open("/remedios?v=historico");
     await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
-    expect(screen.queryAllByText(/^Previsto: /)).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
-    expect(screen.getAllByText(/^Previsto: /).length).toBeGreaterThan(6);
+    expect(screen.queryByRole("button", { name: "Abrir tudo" })).toBeNull();
+    const n = () => screen.queryAllByText(/^Previsto: /).length;
+    const dia = (d: string) => screen.getByRole("button", { name: new RegExp(`^\\d+ \\S+ ?${d}`) });
+    expect(n()).toBe(0);
+    fireEvent.click(dia("Hoje"));
     expect(screen.getByText("0h07")).toBeTruthy();
-    // Fechar um dia não fecha os outros.
-    const n = screen.getAllByText(/^Previsto: /).length;
-    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
-    const left = screen.getAllByText(/^Previsto: /).length;
-    expect(left).toBeLessThan(n);
-    expect(left).toBeGreaterThan(4);
-    cleanup();
-
-    await open("/remedios?v=historico");
-    await screen.findByRole("button", { name: "Fechar tudo" }, { timeout: 5000 });
-    fireEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
-    expect(screen.queryAllByText(/^Previsto: /)).toHaveLength(0);
-    // Um de cada vez: abrir ontem não fecha hoje.
-    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
-    const hoje = screen.getAllByText(/^Previsto: /).length;
-    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Ontem/ }));
-    expect(screen.getAllByText(/^Previsto: /).length).toBe(hoje + 2);
-    expect(
-      screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }).getAttribute("aria-expanded"),
-    ).toBe("true");
+    const hoje = n();
+    fireEvent.click(dia("Ontem"));
+    expect(n()).toBe(hoje + 2);
+    expect(dia("Hoje").getAttribute("aria-expanded")).toBe("true");
+    // Tocar de novo fecha só aquele.
+    fireEvent.click(dia("Hoje"));
+    expect(n()).toBe(2);
   }, 30000);
 });
 

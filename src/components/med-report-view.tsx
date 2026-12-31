@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, FileSpreadsheet, FileText, MessageCircle } from "lucide-react";
 import { BigButton, ErrorBox, Success } from "@/components/big-ui";
 import { DoseTime } from "@/components/dose-time";
-import { ALL_FIRST, More, useFirst, useOpenAll } from "@/components/compact";
+import { More, useFirst, useOpenRows } from "@/components/compact";
 import { DataState } from "@/components/data-state";
 import { DayCounts, FilterPanel, StateBadge, useNow, type Filters } from "@/components/med-ui";
 import { logEvent } from "@/lib/logger";
@@ -103,8 +103,8 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
   };
 
   const days = byDay(list);
-  const hist = useOpenAll();
-  const [first, more] = useFirst(days, hist.all ? ALL_FIRST : 5);
+  const hist = useOpenRows();
+  const [first, more] = useFirst(days, 5);
   const small = "min-h-14 flex-col gap-0 px-1 text-base";
   return (
     <div className="space-y-3">
@@ -204,7 +204,6 @@ export function MedReportView({ period }: { period?: number | undefined } = {}) 
           {days.length === 0 ? (
             <p className="text-xl">Nenhuma dose neste período e filtros.</p>
           ) : null}
-          {days.length ? hist.button : null}
           {first.map((day) => {
             const open = hist.isOpen(day.date);
             return (

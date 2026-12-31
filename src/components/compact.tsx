@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ChevronDown, ChevronsDownUp, ChevronsUpDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 
 // Peças para telas curtas: quem usa não gosta de digitar nem de rolar.
 // À vista fica só o essencial; o resto abre com um toque.
@@ -75,16 +75,14 @@ export function More({
 
 /** Lista comprida: mostra os primeiros e um botão "Ver mais". */
 export function useFirst<T>(list: T[], first: number, step = 10): [T[], ReactNode] {
-  const [more, setMore] = useState(0);
-  // `first` pode crescer com a tela aberta ("Abrir tudo").
-  const n = first + more;
+  const [n, setN] = useState(first);
   const left = list.length - n;
   return [
     list.slice(0, n),
     left > 0 ? (
       <button
         type="button"
-        onClick={() => setMore(more + step)}
+        onClick={() => setN(n + step)}
         className="press flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 bg-card text-lg font-bold"
       >
         <ChevronDown className="size-6" aria-hidden /> Ver mais ({left})
@@ -93,39 +91,12 @@ export function useFirst<T>(list: T[], first: number, step = 10): [T[], ReactNod
   ];
 }
 
-/** Com tudo aberto, quantos aparecem antes do "Ver mais". */
-export const ALL_FIRST = 31;
-
-/**
- * Históricos: cada linha abre e fecha sozinha, sem mexer nas outras, e "Abrir tudo" abre todas.
- * O "Abrir tudo" vale para todos os históricos e fica lembrado neste aparelho.
- */
-export function useOpenAll() {
-  const [all, setAll] = useOpen(false, "historico-tudo");
-  // Tudo fechado: as que a pessoa abriu. Tudo aberto: as que ela fechou.
+/** Históricos: cada linha abre e fecha sozinha, no toque, sem mexer nas outras. */
+export function useOpenRows() {
   const [ids, setIds] = useState<string[]>([]);
-  const isOpen = (id: string) => ids.includes(id) !== all;
   return {
-    all,
-    isOpen,
+    isOpen: (id: string) => ids.includes(id),
     toggle: (id: string) =>
       setIds((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id])),
-    button: (
-      <button
-        type="button"
-        onClick={() => {
-          setIds([]);
-          setAll(!all);
-        }}
-        className="press flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 bg-card px-3 text-lg font-bold"
-      >
-        {all ? (
-          <ChevronsDownUp className="size-6 shrink-0" aria-hidden />
-        ) : (
-          <ChevronsUpDown className="size-6 shrink-0" aria-hidden />
-        )}
-        {all ? "Fechar tudo" : "Abrir tudo"}
-      </button>
-    ),
   };
 }

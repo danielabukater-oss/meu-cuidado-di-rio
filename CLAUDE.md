@@ -95,8 +95,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Sempre do mais recente ao mais antigo, também dentro do dia. Remédio: `newestFirst` e `takenAt` (`src/lib/med-doses.ts`).
 - Em destaque a hora em que tomou (`DoseTime`); a prevista fica pequena ("Previsto: 8h"). Não tomou: só a prevista.
-- Cada linha abre e fecha sozinha: abrir uma nunca fecha outra.
-- "Abrir tudo" / "Fechar tudo": `useOpenAll` (`src/components/compact.tsx`), uma escolha só para todos, lembrada no aparelho. Histórico novo usa a mesma peça.
+- Cada linha abre e fecha sozinha, no toque: abrir uma nunca fecha outra (`useOpenRows`, em `src/components/compact.tsx`). Sem botão "Abrir tudo": o Daniel pediu para tirar.
 
 ## Excluir dose
 

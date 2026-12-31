@@ -29,7 +29,7 @@ import { plusDays, quickPast } from "@/lib/easy-date";
 import { activitiesReport } from "@/lib/reports";
 import { spanDays } from "@/lib/report-period";
 import { EasyTime } from "@/components/easy-time";
-import { ALL_FIRST, More, useFirst, useOpenAll } from "@/components/compact";
+import { More, useFirst, useOpenRows } from "@/components/compact";
 import { useVoiceHere } from "@/lib/voice-here";
 import {
   VoiceWizard,
@@ -1116,7 +1116,7 @@ function Historico() {
   const [dates, setDates] = useState({ from: plusDays(today, -29), to: today });
   const [kind, setKind] = useState("*");
   const [intensity, setIntensity] = useState("*");
-  const hist = useOpenAll();
+  const hist = useOpenRows();
   const { from, to } =
     range === "datas" ? dates : { from: plusDays(today, 1 - Number(range)), to: today };
   const days = spanDays(from, to);
@@ -1126,7 +1126,7 @@ function Historico() {
   );
   const only = kinds.includes(kind) ? kind : "*";
   const list = pastActs(all, now, { from, to, kind: only, intensity });
-  const [first, more] = useFirst(list, hist.all ? ALL_FIRST : 5);
+  const [first, more] = useFirst(list, 5);
   const report = activitiesReport(list, days, to < today ? new Date(`${to}T23:59:59`) : now);
   const summary = actSummary(list, days, now);
   const done = doneDays(list, now);
@@ -1226,7 +1226,6 @@ function Historico() {
           {list.length ? <h2 className="text-xl font-bold">Todos os registros</h2> : null}
           {list.length ? (
             <>
-              {hist.button}
               <ul className="space-y-2" aria-label="Exercícios do mais novo ao mais antigo">
                 {first.map((a) => {
                   const l = actLine(a, now);
