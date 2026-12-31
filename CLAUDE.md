@@ -113,6 +113,10 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Consultas: Agenda consulta (próximas, marcar e registrar), Cadastro médico (`v=medico`, lista de médicos), Histórico.
 - Cadastro médico: só os médicos cadastrados (os de consultas antigas aparecem apenas ao marcar). Botões Filtrar (várias especialidades, cidades e estados) e Organizar (`doctor-filter.tsx`). Cidade e UF ficam no fim de `place`, "Rua, número, Cidade - UF" (`src/lib/doctor-place.ts`), sem coluna nova no banco.
 
+## Perfil em duas abas (31/12/2026, a pedido)
+
+- Pessoas e cuidado (abre primeiro): pessoas, Cuidar junto, Saúde do celular, Rede de Apoio. Celular e conta (`aba=aparelho`): Avisos no celular, Letras, Aplicativo e conta. Linha nova: decidir a aba em `DO_CELULAR` (`configuracoes.tsx`).
+
 ## Cuidar junto (duas contas no mesmo cadastro)
 
 - Quem aceita o convite usa o próprio e-mail e lê/grava no cadastro de quem convidou. Todo acesso ao banco passa por `ownerFor` (`src/lib/shared-account.ts`, usado em `src/lib/db.ts`); nunca usar o id da conta logada direto em dado de saúde.
@@ -170,7 +174,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 ## Avisos no celular com o app fechado (31/12/2026, a pedido)
 
-- Perfil → Avisos no celular (`push-alerts.tsx`, `src/lib/push-client.ts`): cada celular liga o seu. Consulta (véspera e 2 h antes), vacina (véspera, dia, sem resposta) e remédio acabando. A hora do remédio ainda não avisa por aqui: vale o alarme do calendário.
+- Perfil → Celular e conta → Avisos no celular (`push-alerts.tsx`, `src/lib/push-client.ts`): cada celular liga o seu. Consulta (véspera e 2 h antes), vacina (véspera, dia, sem resposta) e remédio acabando. A hora do remédio ainda não avisa por aqui: vale o alarme do calendário.
 - Regras e textos em `src/lib/push-due.ts`. A tela bloqueada nunca mostra nome de remédio, médico, vacina ou pessoa.
 - Função `avisos` (`supabase/functions/avisos`), separada da `cuidar`, "Verify JWT" desligado; o banco chama a cada 15 minutos (`cuidar-avisos`). `push_config`, `push_subs` e `push_sent` são só do servidor: sem acesso do app, por isso fora de `types.ts`. As chaves nascem no banco e nunca vão para o repositório; trocá-las desliga todos os celulares.
 - Quem mostra é `public/aviso-sw.js`. iPhone: só pelo ícone da tela inicial. Sair da conta chama `turnOff()`.

@@ -444,3 +444,40 @@ describe("Várias pessoas na conta", () => {
     localStorage.clear();
   }, 40000);
 });
+
+describe("Perfil em duas abas", () => {
+  const linhas = () =>
+    [
+      "Cuidar junto",
+      "Saúde do celular",
+      "Rede de Apoio",
+      "Avisos no celular",
+      "Letras",
+      "Aplicativo e conta",
+    ].filter((name) => screen.queryByRole("button", { name }));
+  it("separa pessoas do celular; link antigo abre na aba certa e fechar não troca de aba", async () => {
+    await open("/configuracoes");
+    const cel = await screen.findByRole("button", { name: "Celular e conta" }, { timeout: 5000 });
+    expect(linhas()).toEqual(["Cuidar junto", "Saúde do celular", "Rede de Apoio"]);
+    fireEvent.click(cel);
+    await screen.findByRole("button", { name: "Letras" });
+    expect(linhas()).toEqual(["Avisos no celular", "Letras", "Aplicativo e conta"]);
+    fireEvent.click(screen.getByRole("button", { name: "Letras" }));
+    await screen.findByRole("group", { name: "Tamanho das letras e dos ícones" });
+    fireEvent.click(screen.getByRole("button", { name: "Letras" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: "Tamanho das letras e dos ícones" })).toBeNull(),
+    );
+    expect(linhas()).toContain("Letras");
+    fireEvent.click(screen.getByRole("button", { name: "Pessoas e cuidado" }));
+    await screen.findByRole("button", { name: "Cuidar junto" });
+    cleanup();
+    await open("/configuracoes?aba=leitura");
+    await screen.findByRole(
+      "group",
+      { name: "Tamanho das letras e dos ícones" },
+      { timeout: 5000 },
+    );
+    expect(linhas()).toHaveLength(3);
+  }, 30000);
+});
