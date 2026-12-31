@@ -1,4 +1,11 @@
-import { dueNow, lowStockKeys, type DueVaccine } from "@/lib/push-due";
+import {
+  PUSH_KINDS,
+  cleanLevels,
+  dueNow,
+  lowStockKeys,
+  sampleDue,
+  type DueVaccine,
+} from "@/lib/push-due";
 import type { Medication } from "@/lib/med-schedule";
 import { b64u, b64uDecode, encryptPush, newVapid, pushHostOk, vapidHeader } from "@/lib/web-push";
 import { supportOf } from "@/lib/push-client";
@@ -60,9 +67,9 @@ describe("o que avisar", () => {
   it("vacina: véspera, manhã do dia (ou 2 h antes) e sem resposta", () => {
     const vaccines = [vac("2026-12-31"), vac("2026-12-31", null, "w")];
     expect(titles("2026-12-30T18:30:00", { vaccines })).toEqual(["Vacina marcada para amanhã"]);
-    expect(titles("2026-12-31T08:00:00", { vaccines })).toEqual(["Hoje tem vacina marcada"]);
+    expect(titles("2026-12-31T08:00:00", { vaccines })).toEqual(["Vacina marcada para hoje"]);
     expect(titles("2027-01-01T09:00:00", { vaccines })).toEqual([
-      "A vacina de ontem ficou sem resposta",
+      "Vacina de ontem ficou sem resposta",
     ]);
     expect(titles("2027-01-02T09:00:00", { vaccines })).toEqual([]);
     const timed = [vac("2026-12-31", "15:30")];
@@ -94,6 +101,67 @@ describe("o que avisar", () => {
     expect(titles("2026-12-31T12:00:00", { appts, tz: "Lugar/Nenhum" })).toEqual([
       "Consulta hoje às 14h00",
     ]);
+  });
+});
+
+describe("quanto o aviso mostra", () => {
+  const text = (k: (typeof PUSH_KINDS)[number], l: "discreto" | "pessoa" | "completo") => {
+    const d = sampleDue(k, l, "Ana");
+    return [d.title, d.body];
+  };
+  it("três níveis para cada tipo", () => {
+    expect(text("consultas", "discreto")).toEqual([
+      "Consulta amanhã às 14h00",
+      "Toque para ver no Cuidar+.",
+    ]);
+    expect(text("consultas", "pessoa")[0]).toBe("Ana: consulta amanhã às 14h00");
+    expect(text("consultas", "completo")).toEqual([
+      "Ana: consulta amanhã às 14h00",
+      "Dr. Carlos Souza, pediatra. Clínica Sol.",
+    ]);
+    expect(text("vacinas", "completo")).toEqual([
+      "Ana: vacina marcada para amanhã às 09h00",
+      "Febre amarela, reforço. Posto Central.",
+    ]);
+    expect(text("estoque", "completo")).toEqual([
+      "Ana: remédio acabando",
+      "Losartana 50 mg: dá para 5 dias.",
+    ]);
+    for (const k of PUSH_KINDS) {
+      expect(text(k, "discreto").join(" ")).not.toMatch(/Ana|Carlos|Sol|Febre|Losartana|Posto/);
+      expect(text(k, "pessoa").join(" ")).not.toMatch(/Carlos|Sol|Febre|Losartana|Posto/);
+    }
+  });
+  it("com o nome, um aviso por pessoa; no discreto, um só", () => {
+    const meds = [
+      { ...med({ id: "a", stock: 2 }), who: "Ana" },
+      { ...med({ id: "b", name: "AAS", dosage: "100 mg" }), who: "Pedro" },
+      { ...med({ id: "c", name: "Ibuprofeno", stock: 1 }), who: "Ana" },
+    ];
+    const go = (l?: "completo") =>
+      dueNow({ ...base, meds, now: at("2026-12-31T09:15:00"), levels: l ? { estoque: l } : {} });
+    expect(go()).toHaveLength(1);
+    expect(go("completo").map((d) => [d.title, d.body])).toEqual([
+      [
+        "Ana: remédios acabando",
+        "Losartana 50 mg: dá para 1 dia; Ibuprofeno 50 mg: não dá para um dia inteiro.",
+      ],
+      ["Pedro: remédio acabando", "AAS 100 mg: dá para 5 dias."],
+    ]);
+  });
+  it("sem médico nem local, o completo não fica vazio; escolha estranha vira discreto", () => {
+    const appts = [{ ...appt("2026-12-31T14:00:00"), who: "Ana", doctor: " ", place: null }];
+    const [d] = dueNow({
+      ...base,
+      appts,
+      now: at("2026-12-30T18:00:00"),
+      levels: { consultas: "completo" },
+    });
+    expect(d?.body).toBe("Toque para ver no Cuidar+.");
+    expect(cleanLevels({ consultas: "tudo", vacinas: "pessoa", x: "completo" })).toEqual({
+      vacinas: "pessoa",
+    });
+    expect(cleanLevels(null)).toEqual({});
   });
 });
 

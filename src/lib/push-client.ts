@@ -1,12 +1,24 @@
 // Liga e desliga os avisos deste celular. Quem manda é a função "avisos" do Supabase.
 import { supabase } from "@/integrations/supabase/client";
-import { PUSH_KINDS, type PushKind } from "@/lib/push-due";
+import { PUSH_KINDS, cleanLevels, type PushKind, type PushLevels } from "@/lib/push-due";
 import { b64uDecode } from "@/lib/web-push";
 import { ownerFor } from "@/lib/shared-account";
 
 const KEY = "cuidar:avisos";
 /** O que está ligado neste celular: de qual conta, qual cadastro e quais avisos. */
-export type PushState = { me: string; owner: string; endpoint: string; kinds: PushKind[] };
+export type PushState = { me: string; owner: string; endpoint: string } & PushPrefs;
+export type PushPrefs = {
+  kinds: PushKind[];
+  /** Quanto cada tipo mostra; sem escolha, sem nome nenhum. */
+  levels: PushLevels;
+  /** De quem não avisar: id da pessoa ou "eu" (a titular). Pessoa nova já nasce avisando. */
+  skip: string[];
+};
+const FIRST: PushPrefs = {
+  kinds: [...PUSH_KINDS],
+  levels: { consultas: "completo", vacinas: "completo", estoque: "completo" },
+  skip: [],
+};
 
 export function pushState(): PushState | null {
   try {
@@ -17,6 +29,8 @@ export function pushState(): PushState | null {
           owner: v.owner,
           endpoint: v.endpoint,
           kinds: PUSH_KINDS.filter((k) => v.kinds?.includes(k)),
+          levels: cleanLevels(v.levels),
+          skip: Array.isArray(v.skip) ? v.skip.filter((x) => typeof x === "string") : [],
         }
       : null;
   } catch {
@@ -69,7 +83,7 @@ function workerReady(sw: ServiceWorker): Promise<boolean> {
   });
 }
 
-async function subscribe(kinds: PushKind[]): Promise<PushState> {
+async function subscribe({ kinds, levels, skip }: PushPrefs): Promise<PushState> {
   const me = await myId();
   const reg = await navigator.serviceWorker.getRegistration();
   if (!reg?.active || !(await workerReady(reg.active))) throw new Error(NEED_UPDATE);
@@ -85,13 +99,22 @@ async function subscribe(kinds: PushKind[]): Promise<PushState> {
     });
   }
   const j = sub.toJSON();
-  const st = { me, owner: ownerFor("appointments", me), endpoint: sub.endpoint, kinds };
+  const st = {
+    me,
+    owner: ownerFor("appointments", me),
+    endpoint: sub.endpoint,
+    kinds,
+    levels,
+    skip,
+  };
   await call("ligar", {
     endpoint: sub.endpoint,
     p256dh: j.keys?.["p256dh"],
     auth: j.keys?.["auth"],
     owner: st.owner,
     kinds,
+    levels,
+    skip,
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
   keep(st);
@@ -100,11 +123,11 @@ async function subscribe(kinds: PushKind[]): Promise<PushState> {
 export const NEED_UPDATE = "Falta atualizar o Cuidar+ para receber avisos.";
 
 /** O pedido de permissão tem de ser a primeira coisa depois do toque (regra do iPhone). */
-export async function turnOn(kinds: PushKind[] = [...PUSH_KINDS]): Promise<PushState | null> {
+export async function turnOn(prefs: PushPrefs = FIRST): Promise<PushState | null> {
   if ((await Notification.requestPermission()) !== "granted") return null;
-  return subscribe(kinds);
+  return subscribe(prefs);
 }
-export const changeKinds = subscribe;
+export const changePrefs = subscribe;
 export const sendTest = (s: PushState) => call("testar", { endpoint: s.endpoint });
 
 /** Desliga neste celular. Também ao sair da conta: o próximo a usar não recebe nada. */
@@ -131,5 +154,5 @@ export async function syncPush(): Promise<void> {
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = await reg?.pushManager.getSubscription();
   if (sub?.endpoint === st.endpoint && ownerFor("appointments", me) === st.owner) return;
-  await subscribe(st.kinds);
+  await subscribe(st);
 }

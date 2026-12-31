@@ -5,8 +5,18 @@
 // Publicar: gerar o arquivo único e enviar como index.ts:
 // npx esbuild supabase/functions/avisos/index.ts --bundle --format=esm --charset=utf8 '--external:npm:*' --outfile=supabase/functions/avisos/para-colar.js
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { PUSH_KINDS, dueNow, localParts, lowStockKeys } from "../../../src/lib/push-due.ts";
-import type { Frequency, Medication } from "../../../src/lib/med-schedule.ts";
+import {
+  PUSH_KINDS,
+  cleanLevels,
+  dueNow,
+  localParts,
+  lowStockKeys,
+  sampleDue,
+  type DueAppt,
+  type DueMed,
+  type DueVaccine,
+} from "../../../src/lib/push-due.ts";
+import type { Frequency } from "../../../src/lib/med-schedule.ts";
 import {
   encryptPush,
   newVapid,
@@ -75,6 +85,8 @@ type Sub = PushTarget & {
   user_id: string;
   owner_id: string;
   kinds: string[];
+  levels: unknown;
+  skip: string[];
   tz: string;
 };
 type Msg = { t: string; b: string; u: string; k: string };
@@ -124,8 +136,13 @@ async function access(user: string, owner: string) {
   };
 }
 
-type MedRow = {
+/** Quem não tem person_id é a titular. */
+type Owned = { person_id: string | null };
+const personOf = (r: Owned) => r.person_id ?? "eu";
+type MedRow = Owned & {
   id: string;
+  name: string;
+  dosage: string | null;
   times: string[] | null;
   frequency: Frequency | null;
   pills: number | string | null;
@@ -134,10 +151,10 @@ type MedRow = {
   stock: number | string | null;
   active: boolean;
 };
-const toMed = (r: MedRow): Medication => ({
+const toMed = (r: MedRow): DueMed => ({
   id: r.id,
-  name: "",
-  dosage: "",
+  name: r.name,
+  dosage: r.dosage ?? "",
   pills: Number(r.pills) || 1,
   times: r.times ?? [],
   frequency: r.frequency ?? { type: "daily" },
@@ -149,32 +166,45 @@ const toMed = (r: MedRow): Medication => ({
 
 async function load(owner: string, now: Date) {
   const day = (n: number) => new Date(now.getTime() + n * 86400000).toISOString();
-  const [a, v, m] = await Promise.all([
+  const [a, v, m, p, t] = await Promise.all([
     sb
       .from("appointments")
-      .select("id, starts_at, created_at")
+      .select("id, person_id, starts_at, created_at, doctor, specialty, place")
       .eq("owner_id", owner)
       .gte("starts_at", now.toISOString())
       .lte("starts_at", day(2)),
     sb
       .from("vaccines")
-      .select("id, due_on, due_time")
+      .select("id, person_id, due_on, due_time, name, dose, place")
       .eq("owner_id", owner)
       .eq("status", "marcada")
       .gte("due_on", day(-2).slice(0, 10))
       .lte("due_on", day(2).slice(0, 10)),
     sb
       .from("medications")
-      .select("id, times, frequency, pills, start_date, end_date, stock, active")
+      .select(
+        "id, person_id, name, dosage, times, frequency, pills, start_date, end_date, stock, active",
+      )
       .eq("owner_id", owner)
       .not("stock", "is", null),
+    sb.from("people").select("id, name").eq("owner_id", owner),
+    sb.from("profiles").select("full_name").eq("id", owner).maybeSingle(),
   ]);
-  const error = a.error ?? v.error ?? m.error;
+  const error = a.error ?? v.error ?? m.error ?? p.error ?? t.error;
   if (error) throw error;
+  const names = new Map<string, string>([
+    ["eu", String(t.data?.full_name ?? "")],
+    ...(p.data ?? []).map((x): [string, string] => [String(x["id"]), String(x["name"])]),
+  ]);
+  const tag = <T>(x: T, r: Owned) => ({
+    ...x,
+    person: personOf(r),
+    who: (names.get(personOf(r)) ?? "").trim().split(/\s+/)[0] ?? "",
+  });
   return {
-    appts: (a.data ?? []) as { id: string; starts_at: string; created_at: string }[],
-    vaccines: (v.data ?? []) as { id: string; due_on: string | null; due_time: string | null }[],
-    meds: ((m.data ?? []) as MedRow[]).map(toMed),
+    appts: ((a.data ?? []) as (DueAppt & Owned)[]).map((r) => tag(r, r)),
+    vaccines: ((v.data ?? []) as (DueVaccine & Owned)[]).map((r) => tag(r, r)),
+    meds: ((m.data ?? []) as MedRow[]).map((r) => tag(toMed(r), r)),
   };
 }
 
@@ -188,10 +218,11 @@ async function runOne(s: Sub, v: Vapid, now: Date, cache: Map<string, ReturnType
   const got = cache.get(s.owner_id) ?? load(s.owner_id, now);
   cache.set(s.owner_id, got);
   const d = await got;
+  const mine = (x: { person: string }) => !s.skip.includes(x.person);
   const data = {
-    appts: can.appts ? d.appts : [],
-    vaccines: d.vaccines,
-    meds: can.meds ? d.meds : [],
+    appts: can.appts ? d.appts.filter(mine) : [],
+    vaccines: d.vaccines.filter(mine),
+    meds: can.meds ? d.meds.filter(mine) : [],
   };
   // Repôs o estoque: esquece o aviso, para o próximo fim avisar de novo.
   const low = new Set(lowStockKeys(data.meds, localParts(now, s.tz).day));
@@ -204,7 +235,13 @@ async function runOne(s: Sub, v: Vapid, now: Date, cache: Map<string, ReturnType
   if (again.length) await sb.from("push_sent").delete().eq("sub_id", s.id).in("key", again);
 
   let n = 0;
-  for (const x of dueNow({ now, tz: s.tz, kinds: s.kinds, ...data })) {
+  for (const x of dueNow({
+    now,
+    tz: s.tz,
+    kinds: s.kinds,
+    levels: cleanLevels(s.levels),
+    ...data,
+  })) {
     // Anota antes de mandar: duas passadas juntas não avisam em dobro.
     const { data: fresh, error } = await sb
       .from("push_sent")
@@ -275,11 +312,14 @@ Deno.serve(async (req) => {
       if (owner !== me && !(await access(me, owner)).any)
         return json({ error: "Este cadastro não está mais compartilhado com você." });
       const list = Array.isArray(data["kinds"]) ? data["kinds"] : [];
+      const skip = Array.isArray(data["skip"]) ? data["skip"] : [];
       const row = {
         ...t,
         user_id: me,
         owner_id: owner,
         kinds: PUSH_KINDS.filter((k) => list.includes(k)),
+        levels: cleanLevels(data["levels"]),
+        skip: skip.filter((x) => typeof x === "string" && x.length <= 40).slice(0, 10),
         tz: str(data["tz"]).slice(0, 60) || "America/Sao_Paulo",
       };
       // Outra conta neste mesmo celular: o aviso passa a ser só de quem está agora.
@@ -307,9 +347,12 @@ Deno.serve(async (req) => {
         .eq("user_id", me)
         .maybeSingle();
       if (!s) return json({ error: "Os avisos não estão ligados neste celular." });
+      // O teste sai com o texto do primeiro tipo ligado, no nível escolhido.
+      const kind = PUSH_KINDS.find((k) => (s as Sub).kinds.includes(k)) ?? "consultas";
+      const x = sampleDue(kind, cleanLevels((s as Sub).levels)[kind] ?? "discreto", "Ana");
       const r = await send(
         s as Sub,
-        { t: "Avisos ligados", b: "É assim que o Cuidar+ avisa você.", u: "app", k: "teste" },
+        { t: `Teste. ${x.title}`, b: x.body, u: "app", k: "teste" },
         vapidOf(c),
       );
       return r === "ok"

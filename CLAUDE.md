@@ -175,7 +175,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 ## Avisos no celular com o app fechado (31/12/2026, a pedido)
 
 - Perfil → Celular e conta → Avisos no celular (`push-alerts.tsx`, `src/lib/push-client.ts`): cada celular liga o seu. Consulta (véspera e 2 h antes), vacina (véspera, dia, sem resposta) e remédio acabando. A hora do remédio ainda não avisa por aqui: vale o alarme do calendário.
-- Regras e textos em `src/lib/push-due.ts`. A tela bloqueada nunca mostra nome de remédio, médico, vacina ou pessoa.
+- Regras e textos em `src/lib/push-due.ts`. Quanto o aviso mostra é escolha por tipo (`PushLevel`: discreto, pessoa, completo) e por pessoa (`skip`), em cada celular; ligar agora começa no completo (pedido do Daniel, 31/12/2026). Sem escolha guardada = discreto. A prévia e o aviso de teste usam a mesma regra (`sampleDue`). O texto é um só: o app não sabe se a tela está bloqueada.
 - Função `avisos` (`supabase/functions/avisos`), separada da `cuidar`, "Verify JWT" desligado; o banco chama a cada 15 minutos (`cuidar-avisos`). `push_config`, `push_subs` e `push_sent` são só do servidor: sem acesso do app, por isso fora de `types.ts`. As chaves nascem no banco e nunca vão para o repositório; trocá-las desliga todos os celulares.
 - Quem mostra é `public/aviso-sw.js`. iPhone: só pelo ícone da tela inicial. Sair da conta chama `turnOff()`.
 

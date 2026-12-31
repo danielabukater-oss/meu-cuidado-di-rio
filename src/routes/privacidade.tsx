@@ -30,8 +30,8 @@ function Privacidade() {
         <h2 className="text-2xl font-bold">Avisos no celular</h2>
         <p>
           Se você permitir avisos, guardamos o endereço que o navegador dá para este celular. O
-          aviso passa cifrado pelo Google ou pela Apple e não leva nome de remédio, médico ou
-          pessoa.
+          aviso passa cifrado pelo Google ou pela Apple, que não conseguem ler. Você escolhe se ele
+          mostra nome de pessoa, médico, vacina e remédio, o que aparece também na tela bloqueada.
         </p>
         <h2 className="text-2xl font-bold">Quem vê</h2>
         <p>

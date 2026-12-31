@@ -36,6 +36,16 @@ var LOW_STOCK_DAYS = 5;
 
 // src/lib/push-due.ts
 var PUSH_KINDS = ["consultas", "vacinas", "estoque"];
+var PUSH_LEVELS = ["discreto", "pessoa", "completo"];
+function cleanLevels(v) {
+  const o = v && typeof v === "object" ? v : {};
+  return Object.fromEntries(
+    PUSH_KINDS.flatMap((k) => {
+      const l = PUSH_LEVELS.find((x) => x === o[k]);
+      return l ? [[k, l]] : [];
+    })
+  );
+}
 function localParts(at, tz) {
   let f;
   const o = {
@@ -57,84 +67,157 @@ function localParts(at, tz) {
 var br = (t) => t.slice(0, 5).replace(":", "h");
 var mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 var near = (min) => min >= 15 && min <= 120;
-function lowStockKeys(meds, today) {
+var short = (t) => t.length > 160 ? `${t.slice(0, 157).trimEnd()}…` : t;
+var withWho = (who, t) => who ? `${who}: ${t.charAt(0).toLowerCase()}${t.slice(1)}` : t;
+var sentence = (...parts) => parts.map((x) => x?.trim().replace(/\.$/, "")).filter(Boolean).map((x) => `${x}.`).join(" ");
+var joined = (...parts) => parts.map((x) => x?.trim()).filter(Boolean).join(", ");
+function byWho(list, level) {
+  if (level === "discreto") return list.length ? [list] : [];
+  const m = /* @__PURE__ */ new Map();
+  for (const x of list) m.set(x.who ?? "", [...m.get(x.who ?? "") ?? [], x]);
+  return [...m.values()];
+}
+function lowStock(meds, today) {
   const noon = /* @__PURE__ */ new Date(`${today}T12:00:00`);
   return meds.flatMap((m) => {
     if (m.active === false || today < m.startDate || m.endDate && today > m.endDate) return [];
     const left = stockDaysLeft(m, noon);
     if (left === void 0 || left > LOW_STOCK_DAYS) return [];
     if (m.endDate && addDays(today, left) > m.endDate) return [];
-    return left <= 1 ? [`e:${m.id}:5`, `e:${m.id}:1`] : [`e:${m.id}:5`];
+    return [
+      { m, who: m.who, left, keys: left <= 1 ? [`e:${m.id}:5`, `e:${m.id}:1`] : [`e:${m.id}:5`] }
+    ];
   });
 }
+var lowStockKeys = (meds, today) => lowStock(meds, today).flatMap((x) => x.keys);
+var SEE = "Toque para ver no Cuidar+.";
+var lasts = (n) => n <= 0 ? "não dá para um dia inteiro" : `dá para ${n} ${n === 1 ? "dia" : "dias"}`;
 function dueNow(i) {
   const { day, time } = localParts(i.now, i.tz);
   const tomorrow = addDays(day, 1);
   const eve = time >= "18:00" && time < "21:00";
   const morning = time >= "09:00" && time < "12:00";
+  const level = (k) => i.levels?.[k] ?? "discreto";
   const out = [];
-  if (i.kinds.includes("consultas"))
+  if (i.kinds.includes("consultas")) {
+    const l = level("consultas");
     for (const a of i.appts) {
       const at = new Date(a.starts_at);
       const w = localParts(at, i.tz);
       const wait = (at.getTime() - i.now.getTime()) / 6e4;
-      const base = { body: "Toque para ver no Cuidar+.", url: "consultas" };
+      const add = (tag, when) => out.push({
+        keys: [`c:${a.id}:${at.toISOString()}:${tag}`],
+        title: withWho(l === "discreto" ? "" : a.who, `Consulta ${when} às ${br(w.time)}`),
+        body: l === "completo" && short(sentence(joined(a.doctor, a.specialty), a.place)) || SEE,
+        url: "consultas"
+      });
       if (near(wait) && at.getTime() - new Date(a.created_at).getTime() > 2 * 36e5)
-        out.push({
-          ...base,
-          keys: [`c:${a.id}:${at.toISOString()}:2h`],
-          title: `Consulta hoje às ${br(w.time)}`
-        });
-      else if (eve && w.day === tomorrow)
-        out.push({
-          ...base,
-          keys: [`c:${a.id}:${at.toISOString()}:v`],
-          title: `Consulta amanhã às ${br(w.time)}`
-        });
+        add("2h", "hoje");
+      else if (eve && w.day === tomorrow) add("v", "amanhã");
     }
+  }
   if (i.kinds.includes("vacinas")) {
-    const add = (list, tag, title, body) => {
-      if (list.length)
+    const l = level("vacinas");
+    const add = (all, tag, title, body = SEE) => {
+      for (const list of byWho(all, l)) {
+        const time1 = list.length === 1 && l === "completo" ? list[0]?.due_time : null;
+        const what = list.map((v) => joined(v.name, v.dose?.toLowerCase())).join("; ");
+        const places = [...new Set(list.map((v) => v.place?.trim()).filter(Boolean))].join("; ");
         out.push({
           keys: list.map((v) => `v:${v.id}:${v.due_on}:${v.due_time ?? ""}:${tag}`),
-          title,
-          body,
+          title: withWho(
+            l === "discreto" ? "" : list[0]?.who,
+            tag === "v" && time1 ? `${title} às ${br(time1)}` : title
+          ),
+          body: l === "completo" && what ? short(sentence(what, tag === "r" ? "Tomou? Toque para responder" : places)) : body,
           url: "vacinas"
         });
+      }
     };
-    const see = "Toque para ver no Cuidar+.";
     const on = (d) => i.vaccines.filter((v) => v.due_on === d);
-    if (eve) add(on(tomorrow), "v", "Vacina marcada para amanhã", see);
+    if (eve) add(on(tomorrow), "v", "Vacina marcada para amanhã");
     const today = on(day);
     for (const v of today)
       if (v.due_time && near(mins(v.due_time) - mins(time)))
-        add([v], "2h", `Vacina hoje às ${br(v.due_time)}`, see);
+        add([v], "2h", `Vacina hoje às ${br(v.due_time)}`);
     if (time >= "08:00" && time < "11:00")
       add(
         today.filter((v) => !v.due_time),
         "d",
-        "Hoje tem vacina marcada",
-        see
+        "Vacina marcada para hoje"
       );
     if (morning)
       add(
         on(addDays(day, -1)),
         "r",
-        "A vacina de ontem ficou sem resposta",
+        "Vacina de ontem ficou sem resposta",
         "Tomou? Toque para responder."
       );
   }
   if (i.kinds.includes("estoque") && morning) {
-    const keys = lowStockKeys(i.meds, day);
-    if (keys.length)
+    const l = level("estoque");
+    for (const list of byWho(lowStock(i.meds, day), l))
       out.push({
-        keys,
-        title: "Remédio acabando",
-        body: "Toque para ver qual é e quanto falta.",
+        keys: list.flatMap((x) => x.keys),
+        title: withWho(
+          l === "discreto" ? "" : list[0]?.who,
+          list.length > 1 && l !== "discreto" ? "Remédios acabando" : "Remédio acabando"
+        ),
+        body: l === "completo" ? short(
+          sentence(
+            list.map((x) => `${`${x.m.name} ${x.m.dosage}`.trim()}: ${lasts(x.left)}`).join("; ")
+          )
+        ) : "Toque para ver qual é e quanto falta.",
         url: "remedios?v=lista"
       });
   }
   return out;
+}
+function sampleDue(kind, level, who) {
+  const now = /* @__PURE__ */ new Date(kind === "estoque" ? "2027-01-04T13:00:00Z" : "2027-01-04T21:00:00Z");
+  const [due] = dueNow({
+    now,
+    tz: "America/Sao_Paulo",
+    kinds: [kind],
+    levels: { [kind]: level },
+    appts: [
+      {
+        id: "x",
+        starts_at: "2027-01-05T17:00:00Z",
+        created_at: "2026-12-01T12:00:00Z",
+        who,
+        doctor: "Dr. Carlos Souza",
+        specialty: "pediatra",
+        place: "Clínica Sol"
+      }
+    ],
+    vaccines: [
+      {
+        id: "x",
+        due_on: "2027-01-05",
+        due_time: "09:00",
+        who,
+        name: "Febre amarela",
+        dose: "Reforço",
+        place: "Posto Central"
+      }
+    ],
+    meds: [
+      {
+        id: "x",
+        who,
+        name: "Losartana",
+        dosage: "50 mg",
+        pills: 1,
+        times: ["08:00"],
+        frequency: { type: "daily" },
+        startDate: "2026-01-01",
+        stock: 5
+      }
+    ]
+  });
+  if (!due) throw new Error("exemplo sem aviso");
+  return due;
 }
 
 // src/lib/web-push.ts
@@ -308,10 +391,11 @@ async function access(user, owner) {
     appts: adm || l.some((x) => x.can_appointments)
   };
 }
+var personOf = (r) => r.person_id ?? "eu";
 var toMed = (r) => ({
   id: r.id,
-  name: "",
-  dosage: "",
+  name: r.name,
+  dosage: r.dosage ?? "",
   pills: Number(r.pills) || 1,
   times: r.times ?? [],
   frequency: r.frequency ?? { type: "daily" },
@@ -322,17 +406,30 @@ var toMed = (r) => ({
 });
 async function load(owner, now) {
   const day = (n) => new Date(now.getTime() + n * 864e5).toISOString();
-  const [a, v, m] = await Promise.all([
-    sb.from("appointments").select("id, starts_at, created_at").eq("owner_id", owner).gte("starts_at", now.toISOString()).lte("starts_at", day(2)),
-    sb.from("vaccines").select("id, due_on, due_time").eq("owner_id", owner).eq("status", "marcada").gte("due_on", day(-2).slice(0, 10)).lte("due_on", day(2).slice(0, 10)),
-    sb.from("medications").select("id, times, frequency, pills, start_date, end_date, stock, active").eq("owner_id", owner).not("stock", "is", null)
+  const [a, v, m, p, t] = await Promise.all([
+    sb.from("appointments").select("id, person_id, starts_at, created_at, doctor, specialty, place").eq("owner_id", owner).gte("starts_at", now.toISOString()).lte("starts_at", day(2)),
+    sb.from("vaccines").select("id, person_id, due_on, due_time, name, dose, place").eq("owner_id", owner).eq("status", "marcada").gte("due_on", day(-2).slice(0, 10)).lte("due_on", day(2).slice(0, 10)),
+    sb.from("medications").select(
+      "id, person_id, name, dosage, times, frequency, pills, start_date, end_date, stock, active"
+    ).eq("owner_id", owner).not("stock", "is", null),
+    sb.from("people").select("id, name").eq("owner_id", owner),
+    sb.from("profiles").select("full_name").eq("id", owner).maybeSingle()
   ]);
-  const error = a.error ?? v.error ?? m.error;
+  const error = a.error ?? v.error ?? m.error ?? p.error ?? t.error;
   if (error) throw error;
+  const names = new Map([
+    ["eu", String(t.data?.full_name ?? "")],
+    ...(p.data ?? []).map((x) => [String(x["id"]), String(x["name"])])
+  ]);
+  const tag = (x, r) => ({
+    ...x,
+    person: personOf(r),
+    who: (names.get(personOf(r)) ?? "").trim().split(/\s+/)[0] ?? ""
+  });
   return {
-    appts: a.data ?? [],
-    vaccines: v.data ?? [],
-    meds: (m.data ?? []).map(toMed)
+    appts: (a.data ?? []).map((r) => tag(r, r)),
+    vaccines: (v.data ?? []).map((r) => tag(r, r)),
+    meds: (m.data ?? []).map((r) => tag(toMed(r), r))
   };
 }
 async function runOne(s, v, now, cache) {
@@ -344,17 +441,24 @@ async function runOne(s, v, now, cache) {
   const got = cache.get(s.owner_id) ?? load(s.owner_id, now);
   cache.set(s.owner_id, got);
   const d = await got;
+  const mine = (x) => !s.skip.includes(x.person);
   const data = {
-    appts: can.appts ? d.appts : [],
-    vaccines: d.vaccines,
-    meds: can.meds ? d.meds : []
+    appts: can.appts ? d.appts.filter(mine) : [],
+    vaccines: d.vaccines.filter(mine),
+    meds: can.meds ? d.meds.filter(mine) : []
   };
   const low = new Set(lowStockKeys(data.meds, localParts(now, s.tz).day));
   const { data: old } = await sb.from("push_sent").select("key").eq("sub_id", s.id).like("key", "e:%");
   const again = (old ?? []).map((x) => String(x["key"])).filter((k) => !low.has(k));
   if (again.length) await sb.from("push_sent").delete().eq("sub_id", s.id).in("key", again);
   let n = 0;
-  for (const x of dueNow({ now, tz: s.tz, kinds: s.kinds, ...data })) {
+  for (const x of dueNow({
+    now,
+    tz: s.tz,
+    kinds: s.kinds,
+    levels: cleanLevels(s.levels),
+    ...data
+  })) {
     const { data: fresh, error } = await sb.from("push_sent").upsert(
       x.keys.map((key) => ({ sub_id: s.id, key })),
       { onConflict: "sub_id,key", ignoreDuplicates: true }
@@ -409,11 +513,14 @@ Deno.serve(async (req) => {
       if (owner !== me && !(await access(me, owner)).any)
         return json({ error: "Este cadastro não está mais compartilhado com você." });
       const list = Array.isArray(data["kinds"]) ? data["kinds"] : [];
+      const skip = Array.isArray(data["skip"]) ? data["skip"] : [];
       const row = {
         ...t,
         user_id: me,
         owner_id: owner,
         kinds: PUSH_KINDS.filter((k) => list.includes(k)),
+        levels: cleanLevels(data["levels"]),
+        skip: skip.filter((x) => typeof x === "string" && x.length <= 40).slice(0, 10),
         tz: str(data["tz"]).slice(0, 60) || "America/Sao_Paulo"
       };
       await sb.from("push_subs").delete().eq("endpoint", endpoint).neq("user_id", me);
@@ -431,9 +538,11 @@ Deno.serve(async (req) => {
     if (action === "testar") {
       const { data: s } = await sb.from("push_subs").select("*").eq("endpoint", endpoint).eq("user_id", me).maybeSingle();
       if (!s) return json({ error: "Os avisos não estão ligados neste celular." });
+      const kind = PUSH_KINDS.find((k) => s.kinds.includes(k)) ?? "consultas";
+      const x = sampleDue(kind, cleanLevels(s.levels)[kind] ?? "discreto", "Ana");
       const r = await send(
         s,
-        { t: "Avisos ligados", b: "É assim que o Cuidar+ avisa você.", u: "app", k: "teste" },
+        { t: `Teste. ${x.title}`, b: x.body, u: "app", k: "teste" },
         vapidOf(c)
       );
       return r === "ok" ? json({ result: { ok: true } }) : json({ error: "O aviso não saiu. Desligue, ligue de novo e tente outra vez." });
