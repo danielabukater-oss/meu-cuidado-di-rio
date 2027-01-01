@@ -31,7 +31,8 @@ import { EasyTime } from "@/components/easy-time";
 import { AsNeeded } from "@/components/as-needed";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
-import { DayRow, ROWS } from "@/components/day-rows";
+import { HistDay, HistRow } from "@/components/hist-row";
+import type { Tone } from "@/lib/health-history";
 import { usePeriod } from "@/components/period-picker";
 import { MedTimeline } from "@/components/med-timeline";
 import { timeline } from "@/lib/med-timeline";
@@ -2147,14 +2148,15 @@ const changeText = (c: DoseChangeRow) => {
   )}: ${t(c.old_status)} → ${t(c.new_status)}`;
 };
 
-const STATE_ICON: Record<DoseState, string> = {
-  taken: "✅",
-  skipped: "❌",
-  missed: "⚠️",
-  pending: "⏳",
+/** O que aconteceu com a dose, em palavras e na cor da bolinha. */
+const DOSE_STATUS: Record<DoseState, [string, Tone]> = {
+  taken: ["Tomou", "ok"],
+  skipped: ["Não tomou", "bad"],
+  missed: ["Sem resposta", "warn"],
+  pending: ["Falta responder", "warn"],
 };
 
-/** Uma dose no Histórico: uma linha (hora, remédio, sinal); tocar abre para responder ou corrigir. */
+/** Uma dose no Histórico: uma linha (hora, remédio, se tomou); tocar abre para responder ou corrigir. */
 function DoseLine({
   d,
   changes,
@@ -2181,68 +2183,53 @@ function DoseLine({
 }) {
   const recorded = !!d.answeredAt || d.state === "taken" || d.state === "skipped";
   return (
-    <li>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="press flex min-h-14 w-full items-center gap-2 py-1 text-left"
-      >
-        <DoseTime d={d} />
-        <span className="min-w-0 flex-1 break-words leading-tight">
-          <span className="block text-lg font-bold leading-tight">{d.name}</span>
-          <span className="block text-base leading-tight">
-            {d.asNeeded ? "Quando precisar" : d.dosage}
-          </span>
-          {d.asNeeded ? null : (
-            <span className="block text-base leading-tight text-muted-foreground">
-              {d.state === "taken" && d.answeredAt
-                ? `Previsto: ${shortTime(d.time)}`
-                : "Hora prevista"}
-            </span>
-          )}
-        </span>
-        <span role="img" aria-label={STATE_TEXT[d.state]} className="shrink-0 text-xl leading-none">
-          {STATE_ICON[d.state]}
-        </span>
-      </button>
-      {open ? (
-        <div className="space-y-2 pb-3">
-          <p className="text-base">
-            {STATE_TEXT[d.state]}
-            {d.asNeeded
-              ? ` às ${brTime(d.time)}`
-              : d.answeredAt
-                ? `${d.state === "taken" ? "" : " · respondido"} ${answerText(d)}`
-                : ""}
-          </p>
-          <AnswerButtons d={d} busy={busy} onAnswer={onAnswer} />
-          <EditTaken d={d} today={today} onSay={onSay} />
-          <EditPending d={d} today={today} onTake={onTake} onSay={onSay} />
-          {changes.length ? (
-            <details className="text-base">
-              <summary className="cursor-pointer font-semibold">
-                Alterações ({changes.length})
-              </summary>
-              <ul className="mt-1 list-disc pl-6">
-                {changes.map((c) => (
-                  <li key={c.id}>{changeText(c)}</li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
-          {!recorded ? null : d.asNeeded ? (
-            <DeleteButton
-              what="este lançamento"
-              note="O registro sai do histórico."
-              onDelete={() => onDelete(d)}
-            />
-          ) : (
-            <ExcludeDose d={d} today={today} onSay={onSay} />
-          )}
-        </div>
+    <HistRow
+      time={<DoseTime d={d} />}
+      title={d.name}
+      status={DOSE_STATUS[d.state][0]}
+      tone={DOSE_STATUS[d.state][1]}
+      sub={[
+        d.asNeeded ? "Quando precisar" : d.dosage,
+        d.asNeeded
+          ? ""
+          : d.state === "taken" && d.answeredAt
+            ? `Previsto: ${shortTime(d.time)}`
+            : "Hora prevista",
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      open={open}
+      onToggle={onToggle}
+    >
+      {/* Só o que a linha ainda não disse. */}
+      {d.state === "skipped" && d.answeredAt ? (
+        <p className="text-base">Respondido {answerText(d)}</p>
+      ) : d.state === "taken" && d.late ? (
+        <p className="text-base">Resposta tardia</p>
       ) : null}
-    </li>
+      <AnswerButtons d={d} busy={busy} onAnswer={onAnswer} />
+      <EditTaken d={d} today={today} onSay={onSay} />
+      <EditPending d={d} today={today} onTake={onTake} onSay={onSay} />
+      {changes.length ? (
+        <details className="text-base">
+          <summary className="cursor-pointer font-semibold">Alterações ({changes.length})</summary>
+          <ul className="mt-1 list-disc pl-6">
+            {changes.map((c) => (
+              <li key={c.id}>{changeText(c)}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {!recorded ? null : d.asNeeded ? (
+        <DeleteButton
+          what="este lançamento"
+          note="O registro sai do histórico."
+          onDelete={() => onDelete(d)}
+        />
+      ) : (
+        <ExcludeDose d={d} today={today} onSay={onSay} />
+      )}
+    </HistRow>
   );
 }
 
@@ -2254,7 +2241,7 @@ const ANSWERS: { key: string; label: string; states: DoseState[] }[] = [
 const histChip = (on: boolean) =>
   `press flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border-2 px-3 text-lg font-bold leading-tight ${on ? "mod-solid mod-edge" : "bg-card"}`;
 
-/** Filtros no padrão da Evolução (dias, datas, vários remédios), gráfico no tempo e um dia por linha. */
+/** Filtros no padrão da Evolução (dias, datas, vários remédios), gráfico no tempo e o dia a dia. */
 function Historico() {
   const now = useNow();
   const today = dayKey(now);
@@ -2263,7 +2250,6 @@ function Historico() {
   const [answer, setAnswer] = useState("*");
   const range = usePeriod(today, 7);
   const { from, to } = range;
-  const hist = useOpenRows();
   const [openDoses, setOpenDoses] = useState<string[]>([]);
   const closeDose = (key: string) => setOpenDoses((o) => o.filter((x) => x !== key));
   const { meds, doses, allMedications, logs, rows } = useMedsRange(from, to);
@@ -2393,86 +2379,57 @@ function Historico() {
               {days.length === 0 ? (
                 <p className="text-xl">Nenhum dia com essa resposta.</p>
               ) : (
-                <ul className={ROWS} aria-label="Dias">
-                  {first.map((day) => {
-                    const n = (...s: DoseState[]) =>
-                      day.doses.filter((d) => s.includes(d.state)).length;
-                    const left = n("missed", "pending");
-                    const icon = left
-                      ? day.date === today
-                        ? "pending"
-                        : "missed"
-                      : n("skipped")
-                        ? "skipped"
-                        : "taken";
-                    return (
-                      <DayRow
-                        key={day.date}
-                        at={parseDay(day.date)}
-                        title={dayTitle(day.date, today).split(",")[0]}
-                        sub={
-                          answer === "*"
-                            ? `Tomou ${n("taken")} de ${day.doses.length}`
-                            : `${day.doses.length} ${day.doses.length === 1 ? "dose" : "doses"}`
-                        }
-                        strong={day.date === today}
-                        mark={
-                          <span
-                            role="img"
-                            aria-label={
-                              left
-                                ? `${left} sem resposta`
-                                : icon === "taken"
-                                  ? "Tomou tudo"
-                                  : "Não tomou tudo"
-                            }
-                            className="text-xl leading-none"
-                          >
-                            {STATE_ICON[icon]}
-                          </span>
-                        }
-                        open={hist.isOpen(day.date)}
-                        onToggle={() => hist.toggle(day.date)}
-                      >
-                        <ul className="divide-y-2 border-t-2">
-                          {newestFirst(day.doses).map((d) => (
-                            <DoseLine
-                              key={d.key}
-                              d={d}
-                              busy={flow.isBusy(d.key)}
-                              open={openDoses.includes(d.key)}
-                              onToggle={() =>
-                                openDoses.includes(d.key)
-                                  ? closeDose(d.key)
-                                  : setOpenDoses((o) => [...o, d.key])
-                              }
-                              changes={changes.data.filter(
-                                (c) =>
-                                  c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
-                              )}
-                              today={today}
-                              onTake={() => flow.run([d], "taken", today)}
-                              onSay={flow.setMsg}
-                              onAnswer={(x, a) => {
-                                void flow.toggle(x, a, today);
-                                // Tomou: continua aberta, para poder acertar a hora.
-                                if (a !== "taken" || x.state === "taken") closeDose(x.key);
-                              }}
-                              onDelete={(x) =>
-                                apagarDose({
-                                  medicationId: x.medId,
-                                  scheduledFor: x.scheduledFor,
-                                  prev: x.state,
-                                  pills: x.pills,
-                                })
-                              }
-                            />
-                          ))}
-                        </ul>
-                      </DayRow>
-                    );
-                  })}
-                </ul>
+                <div
+                  role="group"
+                  className="space-y-3"
+                  aria-label="Registros do mais novo ao mais antigo"
+                >
+                  {first.map((day) => (
+                    <HistDay
+                      key={day.date}
+                      title={dayTitle(day.date, today)}
+                      sub={
+                        answer === "*"
+                          ? `Tomou ${day.doses.filter((d) => d.state === "taken").length} de ${day.doses.length}`
+                          : undefined
+                      }
+                    >
+                      {newestFirst(day.doses).map((d) => (
+                        <DoseLine
+                          key={d.key}
+                          d={d}
+                          busy={flow.isBusy(d.key)}
+                          open={openDoses.includes(d.key)}
+                          onToggle={() =>
+                            openDoses.includes(d.key)
+                              ? closeDose(d.key)
+                              : setOpenDoses((o) => [...o, d.key])
+                          }
+                          changes={changes.data.filter(
+                            (c) =>
+                              c.medication_id === d.medId && c.scheduled_for === d.scheduledFor,
+                          )}
+                          today={today}
+                          onTake={() => flow.run([d], "taken", today)}
+                          onSay={flow.setMsg}
+                          onAnswer={(x, a) => {
+                            void flow.toggle(x, a, today);
+                            // Tomou: continua aberta, para poder acertar a hora.
+                            if (a !== "taken" || x.state === "taken") closeDose(x.key);
+                          }}
+                          onDelete={(x) =>
+                            apagarDose({
+                              medicationId: x.medId,
+                              scheduledFor: x.scheduledFor,
+                              prev: x.state,
+                              pills: x.pills,
+                            })
+                          }
+                        />
+                      ))}
+                    </HistDay>
+                  ))}
+                </div>
               )}
               {more}
             </More>

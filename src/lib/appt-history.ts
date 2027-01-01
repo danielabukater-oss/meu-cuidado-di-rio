@@ -9,6 +9,7 @@ import {
   parseNotes,
   spanText,
   upcoming,
+  dayKeyOf,
   visitStatus,
   type Appt,
 } from "@/lib/appointments";
@@ -99,14 +100,14 @@ export function byMonth(list: Appt[]): MonthGroup[] {
   return out;
 }
 
-/** Agrupa por ano, mantendo a ordem da lista. */
-export function byYear(list: Appt[]): { year: string; items: Appt[] }[] {
-  const out: { year: string; items: Appt[] }[] = [];
+/** Junta as consultas do mesmo dia, na ordem da lista. */
+export function apptsByDay(list: Appt[]): { day: string; items: Appt[] }[] {
+  const out: { day: string; items: Appt[] }[] = [];
   for (const a of list) {
-    const year = ymOf(a.starts_at).slice(0, 4);
-    const g = out.find((x) => x.year === year);
-    if (g) g.items.push(a);
-    else out.push({ year, items: [a] });
+    const day = dayKeyOf(new Date(a.starts_at));
+    const last = out.at(-1);
+    if (last?.day === day) last.items.push(a);
+    else out.push({ day, items: [a] });
   }
   return out;
 }

@@ -3,12 +3,14 @@ import { serializeNotes, type Appt } from "@/lib/appointments";
 import {
   apptLine,
   apptSummary,
+  apptsByDay,
   apptsOfView,
   byMonth,
   doctorChips,
   filterDoctors,
   specialtyGroups,
 } from "@/lib/appt-history";
+import { dayYearTitle } from "@/lib/med-doses";
 
 const NOW = new Date(2026, 11, 11, 12);
 const ap = (id: string, doctor: string, at: string, after?: object): Appt => ({
@@ -46,6 +48,19 @@ describe("histórico de consultas", () => {
     ]);
     expect(filterDoctors(reg, ["ana"]).map((a) => a.id)).toEqual(["3", "1"]);
     expect(filterDoctors(reg, [])).toHaveLength(3);
+  });
+  it("dia a dia: junta as do mesmo dia e mostra o ano quando não é o atual", () => {
+    const same = [
+      ap("a", "Dra. Ana", "2026-12-08T15:00"),
+      ap("b", "Dr. Bruno", "2026-12-08T09:00"),
+    ];
+    const days = apptsByDay([...same, ap("c", "Dra. Ana", "2026-10-05T09:00")]);
+    expect(days.map((d) => [d.day, d.items.map((a) => a.id)])).toEqual([
+      ["2026-12-08", ["a", "b"]],
+      ["2026-10-05", ["c"]],
+    ]);
+    expect(dayYearTitle("2026-12-08", "2026-12-20")).toBe("Terça, 08/12");
+    expect(dayYearTitle("2026-12-08", "2027-01-01")).toBe("Terça, 08/12/2026");
   });
   it("meses e linha curta", () => {
     const g = byMonth(apptsOfView(all, "registros", NOW));

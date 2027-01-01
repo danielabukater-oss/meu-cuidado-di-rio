@@ -323,6 +323,10 @@ export function dayTitle(k: string, today: string): string {
   return `${w.charAt(0).toUpperCase()}${w.slice(1)}, ${brDate(k).slice(0, 5)}`;
 }
 
+/** Como `dayTitle`, com o ano quando não é o de hoje: "Terça, 08/12/2026". */
+export const dayYearTitle = (k: string, today: string): string =>
+  `${dayTitle(k, today)}${k.slice(0, 4) === today.slice(0, 4) ? "" : `/${k.slice(0, 4)}`}`;
+
 /** Texto da confirmação: "08/12 às 09h10 (resposta tardia)". */
 export function answerText(d: DoseEntry): string {
   if (!d.answeredAt) return d.state === "missed" ? "Sem resposta" : "—";

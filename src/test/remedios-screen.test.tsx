@@ -179,8 +179,8 @@ describe("Remédios — Agenda", () => {
     cleanup();
     await open("/remedios?v=historico");
     await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
-    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
-    fireEvent.click(screen.getAllByRole("button", { name: /Tomado$/ })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: /Ver dia a dia/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Losartana ?Tomou/ })[0]!);
     await act(async () => {
       fireEvent.click(
         within(screen.getByRole("group", { name: "Responder Losartana" })).getByRole("button", {
@@ -261,12 +261,12 @@ describe("Remédios — outras abas", () => {
 
     await open("/remedios?v=historico");
     await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
-    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Ver dia a dia/ }));
     // Filtros à vista e independentes.
     for (const l of ["Período", "Quais remédios", "O que mostrar"])
       expect(screen.getByRole("group", { name: l })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Ao longo do tempo" })).toBeTruthy();
-    expect(screen.getAllByRole("img", { name: "Tomado" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /Losartana ?Tomou/ }).length).toBeGreaterThan(0);
     cleanup();
 
     await open("/remedios?v=relatorio");
@@ -282,8 +282,8 @@ describe("Remédios — outras abas", () => {
   }, 30000);
 });
 
-describe("Remédios — Histórico: abrir os dias", () => {
-  it("cada dia abre no toque, sem fechar os outros, e mostra a hora em que tomou", async () => {
+describe("Remédios — Histórico: dia a dia", () => {
+  it("o dia é título; cada dose mostra a hora e se tomou, e abre sem fechar as outras", async () => {
     db["dose_logs"] = [
       {
         id: "d1",
@@ -297,18 +297,20 @@ describe("Remédios — Histórico: abrir os dias", () => {
     await open("/remedios?v=historico");
     await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
     expect(screen.queryByRole("button", { name: "Abrir tudo" })).toBeNull();
-    const n = () => screen.queryAllByText(/^(Previsto: |Hora prevista)/).length;
-    const dia = (d: string) => screen.getByRole("button", { name: new RegExp(`^\\d+ \\S+ ?${d}`) });
-    expect(n()).toBe(0);
-    fireEvent.click(dia("Hoje"));
-    expect(screen.getByText("0h07")).toBeTruthy();
-    const hoje = n();
-    fireEvent.click(dia("Ontem"));
-    expect(n()).toBe(hoje + 2);
-    expect(dia("Hoje").getAttribute("aria-expanded")).toBe("true");
-    // Tocar de novo fecha só aquele.
-    fireEvent.click(dia("Hoje"));
-    expect(n()).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: /Ver dia a dia/ }));
+    const hoje = within(screen.getByRole("region", { name: /^Hoje, \d\d\/\d\d$/ }));
+    const ontem = within(screen.getByRole("region", { name: /^Ontem, / }));
+    const tomou = hoje.getByRole("button", { name: /^0h07 ?Losartana ?Tomou/ });
+    const sem = ontem.getAllByRole("button", { name: /Losartana ?Sem resposta/ });
+    expect(sem).toHaveLength(2);
+    fireEvent.click(tomou);
+    fireEvent.click(sem[0]!);
+    expect(tomou.getAttribute("aria-expanded")).toBe("true");
+    expect(sem[0]!.getAttribute("aria-expanded")).toBe("true");
+    // Tocar de novo fecha só aquela.
+    fireEvent.click(tomou);
+    expect(tomou.getAttribute("aria-expanded")).toBe("false");
+    expect(sem[0]!.getAttribute("aria-expanded")).toBe("true");
   }, 30000);
 });
 
@@ -327,10 +329,10 @@ describe("Remédios — Histórico: apagar lançamento", () => {
     db["medications"]![0]!["stock"] = 29;
     await open("/remedios?v=historico");
     await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
-    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Ver dia a dia/ }));
     // Tudo fechado: "Excluir" só aparece ao tocar na dose que tem resposta gravada.
     expect(screen.queryByRole("button", { name: /^Excluir$/ })).toBeNull();
-    fireEvent.click(screen.getAllByRole("button", { name: /Tomado$/ })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: /Losartana ?Tomou/ })[0]!);
     const apagar = screen.getAllByRole("button", { name: /^Excluir$/ });
     expect(apagar).toHaveLength(1);
     await act(async () => {
@@ -510,8 +512,8 @@ describe("Remédios — editar a hora em que tomou", () => {
 
     await open("/remedios?v=historico");
     await screen.findByText(/Tomou 1 de \d+ \(/, {}, { timeout: 5000 });
-    fireEvent.click(screen.getByRole("button", { name: /^\d+ \S+ ?Hoje/ }));
-    fireEvent.click(screen.getAllByRole("button", { name: /Tomado$/ })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: /Ver dia a dia/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Losartana ?Tomou/ })[0]!);
     fireEvent.click(screen.getByRole("button", { name: "Editar a hora: Losartana" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Na hora certa/ }));

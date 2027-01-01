@@ -1,6 +1,6 @@
 import { brDate, shortTime, takenAt, type DoseEntry } from "@/lib/med-doses";
 
-/** A hora em que tomou, em destaque. Não tomou: a hora prevista, mais fraca. */
+/** A hora em destaque: a em que tomou ou, se não tomou, a prevista. */
 export function DoseTime({ d, inline = false }: { d: DoseEntry; inline?: boolean }) {
   const t = takenAt(d);
   const day = t.day ? brDate(t.day).slice(0, 5) : null;
@@ -11,19 +11,9 @@ export function DoseTime({ d, inline = false }: { d: DoseEntry; inline?: boolean
       <span className="font-normal">{shortTime(d.time)}</span>
     );
   return (
-    <span className="w-16 shrink-0 leading-tight">
-      {t.time ? (
-        <>
-          <span className="block text-xl font-bold tabular-nums leading-tight">
-            {shortTime(t.time)}
-          </span>
-          {day ? <span className="block text-base">{day}</span> : null}
-        </>
-      ) : (
-        <span className="block text-base tabular-nums text-muted-foreground">
-          {shortTime(d.time)}
-        </span>
-      )}
-    </span>
+    <>
+      {shortTime(t.time ?? d.time)}
+      {day ? <span className="block text-base font-normal">{day}</span> : null}
+    </>
   );
 }

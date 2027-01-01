@@ -36,7 +36,9 @@ import { quickFuture } from "@/lib/easy-date";
 import { apptSpend } from "@/lib/spend";
 import { More, useFirst, useOpenRows } from "@/components/compact";
 import { DayRow, Pick, ROWS } from "@/components/day-rows";
-import { shortTime } from "@/lib/med-doses";
+import { HistDay, HistRow } from "@/components/hist-row";
+import type { Tone } from "@/lib/health-history";
+import { dayYearTitle, shortTime } from "@/lib/med-doses";
 import { DoctorPicker, useDoctors } from "@/components/doctors";
 import { specialtyLabel, withDoctor } from "@/lib/doctors";
 import { useVoiceHere } from "@/lib/voice-here";
@@ -99,7 +101,7 @@ import {
   apptLine,
   apptSummary,
   apptsOfView,
-  byYear,
+  apptsByDay,
   doctorChips,
   filterDoctors,
   specialtyGroups,
@@ -416,12 +418,12 @@ function RegistrarTab({ all, voz, now }: { all: Appt[]; voz: boolean; now: Date 
 
 // ---------- Aba Histórico: Registros ou Agendadas, resumo, médicos e meses ----------
 
-/** Sinal à direita de cada consulta do histórico. */
-const DONE_TEXT: Record<VisitStatus, [string, string]> = {
-  proxima: ["📅", "Marcada"],
-  pendente: ["⏳", "Falta contar como foi"],
-  realizada: ["✅", "Feita"],
-  nao_realizada: ["❌", "Não foi feita"],
+/** Situação de cada consulta do histórico, com a cor da bolinha. */
+const DONE_TEXT: Record<VisitStatus, [string, Tone]> = {
+  proxima: ["Marcada", "ok"],
+  pendente: ["Como foi?", "warn"],
+  realizada: ["Feita", "ok"],
+  nao_realizada: ["Não foi feita", "bad"],
 };
 
 function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
@@ -483,32 +485,27 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
 
       <SpendCard items={apptSpend(list)} by="Por médico" />
 
-      {byYear(shown).map((m) => (
-        <section key={m.year} className="space-y-2">
-          <h3 className="text-xl font-bold">{m.year}</h3>
-          <ul className={ROWS} aria-label={`Consultas de ${m.year}`}>
-            {m.items.map((a) => {
+      <div
+        role="group"
+        className="space-y-3 rounded-2xl border-2 bg-card p-3"
+        aria-label="Consultas da mais nova à mais antiga"
+      >
+        {apptsByDay(shown).map((g) => (
+          <HistDay key={g.day} title={dayYearTitle(g.day, dayKeyOf(now))}>
+            {g.items.map((a) => {
               const st = visitStatus(a, now);
               const at = new Date(a.starts_at);
               const af = parseNotes(a.notes).after;
               return (
-                <ApptRow
+                <HistRow
                   key={a.id}
-                  a={a}
-                  warn={st === "pendente"}
+                  time={shortTime(`${pad2(at.getHours())}:${pad2(at.getMinutes())}`)}
+                  title={a.doctor}
+                  status={DONE_TEXT[st][0]}
+                  tone={DONE_TEXT[st][1]}
+                  sub={apptSub(a)}
                   open={hist.isOpen(a.id)}
                   onToggle={() => hist.toggle(a.id)}
-                  line={
-                    <b className="text-base">
-                      {shortTime(`${pad2(at.getHours())}:${pad2(at.getMinutes())}`)}
-                      {st === "pendente" ? " · Como foi?" : ""}
-                    </b>
-                  }
-                  mark={
-                    <span role="img" aria-label={DONE_TEXT[st][1]} className="text-xl leading-none">
-                      {DONE_TEXT[st][0]}
-                    </span>
-                  }
                 >
                   {a.place ? <p>📍 {a.place}</p> : null}
                   {af?.kind ? <p>{KIND_TEXT[af.kind]}</p> : null}
@@ -544,34 +541,29 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
                       onDelete={() => remove.mutateAsync(a.id)}
                     />
                   </div>
-                </ApptRow>
+                </HistRow>
               );
             })}
-          </ul>
-        </section>
-      ))}
+          </HistDay>
+        ))}
+      </div>
       {more}
     </div>
   );
 }
+
+/** "Retorno · Cardiologia" */
+const apptSub = (a: Appt) =>
+  [kindOf(a) === "retorno" ? "Retorno" : "", a.specialty ? specialtyLabel(a.specialty) : ""]
+    .filter(Boolean)
+    .join(" · ");
 
 /** Linha fechada de uma consulta: dia, médico, especialidade e um aviso à direita. */
 function ApptRow({
   a,
   ...rest
 }: { a: Appt } & Omit<Parameters<typeof DayRow>[0], "at" | "title" | "sub">) {
-  return (
-    <DayRow
-      at={new Date(a.starts_at)}
-      title={a.doctor}
-      sub={
-        [kindOf(a) === "retorno" ? "Retorno" : "", a.specialty ? specialtyLabel(a.specialty) : ""]
-          .filter(Boolean)
-          .join(" · ") || null
-      }
-      {...rest}
-    />
-  );
+  return <DayRow at={new Date(a.starts_at)} title={a.doctor} sub={apptSub(a) || null} {...rest} />;
 }
 
 /** "Hoje", "Amanhã", "Em 6 dias". */

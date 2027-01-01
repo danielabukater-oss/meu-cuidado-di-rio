@@ -94,8 +94,9 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 ## Históricos (31/12/2026, a pedido, vale para todos)
 
 - Sempre do mais recente ao mais antigo, também dentro do dia. Remédio: `newestFirst` e `takenAt` (`src/lib/med-doses.ts`).
-- Em destaque a hora em que tomou (`DoseTime`); a prevista fica pequena ("Previsto: 8h"). Não tomou: só a prevista.
-- Não repetir na linha aberta o que a fechada já diz (dia, hora, valor). Como estou: o dia é título e cada anotação é uma linha com a hora em destaque (`linesByDay`, `HistRow`).
+- Como estou, Remédios e Consultas têm o mesmo padrão (01/01/2027, a pedido): o dia é título ("Segunda, 28/12") e cada anotação é uma linha com a hora em destaque e a situação escrita, com bolinha de cor (`HistDay` e `HistRow`, em `src/components/hist-row.tsx`). Vacinas fica como está.
+- Remédio: em destaque a hora em que tomou (`DoseTime`); a prevista fica pequena ("Previsto: 8h"). Não tomou ou sem resposta: a prevista.
+- Não repetir na linha aberta o que a fechada já diz (dia, hora, valor).
 - Cada linha abre e fecha sozinha, no toque: abrir uma nunca fecha outra (`useOpenRows`, em `src/components/compact.tsx`). Sem botão "Abrir tudo": o Daniel pediu para tirar.
 
 ## Excluir dose

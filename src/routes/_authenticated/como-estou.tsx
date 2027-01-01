@@ -52,10 +52,8 @@ import {
   filterVit,
   historyLines,
   linesByDay,
-  type HistLine,
   buildSummary,
   inPeriod,
-  TONE_DOT,
   symptomKeys,
   vitalKeys,
   vitalSeries,
@@ -63,6 +61,7 @@ import {
   type HistFilter,
   normalizePressure,
 } from "@/lib/health-history";
+import { HistDay, HistRow } from "@/components/hist-row";
 import { HeightAsk, HistFilterBar, VitalLine } from "@/components/health-history-ui";
 import { HealthTimeline } from "@/components/health-timeline";
 import { usePeriod } from "@/components/period-picker";
@@ -908,58 +907,58 @@ function Historico() {
                 aria-label="Registros do mais novo ao mais antigo"
               >
                 {linesByDay(first).map((d) => (
-                  <section key={d.day} aria-label={dayTitle(d.day, today)}>
-                    <h3 className="text-xl font-bold leading-tight">{dayTitle(d.day, today)}</h3>
-                    <ul className="divide-y-2">
-                      {d.lines.map((l) => (
-                        <HistRow
-                          key={l.key}
-                          l={l}
-                          open={hist.isOpen(l.key)}
-                          onToggle={() => hist.toggle(l.key)}
-                        >
-                          {l.kind === "sentir" ? (
-                            <EntryDetail
-                              e={l.entry}
-                              onEdit={() => {
-                                setMsg(null);
-                                setEditing(l.entry);
+                  <HistDay key={d.day} title={dayTitle(d.day, today)}>
+                    {d.lines.map((l) => (
+                      <HistRow
+                        key={l.key}
+                        time={shortTime(hhmm(new Date(l.at)))}
+                        title={`${l.title}${l.kind === "medir" && l.a.value ? ` ${l.a.value}` : ""}`}
+                        status={l.a.eval}
+                        tone={l.a.tone}
+                        open={hist.isOpen(l.key)}
+                        onToggle={() => hist.toggle(l.key)}
+                      >
+                        {l.kind === "sentir" ? (
+                          <EntryDetail
+                            e={l.entry}
+                            onEdit={() => {
+                              setMsg(null);
+                              setEditing(l.entry);
+                            }}
+                            onRemove={() =>
+                              Promise.all(l.entry.items.map((s) => remove.mutateAsync(s.id)))
+                            }
+                          />
+                        ) : (
+                          <>
+                            {l.vital.origem === "manual" ? null : (
+                              <p className="text-base">Veio do celular</p>
+                            )}
+                            {l.vital.tipo === "peso" && height ? (
+                              <p className="text-base">
+                                Altura usada no IMC: {String(height / 100).replace(".", ",")} m ·{" "}
+                                <button
+                                  type="button"
+                                  className="min-h-12 font-bold underline"
+                                  onClick={() => void health.saveHeight(null)}
+                                >
+                                  mudar
+                                </button>
+                              </p>
+                            ) : null}
+                            <DeleteButton
+                              className={SMALL_BTN}
+                              what="esta medição"
+                              onDelete={async () => {
+                                await removeVital.mutateAsync(l.vital.id);
+                                forgetReading(l.vital);
                               }}
-                              onRemove={() =>
-                                Promise.all(l.entry.items.map((s) => remove.mutateAsync(s.id)))
-                              }
                             />
-                          ) : (
-                            <>
-                              {l.vital.origem === "manual" ? null : (
-                                <p className="text-base">Veio do celular</p>
-                              )}
-                              {l.vital.tipo === "peso" && height ? (
-                                <p className="text-base">
-                                  Altura usada no IMC: {String(height / 100).replace(".", ",")} m ·{" "}
-                                  <button
-                                    type="button"
-                                    className="min-h-12 font-bold underline"
-                                    onClick={() => void health.saveHeight(null)}
-                                  >
-                                    mudar
-                                  </button>
-                                </p>
-                              ) : null}
-                              <DeleteButton
-                                className={SMALL_BTN}
-                                what="esta medição"
-                                onDelete={async () => {
-                                  await removeVital.mutateAsync(l.vital.id);
-                                  forgetReading(l.vital);
-                                }}
-                              />
-                            </>
-                          )}
-                        </HistRow>
-                      ))}
-                    </ul>
-                  </section>
+                          </>
+                        )}
+                      </HistRow>
+                    ))}
+                  </HistDay>
                 ))}
               </div>
               {more}
@@ -974,57 +973,6 @@ function Historico() {
 }
 
 const SMALL_BTN = "min-h-12 text-base";
-
-/** Uma anotação por linha: a hora em destaque, o que foi e a avaliação. O dia fica em cima. */
-function HistRow({
-  l,
-  open,
-  onToggle,
-  children,
-}: {
-  l: HistLine;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="press flex min-h-12 w-full items-center gap-2 py-1.5 text-left"
-      >
-        <span className="w-16 shrink-0 text-xl font-bold tabular-nums leading-tight">
-          {shortTime(hhmm(new Date(l.at)))}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 break-words leading-tight">
-          <span className="text-lg">
-            {l.title}
-            {l.kind === "medir" && l.a.value ? ` ${l.a.value}` : ""}
-          </span>
-          {l.a.eval ? (
-            <span className="flex items-center gap-1.5 text-base">
-              {l.a.tone ? (
-                <span
-                  aria-hidden
-                  className={`size-3 shrink-0 rounded-full ${TONE_DOT[l.a.tone]}`}
-                />
-              ) : null}
-              {l.a.eval}
-            </span>
-          ) : null}
-        </span>
-        {open ? (
-          <ChevronUp className="size-6 shrink-0" aria-hidden />
-        ) : (
-          <ChevronDown className="size-6 shrink-0" aria-hidden />
-        )}
-      </button>
-      {open ? <div className="space-y-2 pb-3">{children}</div> : null}
-    </li>
-  );
-}
 
 /** Só o que a linha ainda não disse: parte do corpo, junto com, observação e os botões. */
 function EntryDetail({
