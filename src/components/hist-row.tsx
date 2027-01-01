@@ -16,7 +16,11 @@ export function HistDay({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title}>
+    // Um dia com a cor da parte do app, o seguinte branco: dá para ver onde cada dia começa.
+    <section
+      aria-label={title}
+      className="-mx-2 rounded-xl border-2 bg-card px-2 pt-2 odd:bg-[var(--mod-soft)]"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h3 className="text-xl font-bold leading-tight">{title}</h3>
         {sub ? <p className="text-base leading-tight">{sub}</p> : null}
