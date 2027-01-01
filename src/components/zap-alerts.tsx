@@ -177,7 +177,7 @@ export function ZapAlerts() {
           ) : null}
           {msg ? msg.ok ? <Success>{msg.t}</Success> : <ErrorBox>{msg.t}</ErrorBox> : null}
           {open === "novo" ? (
-            <NewContact
+            <NumberForm
               onCancel={() => setOpen(null)}
               onSave={async (d) => {
                 const had = new Set(z.contacts.map((c) => c.id));
@@ -194,7 +194,8 @@ export function ZapAlerts() {
                 setOpen("novo");
               }}
             >
-              <Plus aria-hidden /> Cadastrar número
+              <Plus aria-hidden />{" "}
+              {z.contacts.length ? "Cadastrar outro número" : "Cadastrar número"}
             </BigButton>
           ) : null}
           {z.contacts.length ? (
@@ -248,15 +249,18 @@ export function ZapAlerts() {
   );
 }
 
-function NewContact({
+/** Nome e celular: número novo ou, com `start`, mudar um que já está na lista. */
+function NumberForm({
+  start,
   onSave,
   onCancel,
 }: {
+  start?: { name: string; phone: string };
   onSave: (d: { name: string; phone: string }) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(start?.name ?? "");
+  const [phone, setPhone] = useState(start ? fmtPhone(start.phone) : "");
   const [err, setErr] = useState<{ name?: string; phone?: string }>({});
   const [busy, setBusy] = useState(false);
   return (
@@ -293,8 +297,13 @@ function NewContact({
         error={err.phone}
         onChange={(e) => setPhone(e.target.value)}
       />
+      {start ? (
+        <p className="text-base leading-snug">
+          A chave vale só para um celular: trocando o número, é preciso autorizar de novo.
+        </p>
+      ) : null}
       <BigButton type="submit" loading={busy}>
-        <Check aria-hidden /> Continuar
+        <Check aria-hidden /> {start ? "Salvar" : "Continuar"}
       </BigButton>
       <BigButton type="button" variant="outline" onClick={onCancel}>
         <X aria-hidden /> Cancelar
@@ -311,12 +320,13 @@ function Contact({
   onDelete,
 }: {
   c: ZapContact;
-  onSave: (d: { key: string }) => Promise<ZapState | null>;
+  onSave: (d: { key: string } | { name: string; phone: string }) => Promise<ZapState | null>;
   onTest: () => Promise<unknown>;
   onDelete: () => Promise<void>;
 }) {
   const [key, setKey] = useState("");
   const [change, setChange] = useState(false);
+  const [edit, setEdit] = useState(false);
   const [err, setErr] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const who = first(c.name);
@@ -328,8 +338,23 @@ function Contact({
   };
   return (
     <div className="space-y-3 border-t-2 pt-3">
-      <p className="text-base">Celular: {fmtPhone(c.phone)}</p>
-      {ask ? (
+      {edit ? (
+        <NumberForm
+          start={c}
+          onCancel={() => setEdit(false)}
+          onSave={async (d) => {
+            if (await onSave(d)) setEdit(false);
+          }}
+        />
+      ) : (
+        <>
+          <p className="text-base">Celular: {fmtPhone(c.phone)}</p>
+          <BigButton variant="outline" onClick={() => setEdit(true)}>
+            <Pencil aria-hidden /> Editar nome ou celular
+          </BigButton>
+        </>
+      )}
+      {edit ? null : ask ? (
         <form
           className="space-y-3"
           noValidate
