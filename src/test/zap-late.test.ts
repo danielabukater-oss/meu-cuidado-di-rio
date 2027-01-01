@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import type { DoseLog } from "@/lib/med-schedule";
+import {
+  cleanZapKey,
+  lateDoses,
+  zapAllowLink,
+  zapResult,
+  zapText,
+  type ZapMed,
+} from "@/lib/zap-late";
+
+const med = (id: string, who: string, times: string[], extra: Partial<ZapMed> = {}): ZapMed => ({
+  id,
+  name: "Amoxicilina",
+  dosage: "8 ml",
+  pills: 1,
+  times,
+  frequency: { type: "daily" },
+  startDate: "2026-12-01",
+  person: who,
+  who,
+  ...extra,
+});
+const log = (id: string, at: string, status: DoseLog["status"], recordedAt?: string): DoseLog => ({
+  medicationId: id,
+  scheduledFor: at,
+  status,
+  recordedAt: recordedAt ?? null,
+});
+const late = (local: string, meds: ZapMed[], logs: DoseLog[] = [], wait = 30) =>
+  lateDoses({ local, wait, meds, logs, toLocal: (x) => x }).map((x) => x.key);
+
+describe("WhatsApp de remédio atrasado", () => {
+  it("avisa só depois da espera e não manda notícia velha", () => {
+    const m = [med("m1", "Isabela", ["12:00"])];
+    expect(late("2027-01-01T12:29", m)).toEqual([]);
+    expect(late("2027-01-01T12:30", m)).toEqual(["m1:2027-01-01T12:00"]);
+    expect(late("2027-01-01T14:30", m)).toEqual(["m1:2027-01-01T12:00"]);
+    expect(late("2027-01-01T14:31", m)).toEqual([]);
+  });
+  it("respondida não avisa; adiada espera mais 15 minutos", () => {
+    const m = [med("m1", "Isabela", ["12:00"])];
+    const at = "2027-01-01T12:00";
+    expect(late("2027-01-01T13:00", m, [log("m1", at, "taken")])).toEqual([]);
+    expect(late("2027-01-01T13:00", m, [log("m1", at, "skipped")])).toEqual([]);
+    const s = [log("m1", at, "snoozed", "2027-01-01T12:20")];
+    expect(late("2027-01-01T13:00", m, s)).toEqual([]);
+    expect(late("2027-01-01T13:05", m, s)).toEqual([`m1:${at}`]);
+  });
+  it("vale depois da meia-noite, mesmo já marcado como não respondido", () => {
+    const m = [med("m1", "Isabela", ["23:30"])];
+    const at = "2026-12-31T23:30";
+    expect(late("2027-01-01T00:10", m, [log("m1", at, "missed")])).toEqual([`m1:${at}`]);
+  });
+  it("dose excluída, só quando precisar, antes do cadastro ou fora do período não avisa", () => {
+    const now = "2027-01-01T12:40";
+    const f = (x: object) => ({ type: "daily", ...x }) as ZapMed["frequency"];
+    expect(
+      late(now, [
+        med("a", "I", ["12:00"], { frequency: f({ fora: ["2027-01-01T12:00"] }) }),
+        med("b", "I", [], { frequency: { type: "as_needed" } }),
+        med("c", "I", ["12:00"], { frequency: f({ desde: { "12:00": "2027-01-01T12:10" } }) }),
+        med("d", "I", ["12:00"], { endDate: "2026-12-31" }),
+      ]),
+    ).toEqual([]);
+  });
+  it("junta tudo numa mensagem; o nome do remédio só vai se escolher", () => {
+    const l = lateDoses({
+      local: "2027-01-01T12:40",
+      wait: 30,
+      meds: [
+        med("a", "Isabela", ["12:00"]),
+        med("b", "Guilherme", ["12:00"]),
+        med("c", "Guilherme", ["12:00"]),
+      ],
+      logs: [],
+      toLocal: (x) => x,
+    });
+    const t = zapText(l, false, "https://x/");
+    expect(t).toContain("Isabela: ninguém marcou o remédio das 12h.");
+    expect(t).toContain("Guilherme: ninguém marcou 2 remédios das 12h.");
+    expect(t).not.toMatch(/Amoxicilina|não tomou/);
+    expect(zapText(l, true, "https://x/")).toContain("• Amoxicilina, 8 ml");
+  });
+  it("chave: aceita o número ou a resposta inteira do robô", () => {
+    expect(cleanZapKey(" 123 4567 ")).toBe("1234567");
+    expect(cleanZapKey("CallMeBot API Activated for 5511999999999 Your APIKEY is: 1234567")).toBe(
+      "1234567",
+    );
+    expect(cleanZapKey("abc")).toBe("");
+    expect(zapAllowLink).toContain("I%20allow%20callmebot");
+  });
+  it("entende a resposta do serviço", () => {
+    expect(zapResult(200, "<p>Message queued. You will receive it in a few seconds.")).toBe("ok");
+    expect(zapResult(203, "APIKey is invalid. You need to get the APIKey first")).toBe("chave");
+    expect(zapResult(500, "")).toBe("falhou");
+  });
+});

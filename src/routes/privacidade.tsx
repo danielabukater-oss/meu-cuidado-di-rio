@@ -33,10 +33,16 @@ function Privacidade() {
           aviso passa cifrado pelo Google ou pela Apple, que não conseguem ler. Você escolhe se ele
           mostra nome de pessoa, médico, vacina e remédio, o que aparece também na tela bloqueada.
         </p>
+        <h2 className="text-2xl font-bold">Aviso pelo WhatsApp</h2>
+        <p>
+          Só se você cadastrar um número em Cuidar junto. A mensagem de remédio atrasado sai pelo
+          CallMeBot, um serviço de fora do Cuidar+, que recebe o celular e o texto: o primeiro nome
+          da pessoa, a hora e, se você escolher, o nome do remédio. Tirar o número para tudo.
+        </p>
         <h2 className="text-2xl font-bold">Quem vê</h2>
         <p>
-          Só você e as pessoas da família que você autorizar. Não vendemos nem compartilhamos seus
-          dados com empresas.
+          Só você e as pessoas da família que você autorizar. Não vendemos seus dados, e nada vai
+          para empresas além dos avisos que você ligar, explicados acima.
         </p>
         <h2 className="text-2xl font-bold">Seus direitos</h2>
         <p>Você pode ver, baixar ou apagar todos os seus dados em Ajustes, como garante a LGPD.</p>

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Home, MessageCircle, UserPlus, Users, X } from "lucide-react";
 import { BigButton, ErrorBox, Field, Success, bigBtn } from "@/components/big-ui";
 import { DeleteButton } from "@/components/delete-button";
+import { ZapAlerts } from "@/components/zap-alerts";
 import { logEvent } from "@/lib/logger";
 import { isNativeApp } from "@/lib/native-health";
 import { PERSON_TABLES } from "@/lib/person";
@@ -354,6 +355,7 @@ export function CareTogether() {
           )}
         </>
       )}
+      <ZapAlerts />
     </div>
   );
 }

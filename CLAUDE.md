@@ -2,12 +2,12 @@
 
 O Cuidar+ não usa mais o Lovable (saiu em 22/12/2026).
 
-| Parte               | Onde fica                                                              |
-| ------------------- | ---------------------------------------------------------------------- |
-| Código              | este repositório, branch `main`                                        |
-| Site e app          | GitHub Pages: https://danielabukater-oss.github.io/meu-cuidado-di-rio/ |
-| Banco e login       | Supabase, projeto `cuidar-mais` (`anynxwhodfdmvhiwsdgy`, São Paulo)    |
-| Funções de servidor | Supabase Edge Functions `cuidar` e `avisos` (`supabase/functions/`)    |
+| Parte               | Onde fica                                                                  |
+| ------------------- | -------------------------------------------------------------------------- |
+| Código              | este repositório, branch `main`                                            |
+| Site e app          | GitHub Pages: https://danielabukater-oss.github.io/meu-cuidado-di-rio/     |
+| Banco e login       | Supabase, projeto `cuidar-mais` (`anynxwhodfdmvhiwsdgy`, São Paulo)        |
+| Funções de servidor | Supabase Edge Functions `cuidar`, `avisos` e `zap` (`supabase/functions/`) |
 
 ## Caminho obrigatório
 
@@ -194,6 +194,13 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Regras e textos em `src/lib/push-due.ts`. Quanto o aviso mostra é escolha por tipo (`PushLevel`: discreto, pessoa, completo) e por pessoa (`skip`), em cada celular; ligar agora começa no completo (pedido do Daniel, 31/12/2026). Sem escolha guardada = discreto. A prévia e o aviso de teste usam a mesma regra (`sampleDue`). O texto é um só: o app não sabe se a tela está bloqueada.
 - Função `avisos` (`supabase/functions/avisos`), separada da `cuidar`, "Verify JWT" desligado; o banco chama a cada 15 minutos (`cuidar-avisos`). `push_config`, `push_subs` e `push_sent` são só do servidor: sem acesso do app, por isso fora de `types.ts`. As chaves nascem no banco e nunca vão para o repositório; trocá-las desliga todos os celulares.
 - Mexeu na função: ver os registros dela no Supabase. "celular pulado" é erro, mesmo com resposta 200. Quem mostra é `public/aviso-sw.js`. iPhone: só pelo ícone da tela inicial. Sair da conta chama `turnOff()`.
+
+## Aviso de remédio atrasado por WhatsApp (01/01/2027, a pedido)
+
+- Perfil → Cuidar junto → Remédio atrasado: avisar pelo WhatsApp (`zap-alerts.tsx`, `src/lib/zap-client.ts`): até 5 números, cada um com as pessoas de quem recebe aviso. Espera de 15 min a 2 h e, se escolher, o nome do remédio (começa sem).
+- CallMeBot: a chave só manda para o número que a pediu. Cada pessoa autoriza no próprio WhatsApp; não existe uma chave só para todos. É grátis e só para uso pessoal.
+- Função `zap` ("Verify JWT" desligado), chamada pelo banco a cada 5 minutos (`cuidar-zap`), com a mesma chave dos avisos. Regras e texto em `src/lib/zap-late.ts`. `zap_config`, `zap_contacts` e `zap_sent` são só do servidor: a chave nunca volta ao app, por isso fora de `types.ts`.
+- A mensagem diz "ninguém marcou", nunca "não tomou". Uma por vez, com tudo que atrasou; até 3 tentativas; chave recusada para até trocar.
 
 ## Exames
 
