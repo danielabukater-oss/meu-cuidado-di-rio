@@ -5,6 +5,15 @@ import { TONE_DOT, type Tone } from "@/lib/health-history";
 // Histórico dia a dia, igual em Como estou, Remédios e Consultas: o dia é título e cada
 // anotação é uma linha com a hora em destaque, o que foi e a situação.
 
+/** Data em branco numa caixa preta: "01/01". */
+export function DateTag({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-block whitespace-nowrap rounded-lg bg-black px-2 py-0.5 leading-tight tabular-nums text-white">
+      {children}
+    </span>
+  );
+}
+
 export function HistDay({
   title,
   sub,
@@ -25,8 +34,7 @@ export function HistDay({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h3 className="flex flex-wrap items-center gap-2 text-xl font-bold leading-tight">
-          {name}{" "}
-          <span className="rounded-lg bg-black px-2 py-0.5 tabular-nums text-white">{date}</span>
+          {name} <DateTag>{date}</DateTag>
         </h3>
         {sub ? <p className="text-base leading-tight">{sub}</p> : null}
       </div>

@@ -32,6 +32,8 @@ import { addDays, dayKey } from "@/lib/med-schedule";
 import { dayTitle, shortTime } from "@/lib/med-doses";
 import {
   NOT_DIAGNOSIS,
+  countBy,
+  symptomReport,
   WELL,
   editPlan,
   entryRows,
@@ -49,6 +51,7 @@ import {
 } from "@/lib/symptom-report";
 import {
   filterSym,
+  filterText,
   filterVit,
   historyLines,
   linesByDay,
@@ -61,6 +64,9 @@ import {
   type HistFilter,
   normalizePressure,
 } from "@/lib/health-history";
+import { HIST_DAYS, useShareScope } from "@/lib/share-scope";
+import { BodyMap } from "@/components/body-map";
+import { ReportCharts } from "@/components/report-charts";
 import { HistDay, HistRow } from "@/components/hist-row";
 import { HeightAsk, HistFilterBar, VitalLine } from "@/components/health-history-ui";
 import { HealthTimeline } from "@/components/health-timeline";
@@ -115,7 +121,7 @@ function ComoEstou() {
   const s = Route.useSearch();
   const v = s.v ?? "sentir";
   const [wizardOpen, setWizardOpen] = useState((v === "sentir" || v === "medir") && !!s.voz);
-  // O relatório agora fica na área Relatórios (barra de baixo); links antigos vão para lá.
+  // Link antigo do relatório: abre a tela Compartilhar.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "como" }} replace />;
   return (
     <Screen title="Como estou" back mod="como" icon={HeartPulse} voice={!wizardOpen}>
@@ -773,9 +779,16 @@ function OtherInput({
 
 function Historico() {
   const today = dayKey(new Date());
-  const range = usePeriod(today, 30);
+  const range = usePeriod(today, HIST_DAYS.como);
   const { from, to } = range;
   const [f, setF] = useState<HistFilter>({ cat: "tudo", keys: [] });
+  useShareScope({
+    type: "como",
+    from,
+    to,
+    health: f,
+    filters: f.cat === "tudo" ? [] : [filterText(f)],
+  });
   const hist = useOpenRows();
   const health = useHealthProfile();
   const height = health.height;
@@ -820,6 +833,15 @@ function Historico() {
     ...fVit.map((r) => dayKey(new Date(r.medido_em))),
   ]).size;
   const chart = healthTimeline(fSym, fVit, from, to, height);
+  // Sem a comparação 7 × 30 dias: ela precisa de dias fora do período escolhido.
+  const symCharts = symptomReport(fSym, [], {
+    from,
+    to,
+    symptoms: [],
+    regions: [],
+    factors: [],
+    intensity: "all",
+  }).charts.filter((c) => !c.title.startsWith("Ocorrências por semana"));
   const lines = historyLines(groupEntries(fSym), fVit, height);
   const [first, more] = useFirst(lines, 8);
   const unitOf = (k: VitalKind) => VITAL_FORM.find((x) => x.k === k)?.unit ?? "";
@@ -891,6 +913,11 @@ function Historico() {
               />
             )),
           )}
+          {fSym.length ? (
+            <ReportCharts charts={symCharts}>
+              <BodyMap counts={countBy(fSym, (r) => r.body_region)} />
+            </ReportCharts>
+          ) : null}
           {parts.length ? <p className="text-base">{NOT_DIAGNOSIS}</p> : null}
 
           {needHeight ? <HeightAsk onSave={(cm) => void health.saveHeight(cm)} /> : null}

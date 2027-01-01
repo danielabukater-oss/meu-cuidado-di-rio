@@ -94,7 +94,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 ## Históricos (31/12/2026, a pedido, vale para todos)
 
 - Sempre do mais recente ao mais antigo, também dentro do dia. Remédio: `newestFirst` e `takenAt` (`src/lib/med-doses.ts`).
-- Como estou, Remédios e Consultas têm o mesmo padrão (01/01/2027, a pedido): o dia é título ("Segunda, 28/12") e cada anotação é uma linha com a hora em destaque e a situação escrita, com bolinha de cor (`HistDay` e `HistRow`, em `src/components/hist-row.tsx`). O fundo alterna de um dia para o outro: cor da parte, branco (01/01/2027, a pedido). A data fica em branco numa caixa preta. Vacinas fica como está.
+- Como estou, Remédios e Consultas têm o mesmo padrão (01/01/2027, a pedido): o dia é título ("Segunda, 28/12") e cada anotação é uma linha com a hora em destaque e a situação escrita, com bolinha de cor (`HistDay` e `HistRow`, em `src/components/hist-row.tsx`). O fundo alterna de um dia para o outro: cor da parte, branco (01/01/2027, a pedido). A data fica em branco numa caixa preta (`DateTag`), também em "Hoje, sexta-feira, 01/01" da Agenda. Vacinas fica como está.
 - Remédio: em destaque a hora em que tomou (`DoseTime`); a prevista fica pequena ("Previsto: 8h"). Não tomou ou sem resposta: a prevista.
 - Não repetir na linha aberta o que a fechada já diz (dia, hora, valor).
 - Cada linha abre e fecha sozinha, no toque: abrir uma nunca fecha outra (`useOpenRows`, em `src/components/compact.tsx`). Sem botão "Abrir tudo": o Daniel pediu para tirar.
@@ -164,9 +164,12 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Perfil → App e conta → Apagar anotações (`src/lib/my-records.ts`) precisa listar toda tabela com dados da pessoa. Tabela nova: acrescentar em `REC_KINDS` (há teste que confere). Tomadas de remédio não têm pessoa: valem as dos remédios da pessoa escolhida.
 - Texto comprido não pode alargar a tela (o celular "dá zoom"): conferir `scrollWidth` em 320, 360 e 390 depois de escolher várias opções.
 
-## Período dos relatórios (31/12/2026, a pedido)
+## Compartilhar (01/01/2027, a pedido)
 
-- Todos têm 7, 15, 30, 90 dias e "Escolher datas" (`REPORT_PERIODS` em `src/lib/nav.ts`). As datas ficam em `relatorios.tsx`: trocar o tipo não perde a escolha. Relatório novo recebe `range` pronto.
+- Relatórios não é mais aba: é o botão Enviar no canto direito do topo (`share-button.tsx`, dentro do `Screen`), que abre o relatório da parte aberta. Ali só PDF e WhatsApp (sem Excel, sem gráficos), mais uma linha de texto dizendo o que vai (`share-report.tsx`).
+- Não há escolha de período nem de filtro em Enviar: vale exatamente o que está selecionado na Evolução ou no Histórico (`useShareScope`, em `src/lib/share-scope.ts`). Nas outras abas, o período com que o Histórico abre (`HIST_DAYS`). Histórico novo precisa chamar `useShareScope`. Vacinas: a caderneta vai sempre inteira.
+- `/relatorios` continua só para a voz e links antigos, com a escolha da parte.
+- Gráfico na tela fica só na Evolução e nos Históricos: `ReportCharts` (fechado, em `report-charts.tsx`) e `BodyMap`. Pedir "gráfico" por voz abre o Histórico.
 
 ## Relatório de vacinas
 

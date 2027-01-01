@@ -31,7 +31,8 @@ import { EasyTime } from "@/components/easy-time";
 import { AsNeeded } from "@/components/as-needed";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
-import { HistDay, HistRow } from "@/components/hist-row";
+import { HIST_DAYS, useShareScope } from "@/lib/share-scope";
+import { DateTag, HistDay, HistRow } from "@/components/hist-row";
 import type { Tone } from "@/lib/health-history";
 import { usePeriod } from "@/components/period-picker";
 import { MedTimeline } from "@/components/med-timeline";
@@ -107,6 +108,8 @@ import {
   buildDoses,
   byDay,
   dayTitle,
+  doseText,
+  pillsText,
   dosesByMed,
   filterDoses,
   fmtPct,
@@ -140,7 +143,7 @@ function Remedios() {
   if (v === "novo") return <MedForm editId={s.id} voz={!!s.voz} key={s.voz} />;
   if (v === "lista") return <MedList />;
   if (v === "historico") return <Historico />;
-  // O relatório agora fica na área Relatórios (barra de baixo); links antigos vão para lá.
+  // Link antigo do relatório: abre a tela Compartilhar.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "remedios" }} replace />;
   return <Agenda key={s.voz} group={s.g} voz={!!s.voz} />;
 }
@@ -172,9 +175,6 @@ function asNeededEntry(r: MedRow, today: string, at?: string): DoseEntry {
 
 /** Quando a pessoa não disse a dose: o app não inventa. */
 const NO_DOSE = "dose não informada";
-
-const pillsText = (n: number) =>
-  `${String(n).replace(".", ",")} ${n === 1 ? "comprimido" : "comprimidos"}`;
 
 /** Botões Tomei / Não tomei de UMA dose: um toque marca, outro toque no mesmo desmarca. */
 function AnswerButtons({
@@ -529,9 +529,11 @@ function Agenda({ group, voz }: { group?: string | undefined; voz: boolean }) {
           ) : null}
 
           <section aria-label="Hoje" className="space-y-2">
-            <h2 className="text-xl font-bold first-letter:uppercase">
-              Hoje,{" "}
-              {now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
+            <h2 className="text-xl font-bold">
+              Hoje, {now.toLocaleDateString("pt-BR", { weekday: "long" })},{" "}
+              <DateTag>
+                {now.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
+              </DateTag>
             </h2>
             {gone && !overdue.length ? (
               <p className="text-lg">
@@ -744,7 +746,7 @@ function SlotCard({
                 {d.state === "pending" ? null : <StateBadge d={d} />}
               </div>
               <p className="text-base">
-                {d.dosage} · {pillsText(d.pills)}
+                {doseText(d.dosage, d.pills)}
                 {d.purpose ? ` · para ${d.purpose}` : ""}
               </p>
               {d.answeredAt ? (
@@ -831,12 +833,7 @@ function ProximosDias({ doses, today }: { doses: DoseEntry[]; today: string }) {
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-xl font-bold leading-tight">{m.name}</p>
                   <p className="text-base">
-                    {[
-                      m.dosage === NO_DOSE ? "" : m.dosage,
-                      m.pills === 1 && /gota|ml\b|colher|jato|spray|puff/i.test(m.dosage)
-                        ? ""
-                        : pillsText(m.pills),
-                    ]
+                    {[doseText(m.dosage === NO_DOSE ? "" : m.dosage, m.pills)]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
@@ -1150,7 +1147,7 @@ function alarmSpec(r: MedRow, now = new Date()): AlarmSpec | null {
   if (!times.length) return null;
   return {
     title: `Cuidar+: ${r.name} ${r.dosage}`,
-    details: `Tomar ${pillsText(Number(r.pills) || 1)}${r.purpose ? ` — para ${r.purpose}` : ""}. Depois responda no Cuidar+: Tomei ou Não tomei.`,
+    details: `Tomar ${doseText(r.dosage === NO_DOSE ? "" : r.dosage, Number(r.pills) || 1)}${r.purpose ? ` — para ${r.purpose}` : ""}. Depois responda no Cuidar+: Tomei ou Não tomei.`,
     day,
     times,
     rrule: rruleFor(m.frequency, m.endDate),
@@ -1322,7 +1319,10 @@ function MedList() {
             <dl className="space-y-1 text-lg">
               {(
                 [
-                  ["Tomar", `${pillsText(Number(r.pills) || 1)} por vez`],
+                  [
+                    "Tomar",
+                    `${doseText(r.dosage === NO_DOSE ? "" : r.dosage, Number(r.pills) || 1)} por vez`,
+                  ],
                   ["Quando", scheduleText(r)],
                   [
                     "Uso",
@@ -2248,7 +2248,7 @@ function Historico() {
   // Vazio = todos os remédios.
   const [picked, setPicked] = useState<string[]>([]);
   const [answer, setAnswer] = useState("*");
-  const range = usePeriod(today, 7);
+  const range = usePeriod(today, HIST_DAYS.remedios);
   const { from, to } = range;
   const [openDoses, setOpenDoses] = useState<string[]>([]);
   const closeDose = (key: string) => setOpenDoses((o) => o.filter((x) => x !== key));
@@ -2270,6 +2270,17 @@ function Historico() {
     filterDoses(ofMed, { states: ANSWERS.find((x) => x.key === answer)?.states ?? [] }),
   );
   const [first, more] = useFirst(days, 3);
+  useShareScope({
+    type: "remedios",
+    from,
+    to,
+    medIds: picked,
+    states: ANSWERS.find((x) => x.key === answer)?.states ?? [],
+    filters: [
+      ...rows.filter((m) => picked.includes(m.id)).map((m) => m.name),
+      ...(answer === "*" ? [] : [ANSWERS.find((x) => x.key === answer)?.label ?? ""]),
+    ],
+  });
   const [shownMeds, moreMeds] = useFirst(options, 6);
   // O resumo não muda com o filtro de resposta: "tomou 5 de 5" enganaria.
   const total = summarize(ofMed);

@@ -75,42 +75,34 @@ export function BottomBar() {
 export function NavLevel2() {
   const active = useActiveNav();
   const visible = useVisibleMods();
-  const loc = useLocation();
   if (!active) return null;
   const item = navItem(active.l1);
   const subs = l2For(item, visible);
-  const cur = (loc.search ?? {}) as Record<string, unknown>;
   return (
     <ChipRow
       label={`Partes de ${item.label}`}
       title={item.key === "relatorios" ? "Qual relatório?" : undefined}
       mod={item.mod}
-      items={subs.map((x) => {
-        // Mantém o que deve continuar ao trocar de aba (ex.: período dos relatórios).
-        const carry = Object.fromEntries(
-          (x.keep ?? []).filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]]),
-        ) as Record<string, string | number>;
-        return {
-          key: x.key,
-          label: x.label,
-          mod: x.mod,
-          on: active.l2 === x.key,
-          target: { ...x.target, search: { ...x.target.search, ...carry } },
-        };
-      })}
+      items={subs.map((x) => ({
+        key: x.key,
+        label: x.label,
+        mod: x.mod,
+        on: active.l2 === x.key,
+        target: x.target,
+      }))}
     />
   );
 }
 
-/** Linha de abas (Nível 2 e Nível 3). Até 3 lado a lado; 4 ou mais em 2 colunas. */
-export function ChipRow({
+/** Linha de abas (Nível 2). Até 3 lado a lado; 4 ou mais em 2 colunas. */
+function ChipRow({
   label,
   title,
   mod,
   items,
 }: {
   label: string;
-  /** Título pequeno acima das abas (ajuda quando há 2 linhas de abas, como em Relatórios). */
+  /** Título pequeno acima das abas (ex.: "Qual relatório?"). */
   title?: string | undefined;
   mod: string;
   items: { key: string; label: string; on: boolean; target: NavTarget; mod?: string | undefined }[];

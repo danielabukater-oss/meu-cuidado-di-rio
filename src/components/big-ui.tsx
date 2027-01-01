@@ -5,6 +5,7 @@ import { VoiceFirst } from "@/components/voice-first";
 import type { ModKey } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { PersonBadge } from "@/components/person-badge";
+import { ShareButton } from "@/components/share-button";
 import { NavLevel2, useActiveNav } from "@/components/app-nav";
 
 type Variant = "primary" | "secondary" | "outline" | "danger" | "whatsapp";
@@ -54,7 +55,6 @@ export function Screen({
   icon: Icon,
   voice,
   tabs,
-  subnav,
 }: {
   title: string;
   children: ReactNode;
@@ -74,15 +74,13 @@ export function Screen({
    * navegação em 2 níveis (src/lib/nav.ts) e esta prop é ignorada, para não haver 2 barras.
    */
   tabs?: ReactNode;
-  /** Nível 3 (ex.: período dos relatórios): logo abaixo das abas do Nível 2. */
-  subnav?: ReactNode;
 }) {
   const showVoice = voice ?? (!!mod && mod !== "sos");
   const nav = useActiveNav();
   return (
     <div className={cn("mx-auto w-full max-w-xl", mod ? `mod-${mod}` : "")}>
       <header className={cn("px-4 py-2", mod ? "mod-tint border-b-4 mod-edge" : "")}>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           {/* Casinha no lugar do ícone: volta ao início (uma linha só no topo, mais simples). */}
           {back ? (
             <Link
@@ -101,15 +99,15 @@ export function Screen({
               <Icon className="size-9" />
             </span>
           ) : null}
-          <div className="min-w-0">
-            <h1 className="break-words text-2xl font-bold leading-tight">{title}</h1>
-            <PersonBadge />
-          </div>
+          <h1 className="min-w-0 flex-1 break-words text-[min(1.5rem,6.2vw)] font-bold leading-tight">
+            {title}
+          </h1>
+          {nav && nav.l1 !== "relatorios" ? <ShareButton type={nav.l1} /> : null}
         </div>
+        <PersonBadge />
       </header>
       {/* Nível 2: 3 abas logo abaixo do título (ou as abas próprias de telas como o Perfil). */}
       {nav ? <NavLevel2 /> : tabs ? <div className="px-4 pt-3">{tabs}</div> : null}
-      {subnav}
       <div className="px-4 py-3">
         {showVoice ? <VoiceFirst /> : null}
         {children}

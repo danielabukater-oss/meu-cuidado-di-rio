@@ -198,6 +198,8 @@ tabela("pedidos em qualquer tela", destino, [
   ["marcar academia na sexta", "/atividades:marcar+voz"],
   ["quero cadastrar o telefone da minha filha", "/familia+voz"],
   ["me mostra o relatório", "/relatorios"],
+  ["me mostra o gráfico da pressão", "/como-estou:historico"],
+  ["quero ver os gráficos das consultas", "/consultas"],
   ["quero ver o pdf dos remédios", "/relatorios"],
   ["ver as vacinas da minha filha", "/vacinas:registrar"],
   ["quero marcar a vacina da gripe", "/vacinas:agendar+voz"],

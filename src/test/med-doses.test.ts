@@ -1,4 +1,4 @@
-import { newestFirst, stillToday, takenAt, type DoseEntry } from "@/lib/med-doses";
+import { doseText, newestFirst, stillToday, takenAt, type DoseEntry } from "@/lib/med-doses";
 import { describe, expect, it } from "vitest";
 import {
   answerText,
@@ -241,5 +241,15 @@ describe("histórico: hora em que tomou, do mais recente ao mais antigo", () => 
     expect(takenAt(list[2]!)).toEqual({ time: "13:40", day: null, planned: null });
     expect(takenAt(list[3]!)).toEqual({ time: null, day: null, planned: "12:00" });
     expect(takenAt(list[4]!)).toEqual({ time: "06:30", day: "2027-01-01", planned: "07:00" });
+  });
+});
+
+describe("dose em palavras", () => {
+  it("gotas e ml não viram comprimido", () => {
+    expect(doseText("2 gotas", 1)).toBe("2 gotas");
+    expect(doseText("8 ml", 1)).toBe("8 ml");
+    expect(doseText("50 mg", 1)).toBe("50 mg · 1 comprimido");
+    expect(doseText("50 mg", 0.5)).toBe("50 mg · 0,5 comprimidos");
+    expect(doseText("", 2)).toBe("2 comprimidos");
   });
 });

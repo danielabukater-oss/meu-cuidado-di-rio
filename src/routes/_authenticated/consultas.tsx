@@ -36,6 +36,10 @@ import { quickFuture } from "@/lib/easy-date";
 import { apptSpend } from "@/lib/spend";
 import { More, useFirst, useOpenRows } from "@/components/compact";
 import { DayRow, Pick, ROWS } from "@/components/day-rows";
+import { useShareScope } from "@/lib/share-scope";
+import { ReportCharts } from "@/components/report-charts";
+import { spanDays } from "@/lib/report-period";
+import { apptsReport } from "@/lib/reports";
 import { HistDay, HistRow } from "@/components/hist-row";
 import type { Tone } from "@/lib/health-history";
 import { dayYearTitle, shortTime } from "@/lib/med-doses";
@@ -111,7 +115,7 @@ import {
 export const Route = createFileRoute("/_authenticated/consultas")({
   validateSearch: z.object({
     v: z.enum(["lista", "nova", "medico", "resumo", "anotar", "registrar"]).optional(),
-    // "medicos" e "relatorio" são antigos: abrem o Histórico e a área Relatórios.
+    // "medicos" e "relatorio" são antigos: abrem o Histórico e a tela Compartilhar.
     tab: z.enum(["proximas", "historico", "registrar", "medicos", "relatorio"]).optional(),
     id: z.string().optional(),
     /** 1 = abrir já com o assistente guiado por voz. */
@@ -443,8 +447,20 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
     : g
       ? filterDoctors(base, g.doctors)
       : base;
+  useShareScope({
+    type: "consultas",
+    from: "",
+    to: dayKeyOf(now),
+    doctors: picked ? [picked.key] : (g?.doctors ?? []),
+    filters: picked ? [picked.label] : g ? [g.label] : [],
+  });
   const [shown, more] = useFirst(list, 8);
   const [head, ...rest] = apptSummary(list, "registros", now);
+  // Da consulta mais antiga da lista até hoje.
+  const oldest = list.at(-1);
+  const charts = oldest
+    ? apptsReport(list, spanDays(dayKeyOf(new Date(oldest.starts_at)), dayKeyOf(now)), now).charts
+    : [];
 
   if (!base.length) return <p className="text-xl">Nenhuma consulta no histórico ainda.</p>;
   return (
@@ -484,6 +500,7 @@ function HistoricoTab({ all, now }: { all: Appt[]; now: Date }) {
       )}
 
       <SpendCard items={apptSpend(list)} by="Por médico" />
+      <ReportCharts charts={charts} />
 
       <div
         role="group"

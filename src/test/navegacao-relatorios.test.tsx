@@ -144,10 +144,10 @@ const texts = (el: HTMLElement) =>
   within(el)
     .getAllByRole("link")
     .map((l) => l.textContent?.trim());
-const L1 = ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício", "Relatórios"];
+const L1 = ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício"];
 
 describe("Navegação simples", () => {
-  it("barra de baixo com 6 partes, casinha no topo e 3 abas abaixo do título", async () => {
+  it("barra de baixo com 5 partes, Enviar no topo, casinha no topo e 3 abas abaixo do título", async () => {
     for (const [path, active, sub, subs] of [
       [
         "/remedios",
@@ -168,12 +168,6 @@ describe("Navegação simples", () => {
         ["Agenda consulta", "Cadastro médico", "Histórico"],
       ],
       ["/atividades", "Exercício", "Partes de Exercício", ["Próximos", "Registrar", "Histórico"]],
-      [
-        "/relatorios",
-        "Relatórios",
-        "Partes de Relatórios",
-        ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício"],
-      ],
     ] as const) {
       await open(path);
       await screen.findByRole("link", { name: "Voltar para o início" }, { timeout: 5000 });
@@ -183,8 +177,9 @@ describe("Navegação simples", () => {
       const nav2 = await level2(sub);
       expect(texts(nav2)).toEqual([...subs]);
       expect(within(nav2).getAllByRole("link", { current: "page" })).toHaveLength(1);
-      // Só a barra de baixo e as abas da parte (Relatórios tem também o período: 3 níveis).
-      expect(screen.getAllByRole("navigation")).toHaveLength(path === "/relatorios" ? 3 : 2);
+      // Só a barra de baixo e as abas da parte.
+      expect(screen.getAllByRole("navigation")).toHaveLength(2);
+      expect(screen.getByRole("button", { name: `Enviar: compartilhar ${active}` })).toBeTruthy();
       cleanup();
     }
   }, 90000);
@@ -201,58 +196,53 @@ describe("Navegação simples", () => {
 });
 
 describe("Relatórios", () => {
-  it("3 níveis: Relatórios → tipo → período (7, 15, 30, 90 ou datas)", async () => {
-    await open("/relatorios?p=remedios");
-    await screen.findByRole("button", { name: /Compartilhar pelo WhatsApp/ }, { timeout: 5000 });
-    expect(screen.getByRole("link", { name: "Remédios", current: "page" })).toBeTruthy();
-    const periodo = await level2("Período do relatório");
-    expect(texts(periodo)).toEqual(["7 dias", "15 dias", "30 dias", "90 dias", "Escolher datas"]);
-    expect(within(periodo).getByRole("link", { current: "page" }).textContent).toBe("30 dias");
-    // Período escolhido na aba: sem a caixa Período repetida embaixo.
-    expect(screen.queryByRole("button", { name: /^Período/ })).toBeNull();
-    cleanup();
-
-    // Escolher datas: De e Até já aparecem, sem caixa para abrir.
-    await open("/relatorios?p=remedios&d=0");
-    const datas = await screen.findByRole(
-      "group",
-      { name: "Datas do relatório" },
+  it("Enviar abre no lugar: só PDF e WhatsApp, com o período do Histórico e sem gráfico", async () => {
+    await open("/consultas?tab=historico");
+    const enviar = await screen.findByRole(
+      "button",
+      { name: "Enviar: compartilhar Consultas" },
       { timeout: 5000 },
     );
-    await screen.findByRole("button", { name: /Compartilhar pelo WhatsApp/ }, { timeout: 5000 });
-    const campo = (l: string) => within(datas).getByLabelText(l, { selector: "input" });
     await act(async () => {
-      fireEvent.change(campo("De"), { target: { value: "01/02/2026" } });
+      fireEvent.click(enviar);
     });
+    const caixa = within(await screen.findByRole("dialog", { name: "Compartilhar Consultas" }));
+    await caixa.findByRole("button", { name: "Gerar PDF" }, { timeout: 5000 });
+    expect(caixa.getAllByRole("button").map((b) => b.textContent?.trim())).toEqual([
+      "Fechar",
+      "PDF",
+      "WhatsApp",
+    ]);
+    expect(caixa.getByText("Tudo até hoje")).toBeTruthy();
     await act(async () => {
-      fireEvent.change(campo("Até"), { target: { value: "10/02/2026" } });
+      fireEvent.click(caixa.getByRole("button", { name: "Fechar" }));
     });
-    expect(await screen.findByText("01/02/2026 a 10/02/2026")).toBeTruthy();
-    // Trocar o tipo não perde as datas.
-    const outros = await level2("Partes de Relatórios");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }, 30000);
+
+  it("gráficos ficam no Histórico, fechados", async () => {
+    await open("/consultas?tab=historico");
+    await screen.findByRole("button", { name: /^Gráficos/ }, { timeout: 5000 });
+    expect(screen.queryByText("Consultas por especialidade")).toBeNull();
     await act(async () => {
-      fireEvent.click(within(outros).getByRole("link", { name: "Consultas" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Gráficos/ }));
     });
-    await screen.findByText("Relatório de consultas", {}, { timeout: 5000 });
-    expect((campo("De") as HTMLInputElement).value).toBe("01/02/2026");
-    cleanup();
+    expect(screen.getByText("Consultas por especialidade")).toBeTruthy();
+  }, 30000);
 
-    // Trocar o tipo mantém o período escolhido.
-    await open("/relatorios?p=remedios&d=7");
-    const tipos = await level2("Partes de Relatórios");
-    expect(within(tipos).getByRole("link", { name: "Consultas" }).getAttribute("href")).toMatch(
-      /d=7/,
-    );
-    cleanup();
-
-    await open("/consultas?tab=relatorio");
-    await screen.findByText("Relatório de consultas", {}, { timeout: 5000 });
-    expect(screen.getByRole("link", { name: "Consultas", current: "page" })).toBeTruthy();
-    cleanup();
-
-    // Links antigos: Adesão abre Remédios.
-    await open("/relatorios?v=adesao");
-    await screen.findByRole("link", { name: "Remédios", current: "page" }, { timeout: 5000 });
+  it("voz e links antigos abrem a tela Compartilhar no tipo certo", async () => {
+    for (const [path, tipo] of [
+      ["/relatorios?p=remedios&d=7", "Remédios"],
+      ["/consultas?tab=relatorio", "Consultas"],
+      ["/relatorios?v=adesao", "Remédios"],
+    ] as const) {
+      await open(path);
+      const tipos = await level2("Partes de Compartilhar");
+      expect(within(tipos).getByRole("link", { current: "page" }).textContent).toBe(tipo);
+      await screen.findByRole("button", { name: "Gerar PDF" }, { timeout: 5000 });
+      if (path.includes("d=7")) expect(screen.getByText(/^Últimos 7 dias/)).toBeTruthy();
+      cleanup();
+    }
   }, 60000);
 });
 

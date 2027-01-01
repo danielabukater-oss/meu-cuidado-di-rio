@@ -158,9 +158,10 @@ function MedRowToday({ now }: { now: Date }) {
         : `Amanhã às ${time}: ${names}`;
 
   return (
+    // Sempre a Agenda e registro: lá estão todos os horários do dia (01/01/2027, a pedido).
     <Link
       to="/remedios"
-      search={pending && isToday ? { v: "hoje", g: pending.time } : {}}
+      search={{ v: "agenda" }}
       className={`press mod-remedios block ${late ? "mod-tint" : ""}`}
     >
       <Line

@@ -69,7 +69,7 @@ function Home() {
   };
   if (isLoading) return <Loading />;
   const first = p?.full_name?.split(" ")[0];
-  // Relatórios não entra aqui: já está sempre na barra de baixo.
+  // Relatório não entra aqui: sai pelo botão Enviar no topo de cada parte.
   const tiles = mods.map((m) => ({
     key: m.key as ModKey,
     title: m.short,

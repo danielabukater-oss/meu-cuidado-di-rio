@@ -8,6 +8,7 @@ import {
   type DoseGroup,
   type DoseStatus,
 } from "@/lib/med-schedule";
+import { doseText } from "@/lib/med-doses";
 import { whatsappLink } from "@/lib/phone-links";
 
 // Componentes visuais dos remédios agrupados. Recebem os dados prontos (do banco)
@@ -20,6 +21,9 @@ const statusText: Record<DoseStatus, string> = {
   snoozed: "Adiado 15 min",
   missed: "Não respondido",
 };
+
+/** Ícone em cima e texto embaixo: três botões cabem lado a lado também no celular estreito. */
+const answerCls = "flex-col gap-0.5 px-1 py-2 text-base leading-tight [&_svg]:size-6";
 
 /** Cartão resumido de um grupo (para a tela Hoje e a tela inicial). */
 export function DoseGroupCard({ group, onOpen }: { group: DoseGroup; onOpen?: () => void }) {
@@ -42,7 +46,7 @@ export function DoseGroupCard({ group, onOpen }: { group: DoseGroup; onOpen?: ()
   );
 }
 
-/** Tela do grupo na hora do alarme: foto, nome e dose de cada remédio + TOMEI TODOS. */
+/** Tela do grupo na hora do alarme: foto, nome e dose de cada remédio + Tomei todos. */
 export function DoseGroupScreen({
   group,
   now = new Date(),
@@ -63,49 +67,61 @@ export function DoseGroupScreen({
 }) {
   const late = shouldAlertFamily(group, now);
   return (
-    <div className="space-y-5">
-      <h1 className="text-3xl font-bold">
+    <div className="space-y-3">
+      <h2 className="text-xl font-bold leading-tight">
         {group.label} — {group.time.replace(":", "h")}
-      </h1>
+      </h2>
       {!groupDone(group) ? (
-        <BigButton variant="secondary" className="min-h-20 text-2xl" onClick={onTakeAll}>
-          <Check aria-hidden /> TOMEI TODOS
+        <BigButton variant="secondary" onClick={onTakeAll}>
+          <Check aria-hidden /> Tomei todos
         </BigButton>
       ) : null}
-      <ul className="space-y-4">
+      <ul className="space-y-3">
         {group.items.map(({ med, status }) => (
-          <li key={med.id} className="space-y-3 rounded-2xl border-2 bg-card p-4">
-            <div className="flex items-center gap-4">
+          <li key={med.id} className="space-y-3 rounded-2xl border-2 bg-card p-3">
+            <div className="flex items-center gap-3">
               {med.photoUrl ? (
                 <img
                   src={med.photoUrl}
                   alt={`Caixa do ${med.name}`}
-                  className="size-20 shrink-0 rounded-xl object-cover"
+                  className="size-16 shrink-0 rounded-xl object-cover"
                 />
               ) : (
-                <Pill className="size-16 shrink-0 text-primary" aria-hidden />
+                <Pill className="size-9 shrink-0 text-primary" aria-hidden />
               )}
-              <div className="min-w-0">
-                <p className="text-2xl font-bold">{med.name}</p>
-                <p className="text-xl">
-                  {med.dosage} — {med.pills} {med.pills === 1 ? "comprimido" : "comprimidos"}
-                </p>
+              <div className="min-w-0 flex-1 break-words leading-tight">
+                <p className="text-lg font-bold leading-tight">{med.name}</p>
+                <p className="text-base leading-tight">{doseText(med.dosage, med.pills)}</p>
                 {med.purpose ? (
-                  <p className="text-lg text-muted-foreground">Para: {med.purpose}</p>
+                  <p className="text-base leading-tight text-muted-foreground">
+                    Para: {med.purpose}
+                  </p>
                 ) : null}
-                <p className="text-lg font-bold">{statusText[status]}</p>
+                <p className="text-base font-bold leading-tight">{statusText[status]}</p>
               </div>
             </div>
             {status === "pending" || status === "snoozed" || status === "missed" ? (
               <div className="grid grid-cols-3 gap-2">
-                <BigButton variant="secondary" onClick={() => onItem(med.id, "taken")}>
-                  <Check aria-hidden /> TOMEI
+                <BigButton
+                  variant="secondary"
+                  className={answerCls}
+                  onClick={() => onItem(med.id, "taken")}
+                >
+                  <Check aria-hidden /> Tomei
                 </BigButton>
-                <BigButton variant="outline" onClick={() => onItem(med.id, "snoozed")}>
-                  <Clock aria-hidden /> ADIAR
+                <BigButton
+                  variant="outline"
+                  className={answerCls}
+                  onClick={() => onItem(med.id, "snoozed")}
+                >
+                  <Clock aria-hidden /> Adiar
                 </BigButton>
-                <BigButton variant="outline" onClick={() => onItem(med.id, "skipped")}>
-                  <X aria-hidden /> NÃO TOMEI
+                <BigButton
+                  variant="outline"
+                  className={answerCls}
+                  onClick={() => onItem(med.id, "skipped")}
+                >
+                  <X aria-hidden /> Não tomei
                 </BigButton>
               </div>
             ) : (
@@ -113,17 +129,19 @@ export function DoseGroupScreen({
               <div className="grid grid-cols-2 gap-2">
                 <BigButton
                   variant={status === "taken" ? "secondary" : "outline"}
+                  className={answerCls}
                   aria-pressed={status === "taken"}
                   onClick={() => onItem(med.id, "taken")}
                 >
-                  <Check aria-hidden /> TOMEI
+                  <Check aria-hidden /> Tomei
                 </BigButton>
                 <BigButton
                   variant={status === "skipped" ? "danger" : "outline"}
+                  className={answerCls}
                   aria-pressed={status === "skipped"}
                   onClick={() => onItem(med.id, "skipped")}
                 >
-                  <X aria-hidden /> NÃO TOMEI
+                  <X aria-hidden /> Não tomei
                 </BigButton>
               </div>
             )}

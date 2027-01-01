@@ -1,11 +1,11 @@
 // Navegação simples em 2 níveis.
-// Nível 1: barra fixa embaixo (Remédios, Como estou, Consultas, Vacinas, Exercício, Relatórios).
+// Nível 1: barra fixa embaixo (Remédios, Como estou, Consultas, Vacinas, Exercício).
 // Nível 2: até 3 abas logo abaixo do título da parte aberta. Só 1 item de cada nível ativo.
+// Relatório: botão Enviar no canto do topo (share-button.tsx); /relatorios só para voz e links.
 // A Rede de Apoio fica dentro do Perfil.
 // Funções puras (testadas em src/test/nav.test.ts).
 
 import type { ModId } from "./visible-mods";
-import { reportModsFor } from "./visible-mods";
 
 export type L1Key = "remedios" | "como" | "consultas" | "atividades" | "relatorios" | "vacinas";
 
@@ -17,8 +17,6 @@ export type L2Item = {
   target: NavTarget;
   /** Parte que precisa estar visível para a pessoa (Relatórios). */
   needs?: ModId;
-  /** Itens da busca atual que continuam ao trocar de aba (ex.: o período dos relatórios). */
-  keep?: readonly string[];
   /** Cor própria da aba (Relatórios usa a cor de cada parte). */
   mod?: string;
 };
@@ -158,11 +156,11 @@ export const NAV: L1Item[] = [
   },
   {
     key: "relatorios",
-    bar: true,
-    label: "Relatórios",
+    bar: false,
+    label: "Compartilhar",
     mod: "neutro",
     part: "relatorios",
-    // Nível 2 = tipo de relatório; Nível 3 = período (ver REPORT_PERIODS).
+    // Nível 2 = tipo de relatório.
     sub: (
       [
         ["remedios", "Remédios"],
@@ -177,7 +175,6 @@ export const NAV: L1Item[] = [
       target: { to: "/relatorios", search: { p: k } },
       needs: k,
       mod: k,
-      keep: ["d"],
     })),
   },
 ];
@@ -186,11 +183,7 @@ export const navItem = (k: L1Key): L1Item => NAV.find((n) => n.key === k) as L1I
 
 /** Itens da barra de baixo que a pessoa vê (Perfil → App e conta → Partes que aparecem). */
 export function l1For(visible: ModId[]): L1Item[] {
-  return NAV.filter(
-    (n) =>
-      n.bar &&
-      (n.part === "relatorios" ? reportModsFor(visible).length > 0 : visible.includes(n.part)),
-  );
+  return NAV.filter((n) => n.bar && n.part !== "relatorios" && visible.includes(n.part));
 }
 
 /** Subitens do Nível 2 que a pessoa vê (sempre na mesma ordem). */
@@ -269,17 +262,8 @@ export function reportType(search: Record<string, unknown>): ReportType {
   return "remedios";
 }
 
-/** Nível 3 dos Relatórios: período. 0 = outro período (escolher as datas). */
-export const REPORT_PERIODS = [
-  { d: 7, label: "7 dias" },
-  { d: 15, label: "15 dias" },
-  { d: 30, label: "30 dias" },
-  { d: 90, label: "90 dias" },
-  { d: 0, label: "Escolher datas" },
-] as const;
-
-/** Período pedido (padrão 30 dias). */
-export function reportPeriod(search: Record<string, unknown>): 7 | 15 | 30 | 90 | 0 {
+/** Dias do relatório pedidos no link ou pela voz (sem pedido: o do Histórico). */
+export function reportPeriod(search: Record<string, unknown>): 7 | 15 | 30 | 90 | undefined {
   const d = search["d"];
-  return d === 7 || d === 15 || d === 90 || d === 0 ? d : 30;
+  return d === 7 || d === 15 || d === 30 || d === 90 ? d : undefined;
 }

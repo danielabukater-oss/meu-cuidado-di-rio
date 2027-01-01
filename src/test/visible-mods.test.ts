@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_MODS,
-  navModsFor,
   normalizeMods,
   parseVisibleMap,
   pathAllowed,
@@ -21,11 +20,10 @@ describe("partes que aparecem por pessoa", () => {
     expect(visibleFor({}, "p1")).toEqual(ALL_MODS);
   });
 
-  it("só Como estou: início, barra de baixo e relatórios só com Como estou", () => {
+  it("só Como estou: partes e relatórios só com Como estou", () => {
     const map = setVisibleFor({}, "p1", ["como"]);
     const v = visibleFor(map, "p1");
     expect(v).toEqual(["como"]);
-    expect(navModsFor(v)).toEqual(["como", "relatorios"]);
     expect(reportModsFor(v)).toEqual(["como"]);
     // as outras pessoas continuam vendo tudo
     expect(visibleFor(map, null)).toEqual(ALL_MODS);
@@ -34,7 +32,6 @@ describe("partes que aparecem por pessoa", () => {
   it("Como estou e remédios: duas partes, na ordem do app", () => {
     const v = visibleFor(setVisibleFor({}, null, ["como", "remedios"]), null);
     expect(v).toEqual(["remedios", "como"]);
-    expect(navModsFor(v)).toEqual(["remedios", "como", "relatorios"]);
     expect(reportModsFor(v)).toEqual(["remedios", "como"]);
   });
 

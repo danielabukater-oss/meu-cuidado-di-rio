@@ -3,14 +3,13 @@ import { NAV, l1For, l2For, navItem, reportPeriod, resolveNav } from "@/lib/nav"
 import { ALL_MODS } from "@/lib/visible-mods";
 
 describe("navegação em 2 níveis", () => {
-  it("barra de baixo com 6 partes e até 3 abas em cada uma (só o que já funciona)", () => {
+  it("barra de baixo com 5 partes, sem Relatórios, e até 3 abas em cada uma (só o que já funciona)", () => {
     expect(l1For([...ALL_MODS]).map((n) => n.label)).toEqual([
       "Remédios",
       "Como estou",
       "Consultas",
       "Vacinas",
       "Exercício",
-      "Relatórios",
     ]);
     const subs = Object.fromEntries(NAV.map((n) => [n.label, n.sub.map((x) => x.label)]));
     expect(subs).toEqual({
@@ -18,7 +17,7 @@ describe("navegação em 2 níveis", () => {
       "Como estou": ["Registrar medições", "Registrar sintomas", "Evolução"],
       Consultas: ["Agenda consulta", "Cadastro médico", "Histórico"],
       Exercício: ["Próximos", "Registrar", "Histórico"],
-      Relatórios: ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício"],
+      Compartilhar: ["Remédios", "Como estou", "Consultas", "Vacinas", "Exercício"],
       Vacinas: ["Agenda vacina", "Caderneta e registro", "Histórico"],
     });
   });
@@ -54,15 +53,15 @@ describe("navegação em 2 níveis", () => {
 
   it("respeita as partes escolhidas para a pessoa", () => {
     const so = l1For(["como"]);
-    expect(so.map((n) => n.key)).toEqual(["como", "relatorios"]);
+    expect(so.map((n) => n.key)).toEqual(["como"]);
     expect(l2For(navItem("relatorios"), ["como"]).map((x) => x.key)).toEqual(["como"]);
   });
 
-  it("relatórios: período padrão 30 dias; 7, 30 ou outro", () => {
-    expect(reportPeriod({})).toBe(30);
+  it("relatórios: 7, 15, 30 ou 90 dias; sem pedido, o do Histórico", () => {
+    expect(reportPeriod({})).toBeUndefined();
     expect(reportPeriod({ d: 7 })).toBe(7);
     expect(reportPeriod({ d: 15 })).toBe(15);
-    expect(reportPeriod({ d: 0 })).toBe(0);
-    expect(reportPeriod({ d: 45 })).toBe(30);
+    expect(reportPeriod({ d: 30 })).toBe(30);
+    expect(reportPeriod({ d: 45 })).toBeUndefined();
   });
 });

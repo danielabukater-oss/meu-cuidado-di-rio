@@ -1,7 +1,7 @@
 // Partes do app que aparecem para cada pessoa da conta (Perfil → App e conta).
 // Ex.: a mãe escolhe que o filho João só usa "Como estou": para ele a tela inicial mostra só
-// "Como estou", a barra de baixo só "Como estou" e "Relatórios", e os relatórios só o de
-// "Como estou". Funções puras aqui; o hook e o salvamento ficam em visible-mods-data.ts.
+// "Como estou", a barra de baixo só "Como estou", e os relatórios só o de "Como estou".
+// Funções puras aqui; o hook e o salvamento ficam em visible-mods-data.ts.
 
 import { MODS, type Mod } from "./modules";
 
@@ -16,9 +16,6 @@ export const ALL_MODS: ModId[] = MODS.map((m) => m.key);
 /** Partes que têm relatório (área Relatórios). */
 export const REPORT_MODS = ["remedios", "como", "consultas", "vacinas", "atividades"] as const;
 export type ReportMod = (typeof REPORT_MODS)[number];
-
-/** Partes que ficam na barra de baixo (além de Relatórios). */
-export const NAV_MODS = ["remedios", "como", "consultas", "vacinas", "atividades"] as const;
 
 /** Mapa salvo na conta: pessoa → partes que aparecem. Pessoa sem entrada = todas. */
 export type VisibleMap = Record<string, ModId[]>;
@@ -94,13 +91,6 @@ export function pruneVisibleMap(map: VisibleMap, personIds: string[]): VisibleMa
 /** Relatórios que aparecem (na ordem da área Relatórios). */
 export function reportModsFor(visible: ModId[]): ReportMod[] {
   return REPORT_MODS.filter((m) => visible.includes(m));
-}
-
-/** Itens da barra de baixo; "relatorios" entra no fim se houver algum relatório. */
-export function navModsFor(visible: ModId[]): (ModId | "relatorios")[] {
-  const items: (ModId | "relatorios")[] = NAV_MODS.filter((m) => visible.includes(m));
-  if (reportModsFor(visible).length) items.push("relatorios");
-  return items;
 }
 
 const ROUTE_MOD: Record<string, ModId> = {

@@ -40,7 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   useEffect(() => {
     const t = setTimeout(() => {
-      for (const to of ["/consultas", "/remedios", "/como-estou", "/relatorios"] as const)
+      for (const to of ["/consultas", "/remedios", "/como-estou"] as const)
         void router.preloadRoute({ to }).catch(() => undefined);
     }, 1500);
     return () => clearTimeout(t);

@@ -24,7 +24,8 @@ import { EasyDate } from "@/components/easy-date";
 import { DataState } from "@/components/data-state";
 import { DayMap } from "@/components/day-map";
 import { Pick } from "@/components/day-rows";
-import { ChartCard } from "@/components/area-report";
+import { useShareScope } from "@/lib/share-scope";
+import { ChartCard } from "@/components/report-charts";
 import { plusDays, quickPast } from "@/lib/easy-date";
 import { activitiesReport } from "@/lib/reports";
 import { spanDays } from "@/lib/report-period";
@@ -121,7 +122,7 @@ const fmtWhen = (iso: string) =>
 
 function Atividades() {
   const { voz, v, id, nova } = Route.useSearch();
-  // O relatório fica na área Relatórios (barra de baixo); links antigos vão para lá.
+  // Link antigo do relatório: abre a tela Compartilhar.
   if (v === "relatorio") return <Navigate to="/relatorios" search={{ p: "atividades" }} replace />;
   if (v === "registrar" && id) return <ComoFoiScreen id={id} />;
   // "marcar" abre dentro de Próximos; "fiz" abre dentro de Registrar.
@@ -911,7 +912,7 @@ function ComoFoiForm({
   if (ok)
     return (
       <div className="space-y-3">
-        <Success>Registrado! Fica no Histórico e no Relatório.</Success>
+        <Success>Registrado! Fica no Histórico.</Success>
         {flags.length ? (
           <ErrorBox>
             Você marcou {flags.join(", ").toLowerCase()}. Conte ao seu médico. Se estiver sentindo
@@ -1126,6 +1127,19 @@ function Historico() {
   );
   const only = kinds.includes(kind) ? kind : "*";
   const list = pastActs(all, now, { from, to, kind: only, intensity });
+  useShareScope({
+    type: "atividades",
+    from,
+    to,
+    kind: only,
+    intensity,
+    filters: [
+      ...(only === "*" ? [] : [actOf(only).t]),
+      ...(intensity === "*"
+        ? []
+        : [`Intensidade ${intensity === "moderada" ? "média" : intensity}`]),
+    ],
+  });
   const [first, more] = useFirst(list, 5);
   const report = activitiesReport(list, days, to < today ? new Date(`${to}T23:59:59`) : now);
   const summary = actSummary(list, days, now);

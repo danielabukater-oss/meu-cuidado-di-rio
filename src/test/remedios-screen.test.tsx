@@ -231,7 +231,7 @@ describe("Remédios — Agenda", () => {
 });
 
 describe("Remédios — outras abas", () => {
-  it("Remédios mostra o sino; Histórico e Relatórios abrem com cartões e filtros", async () => {
+  it("Remédios mostra o sino; Histórico abre com filtros; link antigo abre Compartilhar", async () => {
     db["dose_logs"] = [
       {
         id: "d1",
@@ -270,15 +270,9 @@ describe("Remédios — outras abas", () => {
     cleanup();
 
     await open("/remedios?v=relatorio");
-    await screen.findByText(/Adesão:/, {}, { timeout: 5000 });
-    expect(screen.getByRole("button", { name: /Gerar PDF/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Exportar Excel/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /WhatsApp/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Enviar para o médico/ })).toBeNull();
-    const zap = screen.getByRole("button", { name: /Compartilhar pelo WhatsApp/ });
-    // Botões de compartilhar vêm antes dos filtros (o período fica na aba de cima).
-    const periodo = screen.getByRole("button", { name: /Remédio/ });
-    expect(zap.compareDocumentPosition(periodo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await screen.findByRole("button", { name: /Gerar PDF/ }, { timeout: 5000 });
+    expect(screen.getByRole("button", { name: /Compartilhar pelo WhatsApp/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Excel/ })).toBeNull();
   }, 30000);
 });
 

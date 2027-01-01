@@ -362,3 +362,12 @@ export const shortTime = (t: string) =>
     .replace(/^0(?=\d)/, "")
     .replace(":00", "h")
     .replace(":", "h");
+
+export const pillsText = (n: number) =>
+  `${String(n).replace(".", ",")} ${n === 1 ? "comprimido" : "comprimidos"}`;
+
+/** "50 mg · 1 comprimido". Gotas, ml, colher ou jato: só a dose, porque não é comprimido. */
+export const doseText = (dosage: string, pills: number): string =>
+  pills === 1 && /gota|ml\b|colher|jato|spray|puff/i.test(dosage)
+    ? dosage
+    : [dosage, pillsText(pills)].filter(Boolean).join(" · ");

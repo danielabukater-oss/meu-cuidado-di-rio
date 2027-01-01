@@ -438,8 +438,11 @@ export function routeVoice(text: string): VoiceRoute | undefined {
       };
     return { to: "/como-estou", search: { v: "historico" }, say: "Abrindo o histórico" };
   };
-  const report = /\b(relatorio|relatorios|pdf|excel|planilha|graficos?)\b/.test(t);
-  if (!report && /\b(historico|evolucao|quanto (?:eu )?(?:ja )?(?:gast\w+|paguei))\b/.test(t))
+  const report = /\b(relatorio|relatorios|pdf|excel|planilha)\b/.test(t);
+  if (
+    !report &&
+    /\b(historico|evolucao|graficos?|quanto (?:eu )?(?:ja )?(?:gast\w+|paguei))\b/.test(t)
+  )
     return area();
   // Coisas do Perfil.
   if (/\b(cuidar junto|convid\w*|convite)\b/.test(t))
@@ -472,7 +475,7 @@ export function routeVoice(text: string): VoiceRoute | undefined {
       !/\b(tomei|tomou|tomaram|dei)\b/.test(t)
       ? { to: "/vacinas", search: { v: "agendar", voz: 1 }, say: "Vamos marcar a vacina" }
       : report
-        ? { to: "/relatorios", search: { p: "vacinas" }, say: "Abrindo os relatórios" }
+        ? { to: "/relatorios", search: { p: "vacinas" }, say: "Abrindo o compartilhar" }
         : /\b(tom\w+|dei|deu|levei|fiz|paguei|pagou|foi|anot\w*|registr\w*|cadastr\w*|coloc\w*)\b/.test(
               t,
             )
@@ -498,7 +501,7 @@ export function routeVoice(text: string): VoiceRoute | undefined {
     return {
       to: "/relatorios",
       ...(p || d ? { search: { ...(p ? { p } : {}), ...(d ? { d } : {}) } } : {}),
-      say: "Abrindo os relatórios",
+      say: "Abrindo o compartilhar",
     };
   }
   const add =

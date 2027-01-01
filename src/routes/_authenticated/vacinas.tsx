@@ -20,6 +20,9 @@ import { EasyTime } from "@/components/easy-time";
 import { DataState } from "@/components/data-state";
 import { DeleteButton } from "@/components/delete-button";
 import { PaidField } from "@/components/paid-field";
+import { useShareScope } from "@/lib/share-scope";
+import { ReportCharts } from "@/components/report-charts";
+import { vaccinesReport } from "@/lib/reports";
 import { SpendCard } from "@/components/spend-card";
 import { VoiceWizard, type Values, type WizardStep } from "@/components/voice-wizard";
 import { fmtMoney } from "@/lib/appointments";
@@ -1383,6 +1386,8 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
   const [dates, setDates] = useState(pastRange("1a", today));
   const [vac, setVac] = useState("*");
   const { from, to } = range === "datas" ? dates : pastRange(range, today);
+  // A caderneta vai sempre inteira: só com uma vacina, as outras pareceriam sem anotação.
+  useShareScope({ type: "vacinas", from, to: to || today, filters: ["caderneta inteira"] });
   const names = [...new Set(took.map((r) => r.name))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const only = names.includes(vac) ? vac : "*";
   const ofVac = took.filter((r) => only === "*" || r.name === only);
@@ -1472,6 +1477,7 @@ function Historico({ rows }: { rows: VaccineRow[] }) {
         by="Por vacina"
         period={PAST.find((p) => p.key === range)?.say ?? ""}
       />
+      <ReportCharts charts={vaccinesReport(rows, 30, new Date(), who.birth, today).charts} />
       {!shown.length ? <p className="text-lg">Nenhuma vacina neste filtro.</p> : null}
       {undated ? (
         <p className="text-base text-muted-foreground">
