@@ -144,12 +144,9 @@ export function medReportPdf(i: MedReportInput): Uint8Array {
         ]),
       },
     );
-  // Só o que falhou: o que foi tomado já está no calendário (e a lista inteira, no Excel).
+  // Só o que falhou: o que foi tomado já está no calendário.
   const failed = doses.filter((d) => d.state === "skipped" || d.state === "missed");
-  blocks.push(
-    { kind: "heading", text: "5. Doses não tomadas ou sem registro" },
-    { kind: "text", text: "A lista completa, com a hora de cada resposta, está no arquivo Excel." },
-  );
+  blocks.push({ kind: "heading", text: "5. Doses não tomadas ou sem registro" });
   if (!failed.length) blocks.push({ kind: "text", text: "Nenhuma." });
   for (const ym of months) {
     const l = failed.filter((d) => d.date.startsWith(ym));

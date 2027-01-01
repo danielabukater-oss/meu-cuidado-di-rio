@@ -619,3 +619,42 @@ describe("Remédios — excluir dose já respondida no Registro", () => {
     expect(db["medications"]![0]!["stock"]).toBe(30);
   }, 30000);
 });
+
+describe("Remédios — Histórico: quais remédios", () => {
+  it("só os tomados no período, e o mesmo remédio com a mesma dose uma vez só", async () => {
+    const base = db["medications"]![0]!;
+    db["medications"] = [
+      base,
+      { ...base, id: "m2", name: "Losartanna", times: [], frequency: { type: "as_needed" } },
+      { ...base, id: "m3", name: "Losartana", dosage: "100 mg" },
+      { ...base, id: "m4", name: "Metformina" },
+    ];
+    const old = new Date(Date.now() - 20 * 86400000).toLocaleDateString("sv");
+    const log = (id: string, med: string, day: string) => ({
+      id,
+      owner_id: "u1",
+      medication_id: med,
+      scheduled_for: `${day}T00:00`,
+      status: "taken",
+      recorded_at: new Date(`${day}T00:05:00`).toISOString(),
+    });
+    db["dose_logs"] = [
+      log("1", "m1", today),
+      log("2", "m2", today),
+      log("3", "m3", today),
+      log("4", "m4", old),
+    ];
+    await open("/remedios?v=historico");
+    const quais = () =>
+      within(screen.getByRole("group", { name: "Quais remédios" }))
+        .getAllByRole("button")
+        .map((b) => b.textContent?.trim());
+    await screen.findAllByText(/^Tomou \d+ de/, {}, { timeout: 5000 });
+    expect(quais()).toEqual(["Todos", "Losartana 50 mg", "Losartana 100 mg"]);
+    // Metformina só foi tomada há 20 dias: aparece em 30.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "30 dias" }));
+    });
+    await waitFor(() => expect(quais()).toContain("Metformina"));
+  }, 30000);
+});

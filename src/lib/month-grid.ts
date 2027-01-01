@@ -74,11 +74,12 @@ export function medMonth(doses: DoseEntry[], ym: string, from: string, to: strin
       .map((l) => {
         const s = summarize(l);
         const first = l[0]!;
+        const asNeeded = l.every((d) => d.asNeeded);
         return {
-          label: `${first.name} ${first.asNeeded ? "(se precisar)" : first.dosage}`,
-          right: first.asNeeded
+          label: `${first.name} ${asNeeded ? "(se precisar)" : first.dosage}`,
+          right: asNeeded
             ? `${l.filter((d) => d.state === "taken").length}x`
-            : `${s.taken} de ${s.expected}`,
+            : `${s.taken} de ${s.expected}${s.extra ? ` +${s.extra}` : ""}`,
           cells: days.map((d) =>
             d.key < from || d.key > to ? null : medCell(l.filter((x) => x.date === d.key)),
           ),

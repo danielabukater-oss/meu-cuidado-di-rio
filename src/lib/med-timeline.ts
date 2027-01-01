@@ -13,6 +13,8 @@ export type TimeRow = {
   total: number;
   /** "Só quando precisar": não há previsto; vale quantas vezes tomou. */
   asNeeded: boolean;
+  /** Vezes "só quando precisar" de um remédio que também tem horário. */
+  extra: number;
   cells: TimeCell[];
 };
 export type Timeline = {
@@ -63,13 +65,16 @@ export function timeline(doses: DoseEntry[], from: string, to: string): Timeline
                 : "none";
       return { ...s, taken, total: l.length, kind };
     });
+    const asNeeded = every.every((d) => d.asNeeded);
+    const planned = asNeeded ? list : list.filter((d) => !d.asNeeded);
     return {
       medId: every[0]!.medId,
       name: every[0]!.name,
       dosage: every[0]!.dosage,
-      taken: list.filter((d) => d.state === "taken").length,
-      total: list.length,
-      asNeeded: every[0]!.asNeeded,
+      taken: planned.filter((d) => d.state === "taken").length,
+      total: planned.length,
+      asNeeded,
+      extra: list.length - planned.length,
       cells,
     };
   });

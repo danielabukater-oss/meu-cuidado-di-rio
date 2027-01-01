@@ -32,6 +32,7 @@ import { AsNeeded } from "@/components/as-needed";
 import { DataState } from "@/components/data-state";
 import { DoseGroupScreen } from "@/components/dose-group";
 import { HIST_DAYS, useShareScope } from "@/lib/share-scope";
+import { groupMeds, mergeDoses, sameName } from "@/lib/med-same";
 import { DateTag, HistDay, HistRow } from "@/components/hist-row";
 import type { Tone } from "@/lib/health-history";
 import { usePeriod } from "@/components/period-picker";
@@ -2159,6 +2160,7 @@ const DOSE_STATUS: Record<DoseState, [string, Tone]> = {
 /** Uma dose no Histórico: uma linha (hora, remédio, se tomou); tocar abre para responder ou corrigir. */
 function DoseLine({
   d,
+  name,
   changes,
   busy,
   open,
@@ -2170,6 +2172,8 @@ function DoseLine({
   onSay,
 }: {
   d: DoseEntry;
+  /** Nome único, quando o remédio foi cadastrado mais de uma vez. */
+  name: string;
   changes: DoseChangeRow[];
   busy: boolean;
   open: boolean;
@@ -2185,7 +2189,7 @@ function DoseLine({
   return (
     <HistRow
       time={<DoseTime d={d} />}
-      title={d.name}
+      title={name}
       status={DOSE_STATUS[d.state][0]}
       tone={DOSE_STATUS[d.state][1]}
       sub={[
@@ -2260,12 +2264,16 @@ function Historico() {
     () => buildDoses(allMedications, logs, from, to, now).filter((d) => !d.future),
     [allMedications, logs, from, to, now],
   );
-  // Remédio parado só aparece para escolher se tem dose neste período.
-  const options = rows.filter(
-    (m) => m.active || picked.includes(m.id) || every.some((d) => d.medId === m.id),
-  );
-  const ofMed = useMemo(() => filterDoses(every, { medIds: picked }), [every, picked]);
-  const chart = useMemo(() => timeline(ofMed, from, to), [ofMed, from, to]);
+  // O mesmo remédio cadastrado duas vezes (mesma dose, mesmo com erro de digitação) é um só.
+  const groups = useMemo(() => groupMeds(rows), [rows]);
+  // Para escolher: só o que foi tomado neste período.
+  const took = new Set(every.filter((d) => d.state === "taken").map((d) => d.medId));
+  const options = groups.filter((g) => g.ids.some((id) => took.has(id)));
+  const on = options.filter((g) => picked.includes(g.key));
+  const ids = on.flatMap((g) => g.ids);
+  const ofMed = filterDoses(every, { medIds: ids });
+  const chart = timeline(mergeDoses(ofMed, groups), from, to);
+  const names = new Map(groups.flatMap((g) => g.ids.map((id) => [id, g.name] as const)));
   const days = byDay(
     filterDoses(ofMed, { states: ANSWERS.find((x) => x.key === answer)?.states ?? [] }),
   );
@@ -2274,10 +2282,10 @@ function Historico() {
     type: "remedios",
     from,
     to,
-    medIds: picked,
+    medIds: ids,
     states: ANSWERS.find((x) => x.key === answer)?.states ?? [],
     filters: [
-      ...rows.filter((m) => picked.includes(m.id)).map((m) => m.name),
+      ...on.map((g) => g.name),
       ...(answer === "*" ? [] : [ANSWERS.find((x) => x.key === answer)?.label ?? ""]),
     ],
   });
@@ -2304,26 +2312,31 @@ function Historico() {
               <div role="group" aria-label="Quais remédios" className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  aria-pressed={!picked.length}
-                  className={histChip(!picked.length)}
+                  aria-pressed={!on.length}
+                  className={histChip(!on.length)}
                   onClick={() => setPicked([])}
                 >
                   Todos
                 </button>
                 {shownMeds.map((m) => {
-                  const on = picked.includes(m.id);
-                  const twin = options.some((x) => x.id !== m.id && x.name === m.name);
+                  const sel = on.includes(m);
+                  const twin = options.some((x) => x !== m && sameName(x.name, m.name));
                   return (
                     <button
-                      key={m.id}
+                      key={m.key}
                       type="button"
-                      aria-pressed={on}
-                      className={histChip(on)}
+                      aria-pressed={sel}
+                      className={histChip(sel)}
                       onClick={() =>
-                        setPicked(on ? picked.filter((x) => x !== m.id) : [...picked, m.id])
+                        setPicked(
+                          on
+                            .filter((x) => x !== m)
+                            .map((x) => x.key)
+                            .concat(sel ? [] : m.key),
+                        )
                       }
                     >
-                      {on ? <Check className="size-5 shrink-0" aria-hidden /> : null}
+                      {sel ? <Check className="size-5 shrink-0" aria-hidden /> : null}
                       <span className="min-w-0 break-words">
                         {twin ? `${m.name} ${m.dosage}` : m.name}
                       </span>
@@ -2409,6 +2422,7 @@ function Historico() {
                         <DoseLine
                           key={d.key}
                           d={d}
+                          name={names.get(d.medId) ?? d.name}
                           busy={flow.isBusy(d.key)}
                           open={openDoses.includes(d.key)}
                           onToggle={() =>

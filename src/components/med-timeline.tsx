@@ -92,6 +92,7 @@ export function MedTimeline({ t }: { t: Timeline }) {
                 ) : (
                   <>
                     Tomou <b>{r.taken}</b> de {r.total}
+                    {r.extra ? ` e mais ${times(r.extra)} quando precisou` : ""}
                   </>
                 )}
               </span>

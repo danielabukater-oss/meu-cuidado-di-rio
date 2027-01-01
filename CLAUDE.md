@@ -96,6 +96,7 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 - Sempre do mais recente ao mais antigo, também dentro do dia. Remédio: `newestFirst` e `takenAt` (`src/lib/med-doses.ts`).
 - Como estou, Remédios e Consultas têm o mesmo padrão (01/01/2027, a pedido): o dia é título ("Segunda, 28/12") e cada anotação é uma linha com a hora em destaque e a situação escrita, com bolinha de cor (`HistDay` e `HistRow`, em `src/components/hist-row.tsx`). O fundo alterna de um dia para o outro: cor da parte, branco (01/01/2027, a pedido). A data fica em branco numa caixa preta (`DateTag`), também em "Hoje, sexta-feira, 01/01" da Agenda. Vacinas fica como está.
 - Remédio: em destaque a hora em que tomou (`DoseTime`); a prevista fica pequena ("Previsto: 8h"). Não tomou ou sem resposta: a prevista.
+- "Quais remédios?" mostra só os tomados no período escolhido (01/01/2027, a pedido). O mesmo remédio cadastrado mais de uma vez com a mesma dose aparece como um só no Histórico e no PDF, mesmo com uma letra errada (`src/lib/med-same.ts`); dose diferente nunca junta, e na dúvida fica separado. O cadastro não muda.
 - Não repetir na linha aberta o que a fechada já diz (dia, hora, valor).
 - Cada linha abre e fecha sozinha, no toque: abrir uma nunca fecha outra (`useOpenRows`, em `src/components/compact.tsx`). Sem botão "Abrir tudo": o Daniel pediu para tirar.
 

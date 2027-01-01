@@ -9,6 +9,7 @@ import type { Doctor } from "@/lib/doctors";
 import { pastActs, type Activity } from "@/lib/activities";
 import { logEvent } from "@/lib/logger";
 import { buildDoses, filterDoses } from "@/lib/med-doses";
+import { groupMeds, mergeDoses } from "@/lib/med-same";
 import { medReportFile, medReportPdf, medReportText, reportable } from "@/lib/med-report";
 import { scopeText, shareScope, type ShareScope } from "@/lib/share-scope";
 import { addDays, dayKey } from "@/lib/med-schedule";
@@ -76,15 +77,20 @@ function Meds({ from, to, medIds = [], states = [] }: ShareScope) {
   const { meds, doses, allMedications, logs, rows } = useMedsRange(from, to);
   const make = () => {
     const now = new Date();
+    const groups = groupMeds(rows);
     const i = {
       person,
       from,
       to,
-      doses: filterDoses(reportable(buildDoses(allMedications, logs, from, to, now)), {
-        medIds,
-        states,
-      }),
-      medNames: rows.filter((r) => medIds.includes(r.id)).map((r) => r.name),
+      // O mesmo remédio cadastrado duas vezes sai numa linha só.
+      doses: mergeDoses(
+        filterDoses(reportable(buildDoses(allMedications, logs, from, to, now)), {
+          medIds,
+          states,
+        }),
+        groups,
+      ),
+      medNames: groups.filter((g) => g.ids.some((id) => medIds.includes(id))).map((g) => g.name),
       states,
       now,
     };
