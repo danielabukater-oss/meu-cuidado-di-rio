@@ -10,15 +10,16 @@ import { shortNames } from "@/lib/person-day";
 import { whatsappLink } from "@/lib/phone-links";
 import { cleanPhone, titularQuery } from "@/lib/profile";
 import { zap, type ZapContact, type ZapState } from "@/lib/zap-client";
-import { ZAP_ALLOW, ZAP_BOT, ZAP_WAITS, cleanZapKey, zapAllowLink } from "@/lib/zap-late";
+import { LAST_BOTS, botLink, fetchBots } from "@/lib/zap-bots";
+import { ZAP_ALLOW, ZAP_WAITS, cleanZapKey } from "@/lib/zap-late";
 
 const KEY = ["zap"];
 const fmtPhone = (p: string) => p.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 const waitText = (m: number) => (m < 60 ? `${m} min` : `${m / 60} h`);
 const first = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 
-const steps = (name: string) =>
-  `Oi, ${first(name)}! Para receber no WhatsApp os avisos de remédio atrasado do Cuidar+:\n\n1. Toque neste link e envie a mensagem que já vem escrita: ${zapAllowLink}\n2. Em até 2 minutos chega uma resposta com um número (apikey).\n3. Mande esse número para mim.`;
+const steps = (name: string, bots: string[]) =>
+  `Oi, ${first(name)}! Para receber no WhatsApp os avisos de remédio atrasado do Cuidar+:\n\n1. Toque no primeiro link e envie a mensagem que já vem escrita. Não respondeu em 2 minutos? Tente o próximo:\n${bots.map(botLink).join("\n")}\n\n2. A resposta traz um número (apikey). Mande esse número para mim.`;
 
 /** Perfil → Cuidar junto: quem recebe WhatsApp quando um remédio atrasa, e de quem. */
 export function ZapAlerts() {
@@ -331,6 +332,13 @@ function Contact({
   const [busy, setBusy] = useState(false);
   const who = first(c.name);
   const ask = c.state !== "ok" || change;
+  const { data: bots = LAST_BOTS } = useQuery({
+    queryKey: ["zap-bots"],
+    queryFn: fetchBots,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    enabled: ask,
+  });
   const test = async () => {
     setBusy(true);
     await onTest();
@@ -374,24 +382,49 @@ function Contact({
             });
           }}
         >
+          <p className="text-base leading-snug">
+            Já tem a chave deste celular em outro app, como o Alerta de Viagem? É a mesma: escreva
+            direto no passo 2.
+          </p>
           <p className="text-lg leading-snug">
-            <b>1.</b> {who} precisa autorizar, no próprio WhatsApp. É uma vez só.
+            <b>1.</b> {who} autoriza no próprio WhatsApp, uma vez só. Não respondeu em 2 minutos?
+            Tente o número seguinte.
+          </p>
+          {bots.full ? (
+            <p className="rounded-2xl border-2 border-yellow-500 bg-yellow-50 p-3 text-base font-bold leading-snug">
+              O CallMeBot avisa que está lotado agora. Pode ser que nenhum responda; tente de novo
+              mais tarde.
+            </p>
+          ) : null}
+          <ul className="space-y-2" aria-label="Números do robô">
+            {bots.numbers.map((n, i) => (
+              <li key={n}>
+                <a
+                  href={botLink(n)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="press flex min-h-14 items-center gap-2 rounded-2xl border-2 border-primary bg-card px-3 py-1 text-primary"
+                >
+                  <MessageCircle className="size-6 shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block text-base font-bold">{i + 1}ª opção: autorizar</span>
+                    <span className="block text-base tabular-nums">{n}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="break-words text-base text-muted-foreground">
+            A frase já vai escrita: “{ZAP_ALLOW}”.
           </p>
           <a
-            href={whatsappLink(c.phone, steps(c.name))}
+            href={whatsappLink(c.phone, steps(c.name, bots.numbers))}
             target="_blank"
             rel="noreferrer"
             className={bigBtn("whatsapp")}
           >
-            <Send aria-hidden /> Mandar o passo a passo
+            <Send aria-hidden /> É outro celular: mandar os links
           </a>
-          <a href={zapAllowLink} target="_blank" rel="noreferrer" className={bigBtn("outline")}>
-            <MessageCircle aria-hidden /> É este celular: autorizar
-          </a>
-          <p className="break-words text-base text-muted-foreground">
-            Vai para o robô +{ZAP_BOT} a frase “{ZAP_ALLOW}”. Não chegou resposta em 2 minutos?
-            Tente no dia seguinte.
-          </p>
           <p className="text-lg leading-snug">
             <b>2.</b> O robô responde com um número. Escreva aqui:
           </p>

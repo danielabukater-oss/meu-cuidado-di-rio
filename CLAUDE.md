@@ -199,6 +199,8 @@ Quem usa não gosta de digitar nem de rolar. Tela nova deve caber em até 2 tela
 
 - Perfil → Cuidar junto → Remédio atrasado: avisar pelo WhatsApp (`zap-alerts.tsx`, `src/lib/zap-client.ts`): até 5 números, cada um com as pessoas de quem recebe aviso. Espera de 15 min a 2 h e, se escolher, o nome do remédio (começa sem). "Editar nome ou celular" em cada número: trocou o celular, a chave antiga sai e precisa autorizar de novo. Quem cuida junto também cadastra e edita, na mesma lista.
 - CallMeBot: a chave só manda para o número que a pediu. Cada pessoa autoriza no próprio WhatsApp; não existe uma chave só para todos. É grátis e só para uso pessoal.
+- Números do robô: lista viva do Alerta de Viagem (`src/lib/zap-bots.ts`), que confere as páginas do CallMeBot a cada 5 minutos. Nunca fixar um só nem inventar. A chave é do celular: a do Alerta de Viagem serve aqui.
+- Enviado só com "queued" na resposta. 403 e 5xx são falha passageira (tenta de novo), nunca "chave recusada".
 - Função `zap` ("Verify JWT" desligado), chamada pelo banco a cada 5 minutos (`cuidar-zap`), com a mesma chave dos avisos. Regras e texto em `src/lib/zap-late.ts`. `zap_config`, `zap_contacts` e `zap_sent` são só do servidor: a chave nunca volta ao app, por isso fora de `types.ts`.
 - A mensagem diz "ninguém marcou", nunca "não tomou". Uma por vez, com tudo que atrasou; até 3 tentativas; chave recusada para até trocar.
 

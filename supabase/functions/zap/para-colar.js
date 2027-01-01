@@ -70,9 +70,6 @@ var ZAP_WAITS = [15, 30, 60, 120];
 var ZAP_WAIT = 30;
 var WINDOW_MIN = 120;
 var SNOOZE_MIN = 15;
-var ZAP_BOT = "34663508068";
-var ZAP_ALLOW = "I allow callmebot to send me messages";
-var zapAllowLink = `https://wa.me/${ZAP_BOT}?text=${encodeURIComponent(ZAP_ALLOW)}`;
 function cleanZapKey(v) {
   const near = /api\s*key\D{0,12}(\d{4,12})/i.exec(v)?.[1];
   const d = near ?? v.replace(/\s/g, "");
@@ -125,13 +122,10 @@ ${lines.join("\n")}
 Já tomou? Marque no app: ${site}remedios?v=agenda`;
 }
 function zapResult(status, body) {
-  if (/api\s*key[^.<]{0,40}(invalid|incorrect|wrong|not valid|not found)|invalid api\s*key/i.test(
-    body
-  ))
+  if (/api\s*key[^.<]{0,40}(invalid|incorrect|wrong)|(invalid|wrong) api\s*key/i.test(body))
     return "chave";
-  if (status === 401 || status === 403) return "chave";
-  if (status < 200 || status >= 300 || /\berror\b/i.test(body)) return "falhou";
-  return "ok";
+  const ok = status >= 200 && status < 300 && /queued|message sent/i.test(body);
+  return ok && !/\berror\b|too many/i.test(body) ? "ok" : "falhou";
 }
 
 // supabase/functions/zap/index.ts
@@ -160,18 +154,23 @@ var sb = createClient(Deno.env.get("SUPABASE_URL") ?? "", chaveSecreta(), {
 });
 var FIRST = { wait_min: ZAP_WAIT, show_med: false, tz: "America/Sao_Paulo" };
 async function send(c, text) {
-  try {
-    const q = new URLSearchParams({ phone: `+55${c.phone}`, text, apikey: c.apikey ?? "" });
-    const r = await fetch(`https://api.callmebot.com/whatsapp.php?${q.toString()}`, {
-      redirect: "error",
-      signal: AbortSignal.timeout(2e4)
-    });
-    const out = zapResult(r.status, (await r.text()).replaceAll(text, ""));
-    if (out !== "ok") console.error("zap recusado", r.status, out);
-    return out;
-  } catch (e) {
-    console.error("zap falhou", e instanceof Error ? e.name : "erro");
-    return "falhou";
+  const q = new URLSearchParams({ phone: `55${c.phone}`, text, apikey: c.apikey ?? "" });
+  for (let turn = 1; ; turn++) {
+    let status = 0;
+    try {
+      const r = await fetch(`https://api.callmebot.com/whatsapp.php?${q.toString()}`, {
+        signal: AbortSignal.timeout(2e4)
+      });
+      status = r.status;
+      const out = zapResult(status, (await r.text()).replaceAll(text, ""));
+      if (out === "ok") return out;
+      console.error("zap recusado", status, out);
+      if (out === "chave") return out;
+    } catch (e) {
+      console.error("zap falhou", e instanceof Error ? e.name : "erro");
+    }
+    if (turn > 1 || status !== 403 && status < 500) return "falhou";
+    await new Promise((ok) => setTimeout(ok, 6e3));
   }
 }
 async function canMeds(user, owner) {

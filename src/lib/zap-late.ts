@@ -10,10 +10,8 @@ const WINDOW_MIN = 120;
 /** "Adiar" na tela do remédio vale 15 minutos. */
 const SNOOZE_MIN = 15;
 
-/** Número do robô do CallMeBot e a frase que autoriza (callmebot.com, conferido em 01/01/2027). */
-export const ZAP_BOT = "34663508068";
+/** Frase que autoriza, enviada a um dos números do robô (src/lib/zap-bots.ts). */
 export const ZAP_ALLOW = "I allow callmebot to send me messages";
-export const zapAllowLink = `https://wa.me/${ZAP_BOT}?text=${encodeURIComponent(ZAP_ALLOW)}`;
 
 /** A pessoa cola a resposta inteira do robô ou só o número. */
 export function cleanZapKey(v: string): string {
@@ -93,15 +91,13 @@ export function zapText(list: ZapLate[], showMed: boolean, site: string): string
   return `*Cuidar+* ⏰\n${lines.join("\n")}\n\nJá tomou? Marque no app: ${site}remedios?v=agenda`;
 }
 
-/** Resposta do CallMeBot: chave errada não adianta tentar de novo. */
+/**
+ * Resposta do CallMeBot. Só conta como enviado com a confirmação da fila. 403 e 5xx são falha
+ * passageira do servidor deles (visto no Alerta de Viagem), não chave errada.
+ */
 export function zapResult(status: number, body: string): "ok" | "chave" | "falhou" {
-  if (
-    /api\s*key[^.<]{0,40}(invalid|incorrect|wrong|not valid|not found)|invalid api\s*key/i.test(
-      body,
-    )
-  )
+  if (/api\s*key[^.<]{0,40}(invalid|incorrect|wrong)|(invalid|wrong) api\s*key/i.test(body))
     return "chave";
-  if (status === 401 || status === 403) return "chave";
-  if (status < 200 || status >= 300 || /\berror\b/i.test(body)) return "falhou";
-  return "ok";
+  const ok = status >= 200 && status < 300 && /queued|message sent/i.test(body);
+  return ok && !/\berror\b|too many/i.test(body) ? "ok" : "falhou";
 }

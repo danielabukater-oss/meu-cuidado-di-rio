@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { LAST_BOTS, botLink, readBots } from "@/lib/zap-bots";
 import type { DoseLog } from "@/lib/med-schedule";
-import {
-  cleanZapKey,
-  lateDoses,
-  zapAllowLink,
-  zapResult,
-  zapText,
-  type ZapMed,
-} from "@/lib/zap-late";
+import { cleanZapKey, lateDoses, zapResult, zapText, type ZapMed } from "@/lib/zap-late";
 
 const med = (id: string, who: string, times: string[], extra: Partial<ZapMed> = {}): ZapMed => ({
   id,
@@ -88,11 +82,27 @@ describe("WhatsApp de remédio atrasado", () => {
       "1234567",
     );
     expect(cleanZapKey("abc")).toBe("");
-    expect(zapAllowLink).toContain("I%20allow%20callmebot");
   });
   it("entende a resposta do serviço", () => {
     expect(zapResult(200, "<p>Message queued. You will receive it in a few seconds.")).toBe("ok");
     expect(zapResult(203, "APIKey is invalid. You need to get the APIKey first")).toBe("chave");
     expect(zapResult(500, "")).toBe("falhou");
+    // 403 é falha passageira deles: não pode desligar a chave boa.
+    expect(zapResult(403, "Forbidden")).toBe("falhou");
+    expect(zapResult(200, "Too many messages, wait")).toBe("falhou");
+    expect(zapResult(200, "")).toBe("falhou");
+  });
+  it("números do robô: sem cheios, repetidos nem inválidos; avisa quando lotou", () => {
+    const n = (numero: string, situacao = "disponivel") => ({ numero, situacao });
+    const v = {
+      numeros: [n("+34 610 06 85 06"), n("+34610068506"), n("+34 610 08 06 60", "cheio"), n("abc")],
+      paginas: { a: { cheia: true }, b: { cheia: false } },
+    };
+    expect(readBots(v)).toEqual({ numbers: ["+34 610 06 85 06"], full: false });
+    expect(readBots({ ...v, paginas: { a: { cheia: true } } }).full).toBe(true);
+    expect(readBots(null)).toEqual({ ...LAST_BOTS, full: true });
+    expect(botLink("+34 610 06 85 06")).toBe(
+      "https://wa.me/34610068506?text=I%20allow%20callmebot%20to%20send%20me%20messages",
+    );
   });
 });

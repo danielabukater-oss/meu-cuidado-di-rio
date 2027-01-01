@@ -64,19 +64,25 @@ type Config = { owner_id: string; wait_min: number; show_med: boolean; tz: strin
 const FIRST = { wait_min: ZAP_WAIT, show_med: false, tz: "America/Sao_Paulo" };
 
 async function send(c: Contact, text: string): Promise<"ok" | "chave" | "falhou"> {
-  try {
-    const q = new URLSearchParams({ phone: `+55${c.phone}`, text, apikey: c.apikey ?? "" });
-    const r = await fetch(`https://api.callmebot.com/whatsapp.php?${q.toString()}`, {
-      redirect: "error",
-      signal: AbortSignal.timeout(20000),
-    });
-    const out = zapResult(r.status, (await r.text()).replaceAll(text, ""));
-    // Só a situação: a resposta do serviço repete o telefone e a mensagem.
-    if (out !== "ok") console.error("zap recusado", r.status, out);
-    return out;
-  } catch (e) {
-    console.error("zap falhou", e instanceof Error ? e.name : "erro");
-    return "falhou";
+  const q = new URLSearchParams({ phone: `55${c.phone}`, text, apikey: c.apikey ?? "" });
+  for (let turn = 1; ; turn++) {
+    let status = 0;
+    try {
+      const r = await fetch(`https://api.callmebot.com/whatsapp.php?${q.toString()}`, {
+        signal: AbortSignal.timeout(20000),
+      });
+      status = r.status;
+      const out = zapResult(status, (await r.text()).replaceAll(text, ""));
+      if (out === "ok") return out;
+      // Só a situação: a resposta do serviço repete o telefone e a mensagem.
+      console.error("zap recusado", status, out);
+      if (out === "chave") return out;
+    } catch (e) {
+      console.error("zap falhou", e instanceof Error ? e.name : "erro");
+    }
+    // Falha passageira do servidor deles: mais uma vez, na hora.
+    if (turn > 1 || (status !== 403 && status < 500)) return "falhou";
+    await new Promise((ok) => setTimeout(ok, 6000));
   }
 }
 
