@@ -11,7 +11,7 @@ export type ZapContact = {
   people: string[];
   state: "ok" | "falta" | "recusada";
 };
-export type ZapState = { wait: number; showMed: boolean; contacts: ZapContact[] };
+export type ZapState = { wait: number; contacts: ZapContact[] };
 
 const OFFLINE = "Não deu certo agora. Verifique a internet e tente de novo.";
 

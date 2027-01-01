@@ -73,23 +73,38 @@ const br = (t: string) => t.slice(11, 16).replace(/^0/, "").replace(":00", "h").
 const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 
 /**
- * Uma mensagem só, com tudo que atrasou. Nunca diz "não tomou": o app só sabe que ninguém marcou.
- * O nome do remédio só vai se a pessoa escolher, porque a mensagem passa por um serviço de fora.
+ * Uma mensagem só, sempre no mesmo padrão: pessoa, hora, remédio e dose. Nunca diz "não tomou":
+ * o app só sabe que ninguém marcou.
  */
-export function zapText(list: ZapLate[], showMed: boolean, site: string): string {
-  const groups = new Map<string, ZapLate[]>();
-  for (const x of list) {
-    const k = `${x.person}|${x.at}`;
-    groups.set(k, [...(groups.get(k) ?? []), x]);
-  }
-  const lines = [...groups.values()].slice(0, 8).map((g) => {
-    const x = g[0]!;
-    const n = g.length === 1 ? "o remédio" : `${g.length} remédios`;
-    const head = `${x.who || "Alguém"}: ninguém marcou ${n} das ${br(x.at)}.`;
-    return showMed ? `${head}\n${g.map((y) => `• ${clip(y.med, 70)}`).join("\n")}` : head;
+export function zapText(list: ZapLate[], site: string): string {
+  const people = new Map<string, ZapLate[]>();
+  for (const x of list.slice(0, 15)) people.set(x.person, [...(people.get(x.person) ?? []), x]);
+  const blocks = [...people.values()].map((l) => {
+    const times = [...new Set(l.map((x) => x.at))].map((at) =>
+      [`🕐 ${br(at)}`, ...l.filter((x) => x.at === at).map((x) => `💊 ${clip(x.med, 90)}`)].join(
+        "\n",
+      ),
+    );
+    return `👤 *${l[0]?.who || "Sem nome"}*\n${times.join("\n")}`;
   });
-  return `*Cuidar+* ⏰\n${lines.join("\n")}\n\nJá tomou? Marque no app: ${site}remedios?v=agenda`;
+  const more = list.length > 15 ? `\n\nE mais ${list.length - 15} no app.` : "";
+  return `⏰ *Remédio atrasado*\n\n${blocks.join("\n\n")}${more}\n\nNinguém marcou que tomou.\nJá tomou? Marque no Cuidar+: ${site}remedios?v=agenda`;
 }
+
+/** Mensagem de teste, no mesmo padrão da de verdade. */
+export const zapSample = (site: string): string =>
+  `✅ *Teste do Cuidar+*\nEste número vai receber avisos assim:\n\n${zapText(
+    [
+      {
+        key: "x",
+        person: "x",
+        who: "Ana",
+        at: "2027-01-01T08:00",
+        med: "Remédio de exemplo, 10 ml",
+      },
+    ],
+    site,
+  )}`;
 
 /**
  * Resposta do CallMeBot. Só conta como enviado com a confirmação da fila. 403 e 5xx são falha

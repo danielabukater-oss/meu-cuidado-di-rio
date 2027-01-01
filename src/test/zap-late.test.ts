@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LAST_BOTS, botLink, readBots } from "@/lib/zap-bots";
 import type { DoseLog } from "@/lib/med-schedule";
-import { cleanZapKey, lateDoses, zapResult, zapText, type ZapMed } from "@/lib/zap-late";
+import { cleanZapKey, lateDoses, zapResult, zapSample, zapText, type ZapMed } from "@/lib/zap-late";
 
 const med = (id: string, who: string, times: string[], extra: Partial<ZapMed> = {}): ZapMed => ({
   id,
@@ -58,23 +58,39 @@ describe("WhatsApp de remédio atrasado", () => {
       ]),
     ).toEqual([]);
   });
-  it("junta tudo numa mensagem; o nome do remédio só vai se escolher", () => {
+  it("uma mensagem só, sempre com pessoa, hora, remédio e dose", () => {
     const l = lateDoses({
       local: "2027-01-01T12:40",
       wait: 30,
       meds: [
         med("a", "Isabela", ["12:00"]),
         med("b", "Guilherme", ["12:00"]),
-        med("c", "Guilherme", ["12:00"]),
+        med("c", "Guilherme", ["12:00"], { name: "Ibuprofeno", dosage: "20 gotas" }),
+        med("d", "Guilherme", ["11:30"], { dosage: "dose não informada" }),
       ],
       logs: [],
       toLocal: (x) => x,
     });
-    const t = zapText(l, false, "https://x/");
-    expect(t).toContain("Isabela: ninguém marcou o remédio das 12h.");
-    expect(t).toContain("Guilherme: ninguém marcou 2 remédios das 12h.");
-    expect(t).not.toMatch(/Amoxicilina|não tomou/);
-    expect(zapText(l, true, "https://x/")).toContain("• Amoxicilina, 8 ml");
+    expect(zapText(l, "https://x/")).toBe(
+      [
+        "⏰ *Remédio atrasado*",
+        "",
+        "👤 *Guilherme*",
+        "🕐 11h30",
+        "💊 Amoxicilina",
+        "🕐 12h",
+        "💊 Amoxicilina, 8 ml",
+        "💊 Ibuprofeno, 20 gotas",
+        "",
+        "👤 *Isabela*",
+        "🕐 12h",
+        "💊 Amoxicilina, 8 ml",
+        "",
+        "Ninguém marcou que tomou.",
+        "Já tomou? Marque no Cuidar+: https://x/remedios?v=agenda",
+      ].join("\n"),
+    );
+    expect(zapSample("https://x/")).toMatch(/Teste do Cuidar\+[^]*Remédio de exemplo, 10 ml/);
   });
   it("chave: aceita o número ou a resposta inteira do robô", () => {
     expect(cleanZapKey(" 123 4567 ")).toBe("1234567");

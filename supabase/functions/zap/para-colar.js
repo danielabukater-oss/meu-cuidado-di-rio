@@ -103,24 +103,43 @@ function lateDoses(i) {
 }
 var br = (t) => t.slice(11, 16).replace(/^0/, "").replace(":00", "h").replace(":", "h");
 var clip = (t, n) => t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t;
-function zapText(list2, showMed, site) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const x of list2) {
-    const k = `${x.person}|${x.at}`;
-    groups.set(k, [...groups.get(k) ?? [], x]);
-  }
-  const lines = [...groups.values()].slice(0, 8).map((g) => {
-    const x = g[0];
-    const n = g.length === 1 ? "o remédio" : `${g.length} remédios`;
-    const head = `${x.who || "Alguém"}: ninguém marcou ${n} das ${br(x.at)}.`;
-    return showMed ? `${head}
-${g.map((y) => `• ${clip(y.med, 70)}`).join("\n")}` : head;
+function zapText(list2, site) {
+  const people = /* @__PURE__ */ new Map();
+  for (const x of list2.slice(0, 15)) people.set(x.person, [...people.get(x.person) ?? [], x]);
+  const blocks = [...people.values()].map((l) => {
+    const times = [...new Set(l.map((x) => x.at))].map(
+      (at) => [`🕐 ${br(at)}`, ...l.filter((x) => x.at === at).map((x) => `💊 ${clip(x.med, 90)}`)].join(
+        "\n"
+      )
+    );
+    return `👤 *${l[0]?.who || "Sem nome"}*
+${times.join("\n")}`;
   });
-  return `*Cuidar+* ⏰
-${lines.join("\n")}
+  const more = list2.length > 15 ? `
 
-Já tomou? Marque no app: ${site}remedios?v=agenda`;
+E mais ${list2.length - 15} no app.` : "";
+  return `⏰ *Remédio atrasado*
+
+${blocks.join("\n\n")}${more}
+
+Ninguém marcou que tomou.
+Já tomou? Marque no Cuidar+: ${site}remedios?v=agenda`;
 }
+var zapSample = (site) => `✅ *Teste do Cuidar+*
+Este número vai receber avisos assim:
+
+${zapText(
+  [
+    {
+      key: "x",
+      person: "x",
+      who: "Ana",
+      at: "2027-01-01T08:00",
+      med: "Remédio de exemplo, 10 ml"
+    }
+  ],
+  site
+)}`;
 function zapResult(status, body) {
   if (/api\s*key[^.<]{0,40}(invalid|incorrect|wrong)|(invalid|wrong) api\s*key/i.test(body))
     return "chave";
@@ -152,7 +171,7 @@ function chaveSecreta() {
 var sb = createClient(Deno.env.get("SUPABASE_URL") ?? "", chaveSecreta(), {
   auth: { persistSession: false, autoRefreshToken: false }
 });
-var FIRST = { wait_min: ZAP_WAIT, show_med: false, tz: "America/Sao_Paulo" };
+var FIRST = { wait_min: ZAP_WAIT, tz: "America/Sao_Paulo" };
 async function send(c, text) {
   const q = new URLSearchParams({ phone: `55${c.phone}`, text, apikey: c.apikey ?? "" });
   for (let turn = 1; ; turn++) {
@@ -258,7 +277,7 @@ async function runOwner(owner, contacts, now) {
     );
     const list2 = mine.filter((x) => keys.includes(x.key));
     if (!list2.length) continue;
-    const r = await send(to, zapText(list2, c.show_med, SITE));
+    const r = await send(to, zapText(list2, SITE));
     if (r === "ok") {
       n++;
       await sb.from("zap_sent").update({ ok: true }).eq("contact_id", to.id).in("key", keys);
@@ -294,7 +313,6 @@ async function list(owner) {
   const c = { ...FIRST, ...b.data ?? {} };
   return {
     wait: c.wait_min,
-    showMed: c.show_med,
     contacts: (a.data ?? []).map((x) => ({
       id: x.id,
       name: x.name,
@@ -348,7 +366,6 @@ Deno.serve(async (req) => {
       const { error } = await sb.from("zap_config").upsert({
         owner_id: owner,
         wait_min: ZAP_WAITS.find((w) => w === wait) ?? ZAP_WAIT,
-        show_med: data["showMed"] === true,
         tz: str(data["tz"]).slice(0, 60) || FIRST.tz
       });
       if (error) throw error;
@@ -362,10 +379,7 @@ Deno.serve(async (req) => {
       if (to.tested_at && Date.now() - Date.parse(to.tested_at) < 6e4)
         return json({ error: "Espere 1 minuto para testar de novo." });
       await sb.from("zap_contacts").update({ tested_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", id);
-      const r = await send(
-        to,
-        "*Cuidar+* ✅\nTeste: este número vai receber aviso quando um remédio atrasar."
-      );
+      const r = await send(to, zapSample(SITE));
       if (r !== "falhou")
         await sb.from("zap_contacts").update({ bad_key: r === "chave" }).eq("id", id);
       if (r === "falhou")

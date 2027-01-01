@@ -37,7 +37,7 @@ function Privacidade() {
         <p>
           Só se você cadastrar um número em Cuidar junto. A mensagem de remédio atrasado sai pelo
           CallMeBot, um serviço de fora do Cuidar+, que recebe o celular e o texto: o primeiro nome
-          da pessoa, a hora e, se você escolher, o nome do remédio. Tirar o número para tudo.
+          da pessoa, a hora, o remédio e a dose. Tirar o número para tudo.
         </p>
         <h2 className="text-2xl font-bold">Quem vê</h2>
         <p>

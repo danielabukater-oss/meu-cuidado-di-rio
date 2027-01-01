@@ -13,6 +13,7 @@ import {
   cleanZapKey,
   lateDoses,
   zapResult,
+  zapSample,
   zapText,
   type ZapMed,
 } from "../../../src/lib/zap-late.ts";
@@ -60,8 +61,8 @@ type Contact = {
   tested_at: string | null;
   created_at: string;
 };
-type Config = { owner_id: string; wait_min: number; show_med: boolean; tz: string };
-const FIRST = { wait_min: ZAP_WAIT, show_med: false, tz: "America/Sao_Paulo" };
+type Config = { owner_id: string; wait_min: number; tz: string };
+const FIRST = { wait_min: ZAP_WAIT, tz: "America/Sao_Paulo" };
 
 async function send(c: Contact, text: string): Promise<"ok" | "chave" | "falhou"> {
   const q = new URLSearchParams({ phone: `55${c.phone}`, text, apikey: c.apikey ?? "" });
@@ -211,7 +212,7 @@ async function runOwner(owner: string, contacts: Contact[], now: Date): Promise<
     );
     const list = mine.filter((x) => keys.includes(x.key));
     if (!list.length) continue;
-    const r = await send(to, zapText(list, c.show_med, SITE));
+    const r = await send(to, zapText(list, SITE));
     if (r === "ok") {
       n++;
       await sb.from("zap_sent").update({ ok: true }).eq("contact_id", to.id).in("key", keys);
@@ -258,7 +259,6 @@ async function list(owner: string) {
   const c = { ...FIRST, ...((b.data ?? {}) as Partial<Config>) };
   return {
     wait: c.wait_min,
-    showMed: c.show_med,
     contacts: ((a.data ?? []) as Contact[]).map((x) => ({
       id: x.id,
       name: x.name,
@@ -322,7 +322,6 @@ Deno.serve(async (req) => {
       const { error } = await sb.from("zap_config").upsert({
         owner_id: owner,
         wait_min: ZAP_WAITS.find((w) => w === wait) ?? ZAP_WAIT,
-        show_med: data["showMed"] === true,
         tz: str(data["tz"]).slice(0, 60) || FIRST.tz,
       });
       if (error) throw error;
@@ -341,10 +340,7 @@ Deno.serve(async (req) => {
       if (to.tested_at && Date.now() - Date.parse(to.tested_at) < 60000)
         return json({ error: "Espere 1 minuto para testar de novo." });
       await sb.from("zap_contacts").update({ tested_at: new Date().toISOString() }).eq("id", id);
-      const r = await send(
-        to,
-        "*Cuidar+* ✅\nTeste: este número vai receber aviso quando um remédio atrasar.",
-      );
+      const r = await send(to, zapSample(SITE));
       if (r !== "falhou")
         await sb
           .from("zap_contacts")

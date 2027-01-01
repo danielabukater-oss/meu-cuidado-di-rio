@@ -57,14 +57,8 @@ export function ZapAlerts() {
       ...c,
       people: c.people.includes(id) ? c.people.filter((x) => x !== id) : [...c.people, id],
     });
-  const adjust = (v: Partial<Pick<ZapState, "wait" | "showMed">>) =>
-    z &&
-    void run("ajustar", {
-      wait: z.wait,
-      showMed: z.showMed,
-      ...v,
-      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
+  const setWait = (wait: number) =>
+    void run("ajustar", { wait, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
 
   const ready = z?.contacts.filter((c) => c.state === "ok" && c.people.length).length ?? 0;
   const sub = !z
@@ -93,7 +87,7 @@ export function ZapAlerts() {
       ) : (
         <>
           <p className="text-base leading-snug">
-            Passou da hora e ninguém marcou o remédio? Quem você escolher recebe uma mensagem.
+            Passou da hora e ninguém marcou? Quem você escolher recebe a pessoa, a hora e o remédio.
           </p>
           {z.contacts.length ? (
             <div className="space-y-3" role="group" aria-label="Quem recebe aviso de quem">
@@ -210,32 +204,11 @@ export function ZapAlerts() {
                       type="button"
                       aria-pressed={z.wait === w}
                       className={chip(z.wait === w)}
-                      onClick={() => adjust({ wait: w })}
+                      onClick={() => setWait(w)}
                     >
                       {waitText(w)}
                     </button>
                   ))}
-                </div>
-              </div>
-              <div role="group" aria-label="O que a mensagem mostra" className="space-y-1">
-                <p className="text-base font-bold">O que a mensagem mostra</p>
-                <div className="grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    aria-pressed={!z.showMed}
-                    className={chip(!z.showMed)}
-                    onClick={() => adjust({ showMed: false })}
-                  >
-                    Pessoa e hora
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={z.showMed}
-                    className={chip(z.showMed)}
-                    onClick={() => adjust({ showMed: true })}
-                  >
-                    Também o remédio
-                  </button>
                 </div>
               </div>
             </>
