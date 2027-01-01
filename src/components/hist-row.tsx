@@ -10,11 +10,13 @@ export function HistDay({
   sub,
   children,
 }: {
+  /** "Segunda, 28/12": a data vai numa caixa preta, em branco. */
   title: string;
   /** Resumo do dia, pequeno, ao lado do título. */
   sub?: string | undefined;
   children: ReactNode;
 }) {
+  const [name, date] = title.split(", ");
   return (
     // Um dia com a cor da parte do app, o seguinte branco: dá para ver onde cada dia começa.
     <section
@@ -22,7 +24,10 @@ export function HistDay({
       className="-mx-2 rounded-xl border-2 bg-card px-2 pt-2 odd:bg-[var(--mod-soft)]"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="text-xl font-bold leading-tight">{title}</h3>
+        <h3 className="flex flex-wrap items-center gap-2 text-xl font-bold leading-tight">
+          {name}{" "}
+          <span className="rounded-lg bg-black px-2 py-0.5 tabular-nums text-white">{date}</span>
+        </h3>
         {sub ? <p className="text-base leading-tight">{sub}</p> : null}
       </div>
       <ul className="divide-y-2">{children}</ul>
